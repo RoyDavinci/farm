@@ -6,6 +6,13 @@ import { ensure } from '../lib/errors.js';
 import { haversineKm } from './routing.service.js';
 
 export function requireCurrentDriverDocuments(rider: any) {
+  // A suspended rider can't take new jobs (see rider-integrity.service.ts).
+  ensure(
+    !rider.suspended_until || new Date(rider.suspended_until) <= new Date(),
+    403,
+    'RIDER_SUSPENDED',
+    'This rider account is suspended. Appeal from Drive → Your performance.',
+  );
   const today = new Date().toISOString().slice(0, 10);
   for (const field of ['permit_expires_at', 'insurance_expires_at']) {
     const expiry = rider.profile_details?.[field];
@@ -43,7 +50,7 @@ export function requireServiceArea(
 export async function checkRider(q: Query, id: string, buyer: string, vehicle?: string) {
   const [rider] = await q.query(
     `SELECT d.*,u.name FROM drivers d JOIN users u ON u.id=d.user_id
-     WHERE d.user_id=$1 AND d.status='APPROVED' AND u.status='ACTIVE'
+     WHERE d.user_id=$1 AND d.status='APPROVED' AND u.status='ACTIVE' AND (d.suspended_until IS NULL OR d.suspended_until<=now())
        AND d.online AND d.latitude IS NOT NULL AND d.longitude IS NOT NULL
        AND d.location_at>now()-interval '5 minutes'`,
     [id],
@@ -68,7 +75,7 @@ export async function checkRider(q: Query, id: string, buyer: string, vehicle?: 
 export async function riderFree(q: Query, id: string, shoppingId?: string) {
   const [busy] = await q.query(
     `SELECT 1 WHERE EXISTS(SELECT 1 FROM deliveries WHERE driver_id=$1 AND status IN ('ASSIGNED','PICKED_UP'))
-       OR EXISTS(SELECT 1 FROM shopping_requests WHERE rider_id=$1 AND status IN ('ACCEPTED','SHOPPING','PURCHASED') AND id<>$2) OR EXISTS(SELECT 1 FROM return_journeys WHERE driver_id=$1 AND status IN ('ACCEPTED','PICKED_UP')) OR EXISTS(SELECT 1 FROM parcel_jobs WHERE driver_id=$1 AND status IN ('ACCEPTED','PICKED_UP'))`,
+       OR EXISTS(SELECT 1 FROM shopping_requests WHERE rider_id=$1 AND status IN ('ACCEPTED','SHOPPING','PURCHASED') AND id<>$2) OR EXISTS(SELECT 1 FROM return_journeys WHERE driver_id=$1 AND status IN ('ACCEPTED','PICKED_UP')) OR EXISTS(SELECT 1 FROM parcel_jobs WHERE driver_id=$1 AND status IN ('ACCEPTED','PICKED_UP')) OR EXISTS(SELECT 1 FROM rides WHERE driver_id=$1 AND status IN ('ACCEPTED','ARRIVED','IN_PROGRESS'))`,
     [id, shoppingId || ''],
   );
   ensure(!busy, 409, 'RIDER_BUSY', 'This rider already has an active job.');
@@ -115,7 +122,7 @@ export function createRidersService({ db }: AppDeps) {
          (SELECT COUNT(*)::int FROM deliveries WHERE driver_id=dr.user_id AND status='DELIVERED')+
          (SELECT COUNT(*)::int FROM shopping_requests WHERE rider_id=dr.user_id AND status='DELIVERED') AS completed_jobs
        FROM drivers dr JOIN users u ON u.id=dr.user_id JOIN vehicle_types v ON v.code=dr.vehicle_type
-       WHERE dr.status='APPROVED' AND u.status='ACTIVE' AND dr.online AND v.active
+       WHERE dr.status='APPROVED' AND u.status='ACTIVE' AND dr.online AND v.active AND (dr.suspended_until IS NULL OR dr.suspended_until<=now())
          AND dr.latitude IS NOT NULL AND dr.longitude IS NOT NULL AND dr.location_at>now()-interval '5 minutes'
          AND (COALESCE(dr.profile_details->>'permit_expires_at','')='' OR dr.profile_details->>'permit_expires_at'>=to_char(now(),'YYYY-MM-DD'))
          AND (COALESCE(dr.profile_details->>'insurance_expires_at','')='' OR dr.profile_details->>'insurance_expires_at'>=to_char(now(),'YYYY-MM-DD'))
@@ -124,6 +131,7 @@ export function createRidersService({ db }: AppDeps) {
          AND NOT EXISTS(SELECT 1 FROM shopping_requests WHERE rider_id=dr.user_id AND status IN ('ACCEPTED','SHOPPING','PURCHASED'))
          AND NOT EXISTS(SELECT 1 FROM return_journeys WHERE driver_id=dr.user_id AND status IN ('ACCEPTED','PICKED_UP'))
          AND NOT EXISTS(SELECT 1 FROM parcel_jobs WHERE driver_id=dr.user_id AND status IN ('ACCEPTED','PICKED_UP'))
+         AND NOT EXISTS(SELECT 1 FROM rides WHERE driver_id=dr.user_id AND status IN ('ACCEPTED','ARRIVED','IN_PROGRESS'))
          AND NOT EXISTS(SELECT 1 FROM user_blocks WHERE (blocker_id=$3 AND blocked_id=dr.user_id) OR (blocker_id=dr.user_id AND blocked_id=$3))
        ) SELECT * FROM nearby WHERE distance_km<=$5 ORDER BY GREATEST(1,ceil(distance_km*2)),id LIMIT 30`,
       [

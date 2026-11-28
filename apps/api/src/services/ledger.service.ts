@@ -15,6 +15,9 @@ const spendableAccounts = new Set([
   'boost_escrow',
   'return_escrow',
   'parcel_escrow',
+  'ride_escrow',
+  'voucher_balance',
+  'shipment_escrow',
   'group_escrow',
 ]);
 

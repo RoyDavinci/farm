@@ -10,6 +10,7 @@ export default function CataloguePage() {
       rules: '',
       prohibited_terms: '',
       commission: '',
+      flexible_amount: false,
     });
   const load = () => request('get', '/admin/catalogue').then(setRows);
   useEffect(() => {
@@ -62,6 +63,15 @@ export default function CataloguePage() {
         />
         Available for selling
       </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={!!form.flexible_amount}
+          onChange={(e) => setForm({ ...form, flexible_amount: e.target.checked })}
+        />
+        Sellers can offer a flexible amount (buyers choose what to spend, e.g. ₦300 of pepper).
+        Leave off for items sold whole, like phones or cars.
+      </label>
       <button
         disabled={busy || form.name.trim().length < 2}
         onClick={() =>
@@ -71,6 +81,7 @@ export default function CataloguePage() {
                 name: form.name,
                 active: form.active,
                 rules: form.rules,
+                flexible_amount: !!form.flexible_amount,
                 commission_bps:
                   String(form.commission).trim() === ''
                     ? null
@@ -100,6 +111,7 @@ export default function CataloguePage() {
               ? 'default rate'
               : `${c.commission_bps / 100}% for this category`}
           </p>
+          <p>{c.flexible_amount ? 'Flexible amounts allowed' : 'Fixed prices only'}</p>
           <button
             onClick={() =>
               setForm({

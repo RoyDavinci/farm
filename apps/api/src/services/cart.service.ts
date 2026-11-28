@@ -6,15 +6,26 @@ import type { RequestInput } from '../lib/http.js';
 import type { AppDeps } from '../types/deps.js';
 import { createBookingsService } from './booking.service.js';
 import { unitPrice } from './catalog.service.js';
+import { MAX_PRICE_KOBO } from '../lib/limits.js';
 
 export const cartAddInput = z.object({
   listing_id: z.uuid(),
   variant_id: z.uuid().optional(),
   quantity: z.number().int().min(1).max(100000).default(1),
+  /** Flexible-amount listings: what the buyer wants to spend (instead of a quantity). */
+  amount_kobo: z.number().int().min(100).max(MAX_PRICE_KOBO).optional(),
   /** The Smart Planner item this purchase is for (optional). */
   plan_item_id: z.string().max(64).optional(),
 });
-export const cartUpdateInput = z.object({ quantity: z.number().int().min(1).max(100000) });
+export const cartUpdateInput = z
+  .object({
+    quantity: z.number().int().min(1).max(100000).optional(),
+    amount_kobo: z.number().int().min(100).max(MAX_PRICE_KOBO).optional(),
+  })
+  .refine(
+    (d) => d.quantity !== undefined || d.amount_kobo !== undefined,
+    'Change the quantity or amount.',
+  );
 export const cartCheckoutInput = z.object({
   /** Lines to order; all lines when omitted. */
   line_ids: z.array(z.string().max(64)).max(100).optional(),
@@ -41,7 +52,8 @@ export function createCartService(deps: AppDeps) {
 
   async function lines(userId: string) {
     return db.query(
-      `SELECT c.id,c.quantity,c.plan_item_id,c.listing_id,c.variant_id,l.title,l.image_url,l.category,
+      `SELECT c.id,c.quantity,c.amount_kobo,c.plan_item_id,c.listing_id,c.variant_id,l.title,l.image_url,l.category,
+         l.pricing_mode,l.flex_min_kobo,l.flex_max_kobo,l.flex_step_kobo,
          l.pickup_available,l.delivery_available,l.status AS listing_status,
          (SELECT m.thumbnail_url FROM media m WHERE m.url=l.image_url) AS thumbnail_url,
          v.name AS variant_name,v.unit,v.price_kobo,v.stock,v.min_quantity,v.active,
@@ -58,17 +70,26 @@ export function createCartService(deps: AppDeps) {
     let total = 0,
       count = 0;
     for (const r of rows) {
-      const price = unitPrice(r as any, r.quantity);
+      const flexible = r.pricing_mode === 'flexible_amount';
+      const price = flexible
+        ? Number(r.amount_kobo || r.flex_min_kobo)
+        : unitPrice(r as any, r.quantity);
       const problem =
         r.listing_status !== 'ACTIVE' || r.seller_status !== 'APPROVED' || !r.active
           ? 'No longer available'
-          : r.quantity < r.min_quantity
-            ? `Minimum order is ${r.min_quantity} ${r.unit}`
-            : r.stock < r.quantity
-              ? r.stock > 0
-                ? `Only ${r.stock} ${r.unit} left`
-                : 'Out of stock'
-              : null;
+          : flexible
+            ? price < r.flex_min_kobo || price > r.flex_max_kobo
+              ? `Choose ₦${r.flex_min_kobo / 100}–₦${r.flex_max_kobo / 100}`
+              : r.stock < 1
+                ? 'Out of stock'
+                : null
+            : r.quantity < r.min_quantity
+              ? `Minimum order is ${r.min_quantity} ${r.unit}`
+              : r.stock < r.quantity
+                ? r.stock > 0
+                  ? `Only ${r.stock} ${r.unit} left`
+                  : 'Out of stock'
+                : null;
       const line = {
         id: r.id,
         listing_id: r.listing_id,
@@ -79,9 +100,14 @@ export function createCartService(deps: AppDeps) {
         unit: r.unit,
         image_url: r.image_url,
         thumbnail_url: r.thumbnail_url,
-        quantity: r.quantity,
+        quantity: flexible ? 1 : r.quantity,
         unit_price_kobo: price,
-        total_kobo: price * r.quantity,
+        total_kobo: flexible ? price : price * r.quantity,
+        // Flexible amount: the buyer chose what to spend; the seller confirms what it buys.
+        amount_kobo: flexible ? price : null,
+        flexible: flexible
+          ? { min_kobo: r.flex_min_kobo, max_kobo: r.flex_max_kobo, step_kobo: r.flex_step_kobo }
+          : null,
         available: !problem,
         problem,
       };
@@ -118,10 +144,23 @@ export function createCartService(deps: AppDeps) {
   async function addToCart(q: Query, user: any, input: RequestInput) {
     const d = cartAddInput.parse(input.body);
     const [l] = await q.query(
-      "SELECT l.id,l.seller_id FROM listings l JOIN sellers s ON s.user_id=l.seller_id WHERE l.id=$1 AND l.status='ACTIVE' AND s.status='APPROVED'",
+      "SELECT l.id,l.seller_id,l.pricing_mode FROM listings l JOIN sellers s ON s.user_id=l.seller_id WHERE l.id=$1 AND l.status='ACTIVE' AND s.status='APPROVED'",
       [d.listing_id],
     );
     ensure(l, 404, 'NOT_FOUND', 'This product is no longer available.');
+    const [range] = await q.query(
+      'SELECT pricing_mode,flex_min_kobo,flex_max_kobo FROM listings WHERE id=$1',
+      [l.id],
+    );
+    if (range.pricing_mode === 'flexible_amount')
+      ensure(
+        d.amount_kobo !== undefined &&
+          d.amount_kobo >= range.flex_min_kobo &&
+          d.amount_kobo <= range.flex_max_kobo,
+        400,
+        'CHOOSE_AMOUNT',
+        `Choose an amount from ₦${range.flex_min_kobo / 100} to ₦${range.flex_max_kobo / 100}.`,
+      );
     ensure(l.seller_id !== user.id, 400, 'OWN_LISTING', 'You cannot buy your own listing.');
     const [variant] = await q.query(
       `SELECT id FROM listing_variants WHERE listing_id=$1 AND active AND ${d.variant_id ? 'id=$2' : 'is_primary'}`,
@@ -134,11 +173,19 @@ export function createCartService(deps: AppDeps) {
     ]);
     ensure(count.n < 100, 400, 'CART_FULL', 'Your cart holds up to 100 items.');
     const [line] = await q.query(
-      `INSERT INTO cart_items(id,user_id,listing_id,variant_id,quantity,plan_item_id) VALUES($1,$2,$3,$4,$5,$6)
-       ON CONFLICT(user_id,variant_id) DO UPDATE SET quantity=LEAST(100000,cart_items.quantity+EXCLUDED.quantity),
+      `INSERT INTO cart_items(id,user_id,listing_id,variant_id,quantity,plan_item_id,amount_kobo) VALUES($1,$2,$3,$4,$5,$6,$7)
+       ON CONFLICT(user_id,variant_id) DO UPDATE SET quantity=CASE WHEN EXCLUDED.amount_kobo IS NULL THEN LEAST(100000,cart_items.quantity+EXCLUDED.quantity) ELSE 1 END,amount_kobo=EXCLUDED.amount_kobo,
          plan_item_id=COALESCE(EXCLUDED.plan_item_id,cart_items.plan_item_id),updated_at=now()
        RETURNING id,quantity`,
-      [randomUUID(), user.id, l.id, variant.id, d.quantity, planItem],
+      [
+        randomUUID(),
+        user.id,
+        l.id,
+        variant.id,
+        range.pricing_mode === 'flexible_amount' ? 1 : d.quantity,
+        planItem,
+        range.pricing_mode === 'flexible_amount' ? d.amount_kobo : null,
+      ],
     );
     if (planItem)
       await q.query(
@@ -151,8 +198,12 @@ export function createCartService(deps: AppDeps) {
   async function updateLine(q: Query, user: any, input: RequestInput) {
     const d = cartUpdateInput.parse(input.body);
     const [line] = await q.query(
-      'UPDATE cart_items SET quantity=$1,updated_at=now() WHERE id=$2 AND user_id=$3 RETURNING id,quantity',
-      [d.quantity, input.params.id, user.id],
+      `UPDATE cart_items c SET quantity=CASE WHEN l.pricing_mode='flexible_amount' THEN 1 ELSE COALESCE($1,c.quantity) END,
+         amount_kobo=CASE WHEN l.pricing_mode='flexible_amount' THEN COALESCE($4,c.amount_kobo) ELSE NULL END,updated_at=now()
+       FROM listings l WHERE l.id=c.listing_id AND c.id=$2 AND c.user_id=$3 AND
+         (l.pricing_mode<>'flexible_amount' OR $4::bigint IS NULL OR $4 BETWEEN l.flex_min_kobo AND l.flex_max_kobo)
+       RETURNING c.id,c.quantity`,
+      [d.quantity ?? null, input.params.id, user.id, d.amount_kobo ?? null],
     );
     ensure(line, 404, 'NOT_FOUND', 'That item is not in your cart.');
     return { id: line.id as string, quantity: line.quantity as number };
@@ -181,7 +232,13 @@ export function createCartService(deps: AppDeps) {
       let booking: any;
       try {
         booking = await bookings.createBooking(q, user, {
-          body: { listing_id: row.listing_id, variant_id: row.variant_id, quantity: row.quantity },
+          body: row.amount_kobo
+            ? {
+                listing_id: row.listing_id,
+                variant_id: row.variant_id,
+                amount_kobo: Number(row.amount_kobo),
+              }
+            : { listing_id: row.listing_id, variant_id: row.variant_id, quantity: row.quantity },
           params: {},
           query: {},
         } as unknown as RequestInput);

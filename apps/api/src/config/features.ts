@@ -10,6 +10,16 @@ export const featureNames = [
   'promotions',
   'shopping',
   'parcels',
+  // Ahia Local passenger rides; also off in every city until an admin lists it.
+  'rides',
+  // Personal vouchers (sandbox only until legal and provider sign-off).
+  'vouchers',
+  // Paying at a physical shop by QR code or the shop's Ahia ID.
+  'shop_checkout',
+  // Nationwide shipping through contracted delivery companies (staff-handled pilot).
+  'logistics',
+  // Ahia Official: verified brands, official stores and authorised sellers.
+  'brands',
   'voice',
   'preorders',
   'market_maps',
@@ -42,6 +52,16 @@ export const featurePaths: Record<FeatureName, RegExp[]> = {
   ],
   shopping: [/^\/(admin\/)?shopping(\/|$)/],
   parcels: [/^\/(admin\/)?parcels(\/|$)/],
+  rides: [/^\/(admin\/)?rides(\/|$)/],
+  vouchers: [/^\/(admin\/)?vouchers(\/|$)/],
+  shop_checkout: [/^\/(admin\/)?shop-checkout(\/|$)/],
+  logistics: [/^\/(admin\/)?shipments(\/|$)/, /^\/bookings\/[^/]+\/shipment$/],
+  brands: [
+    /^\/(admin\/)?brands(\/|$)/,
+    /^\/brand-authorisations\//,
+    /^\/listings\/[^/]+\/(brand|badge|brand-product)$/,
+    /^\/brand-products(\/|$)/,
+  ],
   voice: [/^\/voice\//, /^\/conversations\/[^/]+\/call$/],
   preorders: [
     /^\/(admin\/)?preorder-interests(\/|$)/,

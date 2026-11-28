@@ -1,5 +1,5 @@
 import { useApp } from './AppContext';
-import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 export interface VariantDraft {
   id?: string;
   name: string;
@@ -9,6 +9,8 @@ export interface VariantDraft {
   minimum: string;
   active: boolean;
   tiers: { minimum: string; price: string }[];
+  /** One of the product's photos, shown when buyers choose this option. */
+  image_url?: string | null;
 }
 export const newVariant = (): VariantDraft => ({
   name: 'Standard',
@@ -28,6 +30,7 @@ export function variantDraft(v: any): VariantDraft {
     stock: String(v.stock),
     minimum: String(v.min_quantity),
     active: v.active,
+    image_url: v.image_url ?? null,
     tiers: (v.wholesale_tiers || []).map((t: any) => ({
       minimum: String(t.min_quantity),
       price: String(t.price_kobo / 100),
@@ -43,6 +46,7 @@ export function serializeVariants(variants: VariantDraft[]) {
     stock: Number(v.stock),
     min_quantity: Number(v.minimum),
     active: v.active,
+    image_url: v.image_url ?? null,
     wholesale_tiers: v.tiers.map((t) => ({
       min_quantity: Number(t.minimum),
       price_kobo: Math.round(Number(t.price) * 100),
@@ -52,9 +56,12 @@ export function serializeVariants(variants: VariantDraft[]) {
 export default function VariantEditor({
   value,
   onChange,
+  photos = [],
 }: {
   value: VariantDraft[];
   onChange: (v: VariantDraft[]) => void;
+  /** The product's photos, so each option can point at the one that shows it. */
+  photos?: string[];
 }) {
   const { settings } = useApp();
   const update = (i: number, patch: Partial<VariantDraft>) =>
@@ -126,6 +133,26 @@ export default function VariantEditor({
               />
             </View>
           </View>
+          {value.length > 1 && photos.length > 1 && (
+            <>
+              <Text style={s.label}>Photo for this option (optional)</Text>
+              <View style={s.wrap}>
+                {photos.map((url) => (
+                  <Pressable
+                    key={url}
+                    accessibilityRole="button"
+                    accessibilityLabel={v.image_url === url ? 'Chosen photo' : 'Use this photo'}
+                    onPress={() => update(i, { image_url: v.image_url === url ? null : url })}
+                  >
+                    <Image
+                      source={{ uri: url }}
+                      style={[s.thumb, v.image_url === url && s.thumbOn]}
+                    />
+                  </Pressable>
+                ))}
+              </View>
+            </>
+          )}
           <View style={s.divider} />
           <View style={{ gap: 2 }}>
             <Text style={s.bold}>Wholesale prices (optional)</Text>
@@ -194,6 +221,8 @@ const s = StyleSheet.create({
   // minWidth 0 lets the three boxes share a phone-width row instead of overflowing.
   cell: { flexGrow: 1, flexBasis: 90, minWidth: 0, gap: 6 },
   grow: { flex: 1, minWidth: 0 },
+  thumb: { width: 54, height: 54, borderRadius: 8, borderWidth: 2, borderColor: 'transparent' },
+  thumbOn: { borderColor: '#26408F' },
   divider: { height: 1, backgroundColor: '#e3f1ea' },
   small: { fontSize: 10, lineHeight: 18, color: '#73ad90' },
   bold: { fontSize: 12, color: '#307452', fontWeight: '600' },

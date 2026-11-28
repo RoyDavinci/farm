@@ -37,12 +37,17 @@ const staffWrites = [
   /^\/notifications\/read$/,
   /^\/disputes\/[^/]+\/(messages|evidence|return)$/,
   /^\/sellers\/me\/ai\/listing-assist$/,
+  /^\/shop-checkout$/,
+  /^\/sellers\/me\/outlets(\/.*)?$/,
+  /^\/bookings\/[^/]+\/provenance$/,
+  /^\/shop-checkout\/[^/]+\/(accept|decline|cancel)$/,
 ];
 const managerWrites = [
   ...staffWrites,
   /^\/bookings\/[^/]+\/cancel$/,
   /^\/sellers\/me\/listings\/import$/,
   /^\/rfqs\/[^/]+\/quotes$/,
+  /^\/shop-checkout\/[^/]+\/refund$/,
 ];
 
 /** True when a team member with this role may make this request on the shop's behalf. */

@@ -1,3 +1,5 @@
+import { assignOutlet, returnOutletStock } from './brand-operations.service.js';
+import { MAX_PRICE_KOBO, MAX_PRICE_TEXT } from '../lib/limits.js';
 import { queuePartnerEvent } from './partner.service.js';
 import { discoveryEvent } from './discovery-operations.service.js';
 import { listingAvailable as catalogueAvailable } from './retention.service.js';
@@ -5,10 +7,13 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Database, Query } from '../database/client.js';
 import { ensure } from '../lib/errors.js';
+import { normalPhone } from '../lib/sms.js';
+import { buyerRefund, voucherEligible } from './vouchers.service.js';
 import type { RequestInput } from '../lib/http.js';
 import type { AppDeps } from '../types/deps.js';
 import { audit } from './audit.service.js';
 import { syncPrimary, unitPrice } from './catalog.service.js';
+import { claimAgreedOffer } from './offers.service.js';
 import { ensureNotFrozen, flag, linkedAccounts } from './risk.service.js';
 import { useDealStock } from './deals.service.js';
 import { fundGroupBooking, refundGroupBooking } from './group-buy.service.js';
@@ -115,12 +120,14 @@ export async function release(q: Query, b: any, to: string, actor: string | null
       }
     }
     await notifyIfRestocked(q, b.listing_id, wasAvailable);
+    await returnOutletStock(q, b);
     if (b.paid && !b.group_buy_id) {
+      // Voucher-paid money goes back to the voucher balance, the rest to the wallet.
       await ledger(q, b.id, [
         { account: 'escrow', owner: b.id, amount: -b.total_kobo },
-        { account: 'wallet', owner: b.buyer_id, amount: b.total_kobo },
+        ...buyerRefund(b, Number(b.total_kobo)),
       ]);
-      await q.query('UPDATE bookings SET paid=FALSE WHERE id=$1', [b.id]);
+      await q.query('UPDATE bookings SET paid=FALSE,voucher_kobo=0 WHERE id=$1', [b.id]);
     }
   }
   // Group orders refund every member, not just the starter.
@@ -132,7 +139,7 @@ export async function release(q: Query, b: any, to: string, actor: string | null
 export async function expireReservations(db: Database, now = new Date()) {
   await db.transaction(async (q) => {
     const rows = await q.query(
-      "SELECT * FROM bookings WHERE ((status IN ('ACCEPTED','READY_FOR_PICKUP') AND reserved_until <= $1) OR (status='COUNTERED' AND offer_expires_at<=$1)) AND NOT EXISTS(SELECT 1 FROM disputes d WHERE d.booking_id=bookings.id AND d.status='OPEN') AND NOT EXISTS(SELECT 1 FROM deliveries dv WHERE dv.booking_id=bookings.id AND dv.status='PICKED_UP') ORDER BY id FOR UPDATE",
+      "SELECT * FROM bookings WHERE ((status IN ('ACCEPTED','READY_FOR_PICKUP') AND reserved_until <= $1) OR (status='COUNTERED' AND offer_expires_at<=$1)) AND NOT EXISTS(SELECT 1 FROM disputes d WHERE d.booking_id=bookings.id AND d.status='OPEN') AND NOT EXISTS(SELECT 1 FROM deliveries dv WHERE dv.booking_id=bookings.id AND dv.status='PICKED_UP') AND NOT EXISTS(SELECT 1 FROM shipments sh WHERE sh.booking_id=bookings.id AND sh.status NOT IN ('CANCELLED','DELIVERED','RETURNED')) ORDER BY id FOR UPDATE",
       [now],
     );
     for (const b of rows)
@@ -166,6 +173,8 @@ export async function readBookings(db: Database, u: any, bookingId?: string) {
       pickup_longitude,
       pickup_failures,
       pickup_locked_until,
+      collector_code,
+      collector_phone,
       ...safe
     } = b;
     const active =
@@ -176,7 +185,16 @@ export async function readBookings(db: Database, u: any, bookingId?: string) {
       safe.pickup_latitude = pickup_latitude;
       safe.pickup_longitude = pickup_longitude;
     }
-    if (active && b.pickup_available && u.id === b.buyer_id) safe.pickup_code = pickup_code;
+    if (active && b.pickup_available && u.id === b.buyer_id) {
+      safe.pickup_code = pickup_code;
+      // The buyer shares this second code with the person collecting for them.
+      if (collector_code) {
+        safe.collector_code = collector_code;
+        safe.collector_phone = collector_phone;
+      }
+    }
+    // The seller sees who is coming, never the code.
+    if (!(active || b.collected_by === 'COLLECTOR')) delete safe.collector_name;
     return safe;
   });
 }
@@ -208,12 +226,23 @@ export function createBookingsService(deps: AppDeps) {
       .object({
         listing_id: z.uuid(),
         variant_id: z.uuid().optional(),
-        quantity: z.number().int().min(1).max(100000),
+        quantity: z.number().int().min(1).max(100000).optional(),
+        /** Flexible-amount listings: what the buyer wants to spend, instead of a quantity. */
+        amount_kobo: z.number().int().min(100).max(MAX_PRICE_KOBO).optional(),
         source_status_click_id: z.uuid().optional(),
         /** Ordering from a seller's quote on the buyer's request: the quoted unit price applies. */
         request_offer_id: z.uuid().optional(),
+        /** Ordering at a price agreed through Make an offer: the offer's option, quantity and price apply. */
+        listing_offer_id: z.uuid().optional(),
       })
       .parse(input.body);
+    const agreed = d.listing_offer_id
+      ? await claimAgreedOffer(q, u.id, d.listing_id, d.listing_offer_id)
+      : null;
+    if (agreed) {
+      d.variant_id = agreed.variant_id;
+      d.quantity = agreed.quantity;
+    }
     const [l] = await q.query(
       "SELECT l.* FROM listings l JOIN sellers s ON s.user_id=l.seller_id WHERE l.id=$1 AND l.status='ACTIVE' AND s.status='APPROVED' AND EXISTS(SELECT 1 FROM users su WHERE su.id=s.user_id AND su.status='ACTIVE')",
       [d.listing_id],
@@ -242,6 +271,25 @@ export function createBookingsService(deps: AppDeps) {
       d.variant_id ? [l.id, d.variant_id] : [l.id],
     );
     ensure(variant, 400, 'VARIANT_REQUIRED', 'Choose an available product variant.');
+    const flexible = l.pricing_mode === 'flexible_amount';
+    if (flexible) {
+      ensure(
+        d.amount_kobo !== undefined,
+        400,
+        'AMOUNT_REQUIRED',
+        'Choose how much you want to spend.',
+      );
+      ensure(
+        d.amount_kobo >= l.flex_min_kobo && d.amount_kobo <= l.flex_max_kobo,
+        400,
+        'AMOUNT_OUT_OF_RANGE',
+        `This seller sells ₦${l.flex_min_kobo / 100} to ₦${l.flex_max_kobo / 100} at a time.`,
+      );
+      // One portion, at the amount the buyer chose; the seller confirms what it buys.
+      d.quantity = 1;
+      variant.min_quantity = 1;
+    }
+    ensure(d.quantity !== undefined, 400, 'QUANTITY_REQUIRED', 'Choose a quantity.');
     ensure(
       d.quantity >= variant.min_quantity,
       400,
@@ -263,7 +311,7 @@ export function createBookingsService(deps: AppDeps) {
         ? 'Not enough pre-order places left for this item.'
         : 'Not enough stock for this variant.',
     );
-    let price = unitPrice(variant as any, d.quantity);
+    let price = flexible ? d.amount_kobo! : unitPrice(variant as any, d.quantity);
     let quote: string | null = null;
     if (d.request_offer_id) {
       const [o] = await q.query(
@@ -275,6 +323,7 @@ export function createBookingsService(deps: AppDeps) {
       if (o.price_kobo) price = Math.min(price, o.price_kobo);
       quote = o.id;
     }
+    if (agreed) price = agreed.price_kobo;
     // A deal has a set number of units at the deal price.
     if (l.sale_until && new Date(l.sale_until) > new Date() && l.deal_stock_left != null)
       ensure(
@@ -294,7 +343,12 @@ export function createBookingsService(deps: AppDeps) {
         ? 0
         : (category?.commission_bps ?? s.commission_bps);
     const total = price * d.quantity;
-    ensure(total <= 100000000, 400, 'ORDER_LIMIT', 'Order exceeds the current ₦1,000,000 limit.');
+    ensure(
+      total <= MAX_PRICE_KOBO,
+      400,
+      'ORDER_LIMIT',
+      `Order exceeds the ${MAX_PRICE_TEXT} limit.`,
+    );
     const [b] = await q.query(
       'INSERT INTO bookings(id,buyer_id,seller_id,listing_id,title,unit,quantity,price_kobo,total_kobo,commission_bps,commission_kobo,pickup_code,request_offer_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *',
       [
@@ -313,12 +367,19 @@ export function createBookingsService(deps: AppDeps) {
         quote,
       ],
     );
-    await q.query('UPDATE bookings SET variant_id=$1,variant_name=$2,preorder=$3 WHERE id=$4', [
-      variant.id,
-      variant.name,
-      preorder,
-      b.id,
-    ]);
+    await q.query(
+      'UPDATE bookings SET variant_id=$1,variant_name=$2,preorder=$3,requested_amount_kobo=$4 WHERE id=$5',
+      [variant.id, variant.name, preorder, flexible ? d.amount_kobo : null, b.id],
+    );
+    b.requested_amount_kobo = flexible ? d.amount_kobo : null;
+    if (agreed) {
+      await q.query('UPDATE bookings SET listing_offer_id=$1 WHERE id=$2', [agreed.id, b.id]);
+      await q.query(
+        "UPDATE listing_offers SET status='ORDERED',booking_id=$1,updated_at=now() WHERE id=$2",
+        [b.id, agreed.id],
+      );
+      b.listing_offer_id = agreed.id;
+    }
     b.variant_id = variant.id;
     b.variant_name = variant.name;
     await q.query('UPDATE bookings SET pickup_available=$1,delivery_available=$2 WHERE id=$3', [
@@ -339,7 +400,15 @@ export function createBookingsService(deps: AppDeps) {
         b.id,
         sourceClick.id,
       ]);
-    await event(q, { ...b, status: null }, 'REQUESTED', u.id, 'Buyer requested pickup booking.');
+    await event(
+      q,
+      { ...b, status: null },
+      'REQUESTED',
+      u.id,
+      flexible
+        ? `Buyer asked for ₦${(d.amount_kobo! / 100).toLocaleString()} worth of ${l.title}. Confirm how much that buys before they pay.`
+        : 'Buyer requested pickup booking.',
+    );
     const { pickup_code, ...safe } = b;
     return safe;
   }
@@ -357,6 +426,7 @@ export function createBookingsService(deps: AppDeps) {
         'counter',
         'approve-change',
         'decline-change',
+        'collector',
       ])
       .parse(input.params.action);
 
@@ -388,6 +458,16 @@ export function createBookingsService(deps: AppDeps) {
       action === 'pickup'
         ? 'This order is being delivered. The driver confirms it with the buyer’s delivery PIN.'
         : 'Pay from the delivery panel so the booking and fare are paid together.',
+    );
+    const [shipment] = await q.query(
+      "SELECT status FROM shipments WHERE booking_id=$1 AND status NOT IN ('CANCELLED','DELIVERED','RETURNED')",
+      [b.id],
+    );
+    ensure(
+      !shipment || !['cancel', 'pickup', 'collector'].includes(action),
+      409,
+      'SHIPMENT_IN_PROGRESS',
+      'This order is being shipped. Cancel the shipping first, or contact support.',
     );
     ensure(
       delivery?.status !== 'PICKED_UP' || action !== 'cancel',
@@ -421,6 +501,7 @@ export function createBookingsService(deps: AppDeps) {
       cancel: ['REQUESTED', 'COUNTERED', 'ACCEPTED', 'READY_FOR_PICKUP'],
       pay: ['ACCEPTED', 'READY_FOR_PICKUP'],
       pickup: ['READY_FOR_PICKUP'],
+      collector: ['ACCEPTED', 'READY_FOR_PICKUP'],
     };
     ensure(
       allowed[action].includes(b.status),
@@ -430,11 +511,87 @@ export function createBookingsService(deps: AppDeps) {
     );
     if (['accept', 'decline', 'ready', 'pickup', 'counter'].includes(action))
       ensure(seller, 403, 'FORBIDDEN', 'Only the seller can perform this action.');
-    if (action === 'counter') {
+    if (action === 'collector') {
+      ensure(buyer, 403, 'FORBIDDEN', 'Only the buyer can choose who collects.');
+      ensure(
+        b.pickup_available,
+        409,
+        'PICKUP_UNAVAILABLE',
+        'This booking requires rider delivery.',
+      );
+      const d = z
+        .union([
+          z.object({ clear: z.literal(true) }),
+          z.object({
+            name: z.string().trim().min(2).max(100),
+            phone: z
+              .string()
+              .transform(normalPhone)
+              .pipe(
+                z.string().regex(/^\+[1-9]\d{7,14}$/, 'Enter a phone number like 08031234567.'),
+              ),
+          }),
+        ])
+        .parse(input.body);
+      if ('clear' in d) {
+        await q.query(
+          'UPDATE bookings SET collector_name=NULL,collector_phone=NULL,collector_code=NULL WHERE id=$1',
+          [b.id],
+        );
+        await audit(q, u.id, 'pickup.collector_removed', b.id);
+        await notify(
+          q,
+          b.seller_id,
+          'booking',
+          'Collector removed',
+          `The buyer will collect ${b.title} themselves.`,
+          b.id,
+        );
+      } else {
+        // A fresh code each time, so a code shared with an earlier collector stops working.
+        let code = String(randomInt(100000, 1000000));
+        while (code === b.pickup_code) code = String(randomInt(100000, 1000000));
+        await q.query(
+          'UPDATE bookings SET collector_name=$1,collector_phone=$2,collector_code=$3 WHERE id=$4',
+          [d.name, d.phone, code, b.id],
+        );
+        await audit(q, u.id, 'pickup.collector_set', b.id, { name: d.name });
+        await notify(
+          q,
+          b.seller_id,
+          'booking',
+          'Someone is collecting for the buyer',
+          `${d.name} will collect ${b.title}. They will give you a pickup code.`,
+          b.id,
+        );
+      }
+      return { ok: true, id: b.id };
+    }
+    if (action === 'counter' && b.requested_amount_kobo) {
+      // Flexible amount: the seller proposes a different spend (and what it buys) for approval.
+      const d = z
+        .object({
+          amount_kobo: z.number().int().min(100).max(MAX_PRICE_KOBO),
+          confirmed_quantity: z.string().trim().min(1).max(100),
+          note: z.string().trim().min(3).max(500),
+        })
+        .parse(input.body);
+      await q.query(
+        'UPDATE bookings SET offer_quantity=1,offer_price_kobo=$1,offer_note=$2,offer_expires_at=$3,offer_version=offer_version+1,confirmed_quantity=$4 WHERE id=$5',
+        [d.amount_kobo, d.note, new Date(Date.now() + 168 * 3600000), d.confirmed_quantity, b.id],
+      );
+      await event(
+        q,
+        b,
+        'COUNTERED',
+        u.id,
+        `Seller offered ${d.confirmed_quantity} for ₦${(d.amount_kobo / 100).toLocaleString()} instead. ${d.note}`,
+      );
+    } else if (action === 'counter') {
       const d = z
         .object({
           quantity: z.number().int().min(1).max(100000),
-          price_kobo: z.number().int().min(100).max(100000000),
+          price_kobo: z.number().int().min(100).max(MAX_PRICE_KOBO),
           note: z.string().trim().min(3).max(500),
         })
         .parse(input.body);
@@ -451,7 +608,7 @@ export function createBookingsService(deps: AppDeps) {
         'The proposed quantity is unavailable for this variant.',
       );
       ensure(
-        d.quantity * d.price_kobo <= 100000000,
+        d.quantity * d.price_kobo <= MAX_PRICE_KOBO,
         400,
         'ORDER_LIMIT',
         'Offer exceeds the current order limit.',
@@ -500,6 +657,16 @@ export function createBookingsService(deps: AppDeps) {
         );
       }
 
+      if (action === 'accept' && b.requested_amount_kobo) {
+        const { confirmed_quantity } = z
+          .object({ confirmed_quantity: z.string().trim().min(1).max(100) })
+          .parse(input.body ?? {});
+        await q.query('UPDATE bookings SET confirmed_quantity=$1 WHERE id=$2', [
+          confirmed_quantity,
+          b.id,
+        ]);
+        b.confirmed_quantity = confirmed_quantity;
+      }
       const [s] = await q.query('SELECT status FROM sellers WHERE user_id=$1', [b.seller_id]);
       ensure(
         s?.status === 'APPROVED',
@@ -519,7 +686,7 @@ export function createBookingsService(deps: AppDeps) {
           l.status === 'ACTIVE' &&
             v?.active &&
             (b.preorder ? l.preorder_capacity : v.stock) >= b.quantity &&
-            b.quantity >= v.min_quantity,
+            (b.requested_amount_kobo || b.quantity >= v.min_quantity),
           409,
           'OUT_OF_STOCK',
           b.preorder
@@ -560,6 +727,15 @@ export function createBookingsService(deps: AppDeps) {
         new Date(holdFrom + s2.reservation_hours * 3600000),
         b.id,
       ]);
+      // A shop with outlets says which one fulfils the order (stock and cut-off apply there).
+      const outletNote =
+        action === 'accept'
+          ? await assignOutlet(
+              q,
+              b,
+              z.object({ outlet_id: z.string().optional() }).parse(input.body ?? {}).outlet_id,
+            )
+          : null;
       await event(
         q,
         b,
@@ -567,7 +743,9 @@ export function createBookingsService(deps: AppDeps) {
         u.id,
         b.preorder
           ? `Seller accepted the pre-order; ready from ${new Date(l.available_from).toDateString()}.`
-          : 'Seller accepted; stock reserved.',
+          : b.requested_amount_kobo
+            ? `Seller confirmed ${b.confirmed_quantity} for ₦${(Number(b.total_kobo) / 100).toLocaleString()}.${outletNote ? ` ${outletNote}` : ''}`
+            : `Seller accepted; stock reserved.${outletNote ? ` ${outletNote}` : ''}`,
       );
       // Errand baskets get their rider booked for the customer's chosen time.
       if (b.errand_id) await scheduleErrandDelivery(deps, q, b);
@@ -635,17 +813,44 @@ export function createBookingsService(deps: AppDeps) {
       ensure(buyer, 403, 'FORBIDDEN', 'Only the buyer can pay.');
       ensure(!b.paid, 409, 'ALREADY_PAID', 'This booking is already paid.');
       ensure(c.demo || c.payments, 503, 'PAYMENTS_DISABLED', 'Wallet payments are not enabled.');
+      // The buyer may use voucher credit first; the wallet pays whatever is left.
+      const { use_voucher } = z
+        .object({ use_voucher: z.boolean().default(false) })
+        .parse(input.body ?? {});
+      let fromVoucher = 0;
+      if (use_voucher) {
+        const [listing] = await q.query('SELECT category FROM listings WHERE id=$1', [
+          b.listing_id,
+        ]);
+        ensure(
+          await voucherEligible(q, listing?.category || ''),
+          409,
+          'VOUCHER_NOT_ELIGIBLE',
+          "Voucher credit can't be used for this item.",
+        );
+        fromVoucher = Math.min(
+          Number(b.total_kobo),
+          await lockedBalance(q, u.id, 'voucher_balance'),
+        );
+      }
+      const fromWallet = Number(b.total_kobo) - fromVoucher;
       ensure(
-        (await lockedBalance(q, u.id)) >= b.total_kobo,
+        !fromWallet || (await lockedBalance(q, u.id)) >= fromWallet,
         409,
         'INSUFFICIENT_BALANCE',
-        'Add money to your wallet before paying.',
+        fromVoucher
+          ? 'Your voucher covers part of this. Add money to your wallet for the rest.'
+          : 'Add money to your wallet before paying.',
       );
       await ledger(q, b.id, [
-        { account: 'wallet', owner: u.id, amount: -b.total_kobo },
+        ...(fromVoucher ? [{ account: 'voucher_balance', owner: u.id, amount: -fromVoucher }] : []),
+        ...(fromWallet ? [{ account: 'wallet', owner: u.id, amount: -fromWallet }] : []),
         { account: 'escrow', owner: b.id, amount: b.total_kobo },
       ]);
-      await q.query('UPDATE bookings SET paid=TRUE WHERE id=$1', [b.id]);
+      await q.query('UPDATE bookings SET paid=TRUE,voucher_kobo=$1 WHERE id=$2', [
+        fromVoucher,
+        b.id,
+      ]);
       await audit(q, u.id, 'booking.pay', b.id);
       await notify(q, b.seller_id, 'payment', 'Booking paid', `${b.title} has been paid.`, b.id);
     } else if (action === 'pickup') {
@@ -663,7 +868,8 @@ export function createBookingsService(deps: AppDeps) {
         'Too many incorrect codes. Try again in 15 minutes.',
       );
       const d = z.object({ code: z.string().regex(/^\d{6}$/) }).parse(input.body);
-      if (d.code !== b.pickup_code) {
+      const byCollector = !!b.collector_code && d.code === b.collector_code;
+      if (d.code !== b.pickup_code && !byCollector) {
         const attempts = b.pickup_failures + 1;
         await q.query('UPDATE bookings SET pickup_failures=$1,pickup_locked_until=$2 WHERE id=$3', [
           attempts,
@@ -688,13 +894,29 @@ export function createBookingsService(deps: AppDeps) {
         },
         { account: 'platform_revenue', amount: b.commission_kobo },
       ]);
+      // Collection confirms who took the goods; it does not waive the buyer's complaint rights.
+      await q.query('UPDATE bookings SET collected_by=$1,collector_code=NULL WHERE id=$2', [
+        byCollector ? 'COLLECTOR' : 'BUYER',
+        b.id,
+      ]);
       await event(
         q,
         b,
         'COMPLETED',
         u.id,
-        'Seller verified the buyer’s pickup code; collection confirmed.',
+        byCollector
+          ? `Seller verified the collector’s code; ${b.collector_name} collected for the buyer.`
+          : 'Seller verified the buyer’s pickup code; collection confirmed.',
       );
+      if (byCollector)
+        await notify(
+          q,
+          b.buyer_id,
+          'booking',
+          'Order collected',
+          `${b.collector_name} collected ${b.title} for you.`,
+          b.id,
+        );
     }
     return { ok: true, id: b.id };
   }

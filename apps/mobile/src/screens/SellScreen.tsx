@@ -1,3 +1,6 @@
+import OutletsPanel from '../Outlets';
+import ParcelPanel from '../ParcelPanel';
+import { ShopTill } from '../ShopCheckout';
 import ProfileDetailsPanel from '../ProfileDetailsPanel';
 import LocalStatusPublisher from '../LocalStatusPublisher';
 import { money, statusLabel, type Booking, type Listing, type Seller } from '@ahia/shared';
@@ -12,6 +15,7 @@ import PriceStock from '../PriceStock';
 import { SellerRequests } from '../Deals';
 import { request } from '../request';
 import SellerAnalytics from '../SellerAnalytics';
+import { SellerOffers } from '../ListingOffers';
 import { VerificationDocuments } from '../SellerTools';
 import { FeatureShop, PromoteWithPackage, VerificationPanel } from '../BusinessTools';
 import { shareOnWhatsApp, shopMessage } from '../share';
@@ -158,6 +162,7 @@ export default function SellScreen({
             />
           </View>
           {featureOn(settings, 'local_status') && <LocalStatusPublisher />}
+          <SellerOffers />
           <SellerAnalytics refreshVersion={incoming.length + mine.length} />
           <Button
             title="📦 Add from catalogue (no photos needed)"
@@ -175,6 +180,9 @@ export default function SellScreen({
           </View>
           {panel === 'catalogue' && <CatalogueAdd onDone={() => setPanel(null)} />}
           {panel === 'prices' && <PriceStock listings={mine} onDone={() => setPanel(null)} />}
+          <ShopTill listings={mine} />
+          <OutletsPanel listings={mine} />
+          {featureOn(settings, 'parcels') && <ParcelPanel shopMode />}
           <SellerRequests listings={mine} />
           <Text style={s.sectionTitle}>{t('sell.listings')}</Text>
           <Text style={s.fine}>

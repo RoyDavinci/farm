@@ -1,3 +1,4 @@
+import { MAX_PRICE_KOBO } from '../lib/limits.js';
 import { z } from 'zod';
 import { sellerTypes } from '../config/marketplace.js';
 export const searchInput = z.object({
@@ -12,6 +13,8 @@ export const searchInput = z.object({
   radius_km: z.coerce.number().min(1).max(500).default(25),
   min_price: z.coerce.number().int().min(0).optional(),
   max_price: z.coerce.number().int().min(0).optional(),
+  /** What the buyer wants to spend, in kobo (or typed as "pepper ₦300"). */
+  budget: z.coerce.number().int().min(100).max(MAX_PRICE_KOBO).optional(),
   min_rating: z.coerce.number().min(0).max(5).default(0),
   delivery_available: z.enum(['true', 'false']).optional(),
   availability: z.enum(['in_stock', 'preorder']).optional(),

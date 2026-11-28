@@ -57,6 +57,7 @@ export async function setLocation(
 }
 
 export async function searchListings(db: Database, d: SearchInput) {
+  // Reassigned when the search text carries a budget.
   ensure(
     (d.lat === undefined) === (d.lng === undefined),
     400,
@@ -87,6 +88,22 @@ export async function searchListings(db: Database, d: SearchInput) {
     "l.status='ACTIVE'",
     bookableSql('l'),
   ];
+  // "pepper ₦300" / "pepper 300 naira": the amount is a budget, not part of the product name.
+  const typed = /(?:₦|\bN|\bngn\s*)\s?(\d[\d,]*)\b|\b(\d[\d,]*)\s*naira\b/i.exec(d.q);
+  if (typed) {
+    d = {
+      ...d,
+      q: d.q.replace(typed[0], '').replace(/\s+/g, ' ').trim(),
+      budget: d.budget ?? Number((typed[1] || typed[2]).replaceAll(',', '')) * 100,
+    };
+  }
+  if (d.budget !== undefined) {
+    // Flexible listings whose range includes the budget, or fixed listings it can pay for.
+    const b = param(d.budget);
+    conditions.push(
+      `((l.pricing_mode='flexible_amount' AND l.flex_min_kobo<=${b} AND l.flex_max_kobo>=${b}) OR (l.pricing_mode='fixed' AND EXISTS(SELECT 1 FROM listing_variants bv WHERE bv.listing_id=l.id AND bv.active AND bv.price_kobo*bv.min_quantity<=${b})))`,
+    );
+  }
   if (d.q) {
     const p = param(`%${d.q}%`);
     conditions.push(

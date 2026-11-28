@@ -1,3 +1,6 @@
+import { voucherEligible } from './vouchers.service.js';
+import { recordRiderCancellation, requireNotSuspended } from './rider-integrity.service.js';
+import { openDelivery, responseSeconds } from './offer-timeouts.service.js';
 import { regionalFare, loadInput } from './delivery-operations.service.js';
 import {
   checkRider,
@@ -321,7 +324,7 @@ export function createDeliveriesService(deps: AppDeps) {
         dropoff_address: z.string().trim().min(8).max(500),
         pay_on_delivery: z.boolean().default(false),
         expected_fare_kobo: z.number().int().positive(),
-        requested_driver_id: z.uuid().optional(),
+        requested_driver_id: z.string().min(1).max(64).optional(),
         ...loadInput.shape,
       })
       .parse(input.body);
@@ -409,10 +412,12 @@ export function createDeliveriesService(deps: AppDeps) {
       ],
     );
     if (d.requested_driver_id) {
-      await q.query('UPDATE deliveries SET requested_driver_id=$1 WHERE id=$2', [
-        d.requested_driver_id,
-        id,
-      ]);
+      // The chosen rider has a set time to accept before the job opens to riders nearby.
+      const { seconds } = await responseSeconds(q);
+      await q.query(
+        "UPDATE deliveries SET requested_driver_id=$1,requested_until=now()+($3::int*interval '1 second') WHERE id=$2",
+        [d.requested_driver_id, id, seconds],
+      );
       delivery.requested_driver_id = d.requested_driver_id;
     }
     await q.query('UPDATE deliveries SET pricing=$1 WHERE id=$2', [JSON.stringify(qd.pricing), id]);
@@ -503,8 +508,11 @@ export function createDeliveriesService(deps: AppDeps) {
       'LOCATION_REQUIRED',
       'Send both latitude and longitude.',
     );
-    const [driver] = await db.query('SELECT status FROM drivers WHERE user_id=$1', [user.id]);
+    const [driver] = await db.query('SELECT status,suspended_until FROM drivers WHERE user_id=$1', [
+      user.id,
+    ]);
     ensure(driver?.status === 'APPROVED', 403, 'DRIVER_NOT_APPROVED', 'Approved drivers only.');
+    if (d.online) requireNotSuspended(driver);
     ensure(
       !d.online || (d.latitude != null && d.longitude != null),
       400,
@@ -531,6 +539,10 @@ export function createDeliveriesService(deps: AppDeps) {
         "UPDATE parcel_jobs SET driver_latitude=$1,driver_longitude=$2,location_at=now() WHERE driver_id=$3 AND status IN ('ACCEPTED','PICKED_UP') AND NOT review_open",
         [d.latitude, d.longitude, user.id],
       );
+      await db.query(
+        "UPDATE rides SET driver_latitude=$1,driver_longitude=$2,location_at=now() WHERE driver_id=$3 AND status IN ('ACCEPTED','ARRIVED','IN_PROGRESS')",
+        [d.latitude, d.longitude, user.id],
+      );
     }
     return saved;
   }
@@ -548,7 +560,7 @@ export function createDeliveriesService(deps: AppDeps) {
         ? []
         : (
             await db.query(
-              `${withParty} WHERE d.status='OPEN' AND d.trip_lead_id IS NULL AND (d.scheduled_at IS NULL OR d.scheduled_at<=now()+interval '15 minutes') AND (d.requested_driver_id IS NULL OR d.requested_driver_id=$2) AND d.vehicle_type=$1 AND d.buyer_id<>$2 AND d.seller_id<>$2 ORDER BY d.created_at LIMIT 100`,
+              `${withParty} WHERE d.status='OPEN' AND d.trip_lead_id IS NULL AND (d.scheduled_at IS NULL OR d.scheduled_at<=now()+interval '15 minutes') AND (d.requested_driver_id IS NULL OR d.requested_driver_id=$2 OR d.requested_until<=now()) AND d.vehicle_type=$1 AND d.buyer_id<>$2 AND d.seller_id<>$2 ORDER BY d.created_at LIMIT 100`,
               [driver.vehicle_type, u.id],
             )
           )
@@ -586,7 +598,17 @@ export function createDeliveriesService(deps: AppDeps) {
   }
   async function performDeliveryAction(q: Query, u: any, input: RequestInput) {
     const action = z
-      .enum(['cancel', 'pay', 'claim', 'release', 'check', 'handover', 'deliver', 'refused'])
+      .enum([
+        'cancel',
+        'pay',
+        'claim',
+        'decline',
+        'release',
+        'check',
+        'handover',
+        'deliver',
+        'refused',
+      ])
       .parse(input.params.action);
 
     // Lock order matches booking cancel/expiry (booking → delivery) so the two can't deadlock.
@@ -604,6 +626,20 @@ export function createDeliveriesService(deps: AppDeps) {
       'SUPPORT_REVIEW',
       'This booking is paused for support review.',
     );
+    if (action === 'decline') {
+      // The rider the buyer chose can't take it: it opens to riders nearby straight away.
+      ensure(
+        d.status === 'OPEN' && d.requested_driver_id === u.id,
+        409,
+        'INVALID_TRANSITION',
+        'This delivery isn’t waiting for your answer.',
+      );
+      await openDelivery(q, d, 'declined');
+      await audit(q, u.id, 'delivery.decline', d.id);
+      // Same reply as every other delivery action: the delivery as this user may see it.
+      const [fresh] = await q.query(`${withParty} WHERE d.id=$1`, [d.id]);
+      return view(fresh, u);
+    }
     if (action === 'claim') {
       const [driver] = await q.query('SELECT * FROM drivers WHERE user_id=$1', [u.id]);
       ensure(driver?.status === 'APPROVED', 403, 'DRIVER_NOT_APPROVED', 'Approved drivers only.');
@@ -638,7 +674,9 @@ export function createDeliveriesService(deps: AppDeps) {
         'This pickup is part of another delivery’s trip. Take that delivery instead.',
       );
       ensure(
-        !d.requested_driver_id || d.requested_driver_id === u.id,
+        !d.requested_driver_id ||
+          d.requested_driver_id === u.id ||
+          (d.requested_until && new Date(d.requested_until) <= new Date()),
         403,
         'RIDER_NOT_SELECTED',
         'This delivery was offered to another rider.',
@@ -729,6 +767,8 @@ export function createDeliveriesService(deps: AppDeps) {
           b.id,
         );
       } else {
+        // Dropping an accepted job opens a case for staff to review.
+        await recordRiderCancellation(q, u.id, 'delivery', d.id, 'RELEASED');
         await returnRiderFront(q, d);
         await q.query(
           "UPDATE deliveries SET status='OPEN',driver_id=NULL,assigned_at=NULL WHERE id=$1",
@@ -862,12 +902,41 @@ export function createDeliveriesService(deps: AppDeps) {
       );
       const due = (b.paid ? 0 : Number(b.total_kobo)) + (d.fare_paid ? 0 : Number(d.fare_kobo));
       ensure(due > 0, 409, 'ALREADY_PAID', 'Everything is already paid.');
+      // Voucher credit can pay for the goods (not the fare), when they're paid into escrow.
+      const { use_voucher } = z
+        .object({ use_voucher: z.boolean().default(false) })
+        .parse(input.body ?? {});
+      let fromVoucher = 0;
+      if (use_voucher && !b.paid && !Number(d.rider_fronted_kobo)) {
+        const [listing] = await q.query('SELECT category FROM listings WHERE id=$1', [
+          b.listing_id,
+        ]);
+        if (await voucherEligible(q, listing?.category || ''))
+          fromVoucher = Math.min(
+            Number(b.total_kobo),
+            await lockedBalance(q, u.id, 'voucher_balance'),
+          );
+      }
       ensure(
-        (await lockedBalance(q, u.id)) >= due,
+        (await lockedBalance(q, u.id)) >= due - fromVoucher,
         409,
         'INSUFFICIENT_BALANCE',
         'Add money to your wallet to pay.',
       );
+      if (!b.paid && fromVoucher) {
+        await ledger(q, b.id, [
+          { account: 'voucher_balance', owner: u.id, amount: -fromVoucher },
+          ...(Number(b.total_kobo) - fromVoucher
+            ? [{ account: 'wallet', owner: u.id, amount: -(Number(b.total_kobo) - fromVoucher) }]
+            : []),
+          { account: 'escrow', owner: b.id, amount: Number(b.total_kobo) },
+        ]);
+        await q.query('UPDATE bookings SET paid=TRUE,voucher_kobo=$1 WHERE id=$2', [
+          fromVoucher,
+          b.id,
+        ]);
+        b.paid = true;
+      }
       if (!b.paid) {
         // When the rider already paid the seller's escrow, the buyer's money repays the rider.
         await ledger(
@@ -993,7 +1062,9 @@ export function createDeliveriesService(deps: AppDeps) {
         );
       } else {
         await q.query(
-          "UPDATE deliveries SET status='DELIVERED',delivered_at=now(),delivered_photo_url=$1,delivered_latitude=$2,delivered_longitude=$3 WHERE id=$4",
+          // The buyer's delivery PIN is the recipient handover; it also starts the inspection
+          // window, during which the buyer can still raise a problem on the booking.
+          "UPDATE deliveries SET status='DELIVERED',delivered_at=now(),delivered_photo_url=$1,delivered_latitude=$2,delivered_longitude=$3,inspection_started_at=COALESCE(inspection_started_at,now()) WHERE id=$4",
           [body.photo_url, body.latitude, body.longitude, d.id],
         );
         if (

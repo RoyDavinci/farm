@@ -1,3 +1,4 @@
+import { useVoucherBalance } from './Vouchers';
 import DeliveryProgressPanel from './DeliveryProgressPanel';
 import { money, statusLabel, type Booking, type NearbyRider } from '@ahia/shared';
 import { currentPosition } from './location';
@@ -37,6 +38,8 @@ export default function DeliveryPanel({
   isSeller: boolean;
 }) {
   const { busy, run, settings } = useApp();
+  // Voucher credit pays for the goods at the door (not the delivery fare).
+  const voucherAtDoor = useVoucherBalance(!isSeller);
   const wallet = featureOn(settings, 'wallet');
   async function submitDelivery() {
     if (!quote || !drop) return;
@@ -375,12 +378,25 @@ export default function DeliveryPanel({
             <Text style={s.link}>Call driver</Text>
           </Pressable>
         )}
+      {!isSeller &&
+        unpaid &&
+        ['ASSIGNED', 'PICKED_UP'].includes(delivery.status) &&
+        voucherAtDoor > 0 &&
+        !delivery.booking_paid && (
+          <Text style={s.small}>
+            Your voucher balance ({money(voucherAtDoor)}) pays for the goods first.
+          </Text>
+        )}
       {!isSeller && unpaid && ['ASSIGNED', 'PICKED_UP'].includes(delivery.status) && (
         <Button
           title={`Pay ${money((delivery.booking_paid ? 0 : Number(delivery.total_kobo)) + (delivery.fare_paid ? 0 : Number(delivery.fare_kobo)))} from wallet`}
           disabled={busy}
           onPress={() =>
-            void act('pay', {}, 'Paid. Give the driver your delivery PIN once you have your order.')
+            void act(
+              'pay',
+              voucherAtDoor > 0 && !delivery.booking_paid ? { use_voucher: true } : {},
+              'Paid. Give the driver your delivery PIN once you have your order.',
+            )
           }
         />
       )}

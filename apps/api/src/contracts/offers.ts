@@ -1,0 +1,38 @@
+import { z } from 'zod';
+const offer = z.object({
+  id: z.string(),
+  listing_id: z.string(),
+  variant_id: z.string(),
+  buyer_id: z.string(),
+  seller_id: z.string(),
+  title: z.string(),
+  variant_name: z.string().nullish(),
+  unit: z.string().nullish(),
+  buyer_name: z.string().nullish(),
+  business_name: z.string().nullish(),
+  quantity: z.number(),
+  asking_kobo: z.number(),
+  price_kobo: z.number(),
+  counter_kobo: z.number().nullable(),
+  agreed_kobo: z.number().nullable(),
+  note: z.string().nullish(),
+  status: z.enum([
+    'PENDING',
+    'COUNTERED',
+    'ACCEPTED',
+    'DECLINED',
+    'WITHDRAWN',
+    'EXPIRED',
+    'ORDERED',
+  ]),
+  auto_accepted: z.boolean(),
+  booking_id: z.string().nullish(),
+  expires_at: z.string(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+export const offerResponses = {
+  'offers.mine': z.array(offer),
+  'offers.make': offer,
+  'offers.respond': offer,
+};

@@ -1,3 +1,4 @@
+import { MAX_PRICE_KOBO, MAX_PRICE_TEXT } from '../lib/limits.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Database, Query } from '../database/client.js';
@@ -274,7 +275,12 @@ export function createGroupBuyService(deps: AppDeps) {
       'Not enough stock for this group.',
     );
     const full = unitPrice(v as any, d.quantity) * d.quantity;
-    ensure(full <= 100000000, 400, 'ORDER_LIMIT', 'Order exceeds the current ₦1,000,000 limit.');
+    ensure(
+      full <= MAX_PRICE_KOBO,
+      400,
+      'ORDER_LIMIT',
+      `Order exceeds the ${MAX_PRICE_TEXT} limit.`,
+    );
     const discount = Math.min(discountFor(d.shares), await commissionBps(q, l.category));
     // Shares are whole naira, rounded up.
     const share = Math.ceil((full * (10000 - discount)) / 10000 / d.shares / 100) * 100;

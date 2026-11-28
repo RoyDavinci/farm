@@ -24,6 +24,18 @@ model AuditEntry {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model Booking {
   pickup_available        Boolean              @default(true)
+  listing_offer_id        String?
+  listing_offer           ListingOffer?        @relation("offer_booking", fields: [listing_offer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  offers_ordered          ListingOffer[]       @relation("ordered_booking")
+  outlet_id               String?
+  prepare_on              DateTime?            @db.Date
+  outlet                  SellerOutlet?        @relation(fields: [outlet_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  provenance              BookingProvenance?
+  serials_sold            BrandSerial[]
+  shipments               Shipment[]
+  voucher_kobo            BigInt               @default(0)
+  requested_amount_kobo   BigInt?
+  confirmed_quantity      String?
   delivery_available      Boolean              @default(true)
   pickup_market_id        String?
   /// Set when the booking came from a Smart Planner item (counts towards the plan's spending).
@@ -38,21 +50,25 @@ model Booking {
   title                   String
   unit                    String
   quantity                Int
-  price_kobo              Int
-  total_kobo              Int
+  price_kobo              BigInt
+  total_kobo              BigInt
   commission_bps          Int
-  commission_kobo         Int
+  commission_kobo         BigInt
   status                  String               @default("REQUESTED")
   paid                    Boolean              @default(false)
   pickup_code             String
   pickup_failures         Int                  @default(0)
   pickup_locked_until     DateTime?            @db.Timestamptz(6)
+  collector_name          String?
+  collector_phone         String?
+  collector_code          String?
+  collected_by            String?
   reserved_until          DateTime?            @db.Timestamptz(6)
   created_at              DateTime             @default(now()) @db.Timestamptz(6)
   variant_id              String?
   variant_name            String               @default("Standard")
   offer_quantity          Int?
-  offer_price_kobo        Int?
+  offer_price_kobo        BigInt?
   offer_note              String?
   offer_expires_at        DateTime?            @db.Timestamptz(6)
   offer_version           Int                  @default(0)
@@ -111,6 +127,8 @@ model Conversation {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model Delivery {
   pricing                           Json                  @default("{}")
+  location_redacted_at              DateTime?             @db.Timestamptz(6)
+  requested_until                   DateTime?             @db.Timestamptz(6)
   delivery_incidents                delivery_incidents[]
   delivery_milestones               delivery_milestones[]
   driver_ratings                    driver_ratings?
@@ -204,7 +222,7 @@ model Dispute {
   status                   String            @default("OPEN")
   return_status            String            @default("NONE")
   resolution               String?
-  refund_kobo              Int               @default(0)
+  refund_kobo              BigInt            @default(0)
   created_at               DateTime          @default(now()) @db.Timestamptz(6)
   resolved_at              DateTime?         @db.Timestamptz(6)
   reservation_remaining_ms BigInt?
@@ -224,6 +242,8 @@ model Dispute {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model Driver {
   background_tracking Boolean     @default(false)
+  suspended_until     DateTime?   @db.Timestamptz(6)
+  suspension_reason   String?
   profile_details     Json        @default("{}")
   user_id             String      @id
   vehicle_type        String
@@ -278,7 +298,7 @@ model Funding {
   id                        String                   @id
   user_id                   String
   provider                  String
-  amount_kobo               Int
+  amount_kobo               BigInt
   status                    String                   @default("PENDING")
   checkout_url              String?
   provider_id               String?
@@ -289,7 +309,7 @@ model Funding {
   purpose                   String                   @default("wallet")
   target_id                 String?
   /// Already refunded to the card against this payment.
-  refunded_kobo             Int                      @default(0)
+  refunded_kobo             BigInt                   @default(0)
   credited_at               DateTime?                @db.Timestamptz(6)
   users                     User                     @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   reconciliation_exceptions ReconciliationException?
@@ -306,7 +326,7 @@ model CardRefund {
   funding_id         String
   user_id            String
   provider           String
-  amount_kobo        Int
+  amount_kobo        BigInt
   /// PENDING, SENDING (request in flight; never re-sent automatically), REFUNDED or FAILED.
   status             String   @default("PENDING")
   provider_refund_id String?
@@ -349,19 +369,21 @@ model LedgerEntry {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model ListingVariant {
-  id              String    @id
-  listing_id      String    @unique(map: "variants_primary_idx", where: raw("is_primary"))
+  id              String         @id
+  image_url       String?
+  offers          ListingOffer[]
+  listing_id      String         @unique(map: "variants_primary_idx", where: raw("is_primary"))
   name            String
   unit            String
-  price_kobo      Int
-  min_quantity    Int       @default(1)
+  price_kobo      BigInt
+  min_quantity    Int            @default(1)
   stock           Int
-  wholesale_tiers Json      @default("[]")
-  active          Boolean   @default(true)
-  is_primary      Boolean   @default(false)
-  created_at      DateTime  @default(now()) @db.Timestamptz(6)
+  wholesale_tiers Json           @default("[]")
+  active          Boolean        @default(true)
+  is_primary      Boolean        @default(false)
+  created_at      DateTime       @default(now()) @db.Timestamptz(6)
   bookings        Booking[]
-  listings        Listing   @relation(fields: [listing_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  listings        Listing        @relation(fields: [listing_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([listing_id], map: "variants_listing_idx")
   @@map("listing_variants")
@@ -370,6 +392,19 @@ model ListingVariant {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model Listing {
   pickup_available         Boolean              @default(true)
+  offers_open              Boolean              @default(false)
+  offer_floor_kobo         BigInt?
+  offers                   ListingOffer[]
+  brand_product_id         String?
+  brand_product            BrandProduct?        @relation(fields: [brand_product_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  outlet_stock             OutletStock[]
+  brand_id                 String?
+  brand                    Brand?               @relation(fields: [brand_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  brand_reports            BrandReport[]
+  pricing_mode             String               @default("fixed")
+  flex_min_kobo            BigInt?
+  flex_max_kobo            BigInt?
+  flex_step_kobo           BigInt?
   delivery_available       Boolean              @default(true)
   marketplace_events       marketplace_events[]
   preorder_interests       preorder_interests[]
@@ -385,7 +420,7 @@ model Listing {
   description              String
   category                 String
   unit                     String
-  price_kobo               Int
+  price_kobo               BigInt
   stock                    Int
   status                   String               @default("ACTIVE")
   image_url                String?
@@ -405,10 +440,11 @@ model Listing {
   /// COUNTED or ALWAYS.
   stock_mode               String               @default("COUNTED")
   out_until                DateTime?            @db.Timestamptz(6)
-  was_price_kobo           Int?
+  was_price_kobo           BigInt?
   sale_until               DateTime?            @db.Timestamptz(6)
   deal_stock_left          Int?
   sale_kind                String?
+  listingOfferFloors       ListingOfferFloor[]
 
   @@index([seller_id], map: "listings_seller_idx")
   @@map("listings")
@@ -781,26 +817,42 @@ model Session {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model Setting {
-  status_boost_hourly_kobo  Int     @default(2500)
-  referral_reward_kobo      Int     @default(50000)
-  referral_welcome_kobo     Int     @default(50000)
-  referral_min_order_kobo   Int     @default(200000)
-  credit_hold_days          Int     @default(30)
-  status_lifetime_hours     Int     @default(24)
-  status_radius_km          Int     @default(25)
-  status_max_active         Int     @default(10)
-  id                        Int     @id
-  reservation_hours         Int
-  commission_bps            Int
-  payout_min_kobo           Int     @default(100000)
-  payout_fee_kobo           Int     @default(5000)
-  promotion_daily_kobo      Int     @default(50000)
-  delivery_commission_bps   Int     @default(1000)
-  delivery_radius_km        Int     @default(15)
-  pay_on_delivery_enabled   Boolean @default(true)
+  status_boost_hourly_kobo       Int     @default(2500)
+  card_payment_max_kobo          Int     @default(10000000)
+  card_payment_max_verified_kobo Int     @default(500000000)
+  voucher_fee_bps                Int     @default(0)
+  voucher_daily_limit_kobo       Int     @default(20000000)
+  voucher_daily_count            Int     @default(10)
+  location_tracking_days         Int     @default(7)
+  location_trip_days             Int     @default(90)
+  rider_strike_window_days       Int     @default(30)
+  rider_suspension_hours         Int     @default(24)
+  voucher_min_kobo               Int     @default(100000)
+  voucher_max_kobo               Int     @default(5000000)
+  voucher_expiry_days            Int     @default(365)
+  voucher_redeem_rule            String  @default("sender_chooses")
+  voucher_categories             Json    @default("[]")
+  referral_reward_kobo           Int     @default(50000)
+  referral_welcome_kobo          Int     @default(50000)
+  referral_min_order_kobo        Int     @default(200000)
+  credit_hold_days               Int     @default(30)
+  ride_cities                    Json    @default("[]")
+  ride_response_seconds          Int     @default(60)
+  status_lifetime_hours          Int     @default(24)
+  status_radius_km               Int     @default(25)
+  status_max_active              Int     @default(10)
+  id                             Int     @id
+  reservation_hours              Int
+  commission_bps                 Int
+  payout_min_kobo                Int     @default(100000)
+  payout_fee_kobo                Int     @default(5000)
+  promotion_daily_kobo           Int     @default(50000)
+  delivery_commission_bps        Int     @default(1000)
+  delivery_radius_km             Int     @default(15)
+  pay_on_delivery_enabled        Boolean @default(true)
   /// Owner switches for commissions and paid features.
-  monetisation              Json    @default("{\"transaction_commission\":true,\"delivery_commission\":true,\"sponsored_products\":true,\"featured_sellers\":true,\"local_ads\":true}")
-  payout_dual_approval_kobo Int     @default(50000000)
+  monetisation                   Json    @default("{\"transaction_commission\":true,\"delivery_commission\":true,\"sponsored_products\":true,\"featured_sellers\":true,\"local_ads\":true}")
+  payout_dual_approval_kobo      Int     @default(50000000)
 
   @@map("settings")
 }
@@ -839,6 +891,38 @@ model User {
   card_refunds_resolved                               CardRefund[]           @relation("card_refund_resolver")
   parcel_buyer                                        ParcelJob[]            @relation("parcel_buyer")
   parcel_driver                                       ParcelJob[]            @relation("parcel_driver")
+  ride_passenger                                      Ride[]                 @relation("ride_passenger")
+  ride_requested                                      Ride[]                 @relation("ride_requested")
+  ride_driver                                         Ride[]                 @relation("ride_driver")
+  shop_checkouts_sold                                 ShopCheckout[]         @relation("checkout_seller")
+  shop_checkouts_bought                               ShopCheckout[]         @relation("checkout_buyer")
+  shop_checkouts_created                              ShopCheckout[]         @relation("checkout_creator")
+  shipments_bought                                    Shipment[]             @relation("shipment_buyer")
+  shipments_sold                                      Shipment[]             @relation("shipment_seller")
+  shipment_quotes                                     ShipmentQuote[]
+  shipment_events                                     ShipmentEvent[]
+  brands_owned                                        Brand[]                @relation("brand_owner")
+  brands_reviewed                                     Brand[]                @relation("brand_reviewer")
+  brand_authorisations                                BrandAuthorisation[]   @relation("authorised_seller")
+  brand_grants                                        BrandAuthorisation[]   @relation("authorisation_granter")
+  brand_reports_made                                  BrandReport[]          @relation("brand_reporter")
+  brand_reports_resolved                              BrandReport[]          @relation("brand_resolver")
+  rider_strikes                                       RiderStrike[]          @relation("strike_driver")
+  rider_strikes_reviewed                              RiderStrike[]          @relation("strike_reviewer")
+  parcel_merchant                                     ParcelJob[]            @relation("parcel_merchant")
+  brand_products_approved                             BrandProduct[]
+  seller_outlets                                      SellerOutlet[]
+  provenance_recorded                                 BookingProvenance[]
+  shipment_claims                                     ShipmentClaim[]        @relation("claim_buyer")
+  shipment_claims_resolved                            ShipmentClaim[]        @relation("claim_resolver")
+  logistics_settlements                               LogisticsSettlement[]
+  guess_attempts                                      GuessAttempt[]
+  offers_made                                         ListingOffer[]         @relation("offer_buyer")
+  offers_received                                     ListingOffer[]         @relation("offer_seller")
+  vouchers_sent                                       Voucher[]              @relation("voucher_sender")
+  vouchers_redeemed                                   Voucher[]              @relation("voucher_redeemer")
+  vouchers_cancelled                                  Voucher[]              @relation("voucher_canceller")
+  voucher_attempts                                    VoucherAttempt[]
   voice_caller                                        VoiceCall[]            @relation("voice_caller")
   voice_callee                                        VoiceCall[]            @relation("voice_callee")
   voice_signals                                       VoiceSignal[]
@@ -924,6 +1008,8 @@ model User {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model VehicleType {
   parcels          ParcelJob[]
+  rides            Ride[]
+  ride_tariff      RideTariff?
   delivery_tariffs delivery_tariffs[]
   code             String             @id
   name             String
@@ -1142,6 +1228,7 @@ model StatusClick {
 
 model catalogue_categories {
   name             String   @id
+  flexible_amount  Boolean  @default(false)
   active           Boolean  @default(true)
   rules            String   @default("")
   prohibited_terms Json     @default("[]")
@@ -1343,40 +1430,566 @@ model return_journeys {
 }
 
 model ParcelJob {
-  id                String      @id
-  buyer_id          String
-  driver_id         String
-  vehicle_type      String
-  description       String
-  status            String      @default("REQUESTED")
-  pickup_address    String
-  pickup_latitude   Float
-  pickup_longitude  Float
-  dropoff_address   String
-  dropoff_latitude  Float
-  dropoff_longitude Float
-  fare_kobo         Int
-  commission_bps    Int
-  distance_km       Float
-  pricing           Json
-  pickup_pin        String
-  delivery_pin      String
-  pin_failures      Int         @default(0)
-  pin_locked_until  DateTime?   @db.Timestamptz(6)
-  driver_latitude   Float?
-  driver_longitude  Float?
-  location_at       DateTime?   @db.Timestamptz(6)
-  review_open       Boolean     @default(false)
-  review_note       String?
-  created_at        DateTime    @default(now()) @db.Timestamptz(6)
-  updated_at        DateTime    @default(now()) @db.Timestamptz(6)
-  buyer             User        @relation("parcel_buyer", fields: [buyer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  driver            User        @relation("parcel_driver", fields: [driver_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  vehicle           VehicleType @relation(fields: [vehicle_type], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  id                   String      @id
+  merchant_id          String?
+  recipient_name       String?
+  recipient_phone      String?
+  location_redacted_at DateTime?   @db.Timestamptz(6)
+  merchant             User?       @relation("parcel_merchant", fields: [merchant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  requested_until      DateTime?   @db.Timestamptz(6)
+  declined_by          String[]    @default([])
+  buyer_id             String
+  driver_id            String?
+  vehicle_type         String
+  description          String
+  status               String      @default("REQUESTED")
+  pickup_address       String
+  pickup_latitude      Float
+  pickup_longitude     Float
+  dropoff_address      String
+  dropoff_latitude     Float
+  dropoff_longitude    Float
+  fare_kobo            Int
+  commission_bps       Int
+  distance_km          Float
+  pricing              Json
+  pickup_pin           String
+  delivery_pin         String
+  pin_failures         Int         @default(0)
+  pin_locked_until     DateTime?   @db.Timestamptz(6)
+  driver_latitude      Float?
+  driver_longitude     Float?
+  location_at          DateTime?   @db.Timestamptz(6)
+  review_open          Boolean     @default(false)
+  review_note          String?
+  created_at           DateTime    @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime    @default(now()) @db.Timestamptz(6)
+  buyer                User        @relation("parcel_buyer", fields: [buyer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  driver               User?       @relation("parcel_driver", fields: [driver_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  vehicle              VehicleType @relation(fields: [vehicle_type], references: [code], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([driver_id, status], map: "parcel_jobs_driver_idx")
   @@index([buyer_id, created_at], map: "parcel_jobs_buyer_idx")
   @@map("parcel_jobs")
+}
+
+model Ride {
+  id                   String      @id
+  location_redacted_at DateTime?   @db.Timestamptz(6)
+  waiting_kobo         Int         @default(0)
+  waiting_unpaid_kobo  Int         @default(0)
+  cancel_fee_kobo      Int         @default(0)
+  offer_released_at    DateTime?   @db.Timestamptz(6)
+  passenger_id         String
+  requested_driver_id  String?
+  driver_id            String?
+  vehicle_type         String
+  status               String      @default("REQUESTED")
+  payment_status       String      @default("HELD")
+  state                String
+  city                 String
+  pickup_address       String
+  pickup_latitude      Float
+  pickup_longitude     Float
+  dropoff_address      String
+  dropoff_latitude     Float
+  dropoff_longitude    Float
+  fare_kobo            Int
+  commission_bps       Int
+  distance_km          Float
+  pricing              Json
+  pickup_pin           String
+  pin_failures         Int         @default(0)
+  pin_locked_until     DateTime?   @db.Timestamptz(6)
+  offer_expires_at     DateTime?   @db.Timestamptz(6)
+  declined_by          String[]    @default([])
+  driver_latitude      Float?
+  driver_longitude     Float?
+  location_at          DateTime?   @db.Timestamptz(6)
+  accepted_at          DateTime?   @db.Timestamptz(6)
+  arrived_at           DateTime?   @db.Timestamptz(6)
+  started_at           DateTime?   @db.Timestamptz(6)
+  completed_at         DateTime?   @db.Timestamptz(6)
+  cancelled_at         DateTime?   @db.Timestamptz(6)
+  cancelled_by         String?
+  cancel_stage         String?
+  cancel_reason        String?
+  cash_reported_at     DateTime?   @db.Timestamptz(6)
+  review_open          Boolean     @default(false)
+  review_note          String?
+  created_at           DateTime    @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime    @default(now()) @db.Timestamptz(6)
+  passenger            User        @relation("ride_passenger", fields: [passenger_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  requested_driver     User?       @relation("ride_requested", fields: [requested_driver_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  driver               User?       @relation("ride_driver", fields: [driver_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  vehicle              VehicleType @relation(fields: [vehicle_type], references: [code], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([driver_id, status], map: "rides_driver_idx")
+  @@index([passenger_id, created_at], map: "rides_passenger_idx")
+  @@index([status, vehicle_type], map: "rides_open_idx", where: raw("(status = 'REQUESTED'::text)"))
+  @@map("rides")
+}
+
+model Voucher {
+  id              String    @id
+  fee_kobo        Int       @default(0)
+  frozen_reason   String?
+  sender_id       String
+  code            String    @unique
+  amount_kobo     Int
+  recipient_name  String
+  recipient_phone String?
+  named_only      Boolean   @default(false)
+  message         String?
+  status          String    @default("ACTIVE")
+  funding_source  String    @default("wallet")
+  expires_at      DateTime  @db.Timestamptz(6)
+  redeemed_by     String?
+  redeemed_at     DateTime? @db.Timestamptz(6)
+  cancelled_at    DateTime? @db.Timestamptz(6)
+  cancelled_by    String?
+  created_at      DateTime  @default(now()) @db.Timestamptz(6)
+  sender          User      @relation("voucher_sender", fields: [sender_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  redeemer        User?     @relation("voucher_redeemer", fields: [redeemed_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  canceller       User?     @relation("voucher_canceller", fields: [cancelled_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([sender_id, created_at], map: "vouchers_sender_idx")
+  @@index([redeemed_by], map: "vouchers_redeemer_idx")
+  @@index([expires_at], map: "vouchers_expiry_idx", where: raw("(status = 'ACTIVE'::text)"))
+  @@map("vouchers")
+}
+
+model VoucherAttempt {
+  id         String   @id
+  user_id    String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  user       User     @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([user_id, created_at], map: "voucher_attempts_user_idx")
+  @@map("voucher_attempts")
+}
+
+model ShopCheckout {
+  id                String    @id
+  seller_id         String
+  buyer_id          String?
+  source            String
+  status            String
+  lines             Json
+  total_kobo        BigInt
+  commission_bps    Int
+  commission_kobo   BigInt    @default(0)
+  has_manual_prices Boolean   @default(false)
+  token             String    @unique
+  short_code        String
+  expires_at        DateTime  @db.Timestamptz(6)
+  voucher_kobo      BigInt    @default(0)
+  paid_at           DateTime? @db.Timestamptz(6)
+  refunded_at       DateTime? @db.Timestamptz(6)
+  note              String?
+  created_by        String?
+  created_at        DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime  @default(now()) @db.Timestamptz(6)
+  seller            User      @relation("checkout_seller", fields: [seller_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  buyer             User?     @relation("checkout_buyer", fields: [buyer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  creator           User?     @relation("checkout_creator", fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([seller_id, created_at], map: "shop_checkouts_seller_idx")
+  @@index([buyer_id, created_at], map: "shop_checkouts_buyer_idx")
+  @@index([short_code], map: "shop_checkouts_open_code_idx", where: raw("(status = ANY (ARRAY['OPEN'::text, 'PENDING_MERCHANT'::text]))"))
+  @@map("shop_checkouts")
+}
+
+model LogisticsProvider {
+  id               String                @id
+  settlements      LogisticsSettlement[]
+  name             String                @unique
+  contact          String                @default("")
+  states           Json                  @default("[]")
+  insurance        String                @default("")
+  claims_process   String                @default("")
+  prohibited_goods String                @default("")
+  has_api          Boolean               @default(false)
+  active           Boolean               @default(true)
+  created_at       DateTime              @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime              @default(now()) @db.Timestamptz(6)
+  shipments        Shipment[]
+  quotes           ShipmentQuote[]
+
+  @@map("logistics_providers")
+}
+
+model Shipment {
+  id                  String             @id
+  claims              ShipmentClaim[]
+  booking_id          String
+  buyer_id            String
+  seller_id           String
+  status              String             @default("QUOTE_REQUESTED")
+  origin_address      String
+  origin_city         String
+  origin_state        String
+  destination_address String
+  destination_city    String
+  destination_state   String
+  recipient_name      String
+  recipient_phone     String
+  parcel_count        Int?
+  weight_kg           Decimal?           @db.Decimal(10, 2)
+  dimensions          String?
+  declared_value_kobo BigInt?
+  handling_notes      String?
+  quote_id            String?
+  provider_id         String?
+  fee_kobo            Int?
+  fee_paid            Boolean            @default(false)
+  booking_reference   String?
+  tracking_reference  String?
+  eta_from            DateTime?          @db.Date
+  eta_to              DateTime?          @db.Date
+  delivered_at        DateTime?          @db.Timestamptz(6)
+  created_at          DateTime           @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime           @default(now()) @db.Timestamptz(6)
+  booking             Booking            @relation(fields: [booking_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  buyer               User               @relation("shipment_buyer", fields: [buyer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  seller              User               @relation("shipment_seller", fields: [seller_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  provider            LogisticsProvider? @relation(fields: [provider_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  quotes              ShipmentQuote[]
+  events              ShipmentEvent[]
+
+  @@unique([booking_id], map: "shipments_active_booking_idx", where: raw("(status <> ALL (ARRAY['CANCELLED'::text, 'DELIVERED'::text, 'RETURNED'::text]))"))
+  @@index([status, created_at], map: "shipments_status_idx")
+  @@map("shipments")
+}
+
+model ShipmentQuote {
+  id                 String            @id
+  shipment_id        String
+  provider_id        String
+  service_level      String
+  fee_kobo           Int
+  eta_days_min       Int
+  eta_days_max       Int
+  restrictions       String            @default("")
+  provider_reference String?
+  created_by         String?
+  created_at         DateTime          @default(now()) @db.Timestamptz(6)
+  shipment           Shipment          @relation(fields: [shipment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  provider           LogisticsProvider @relation(fields: [provider_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  creator            User?             @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([shipment_id], map: "shipment_quotes_shipment_idx")
+  @@map("shipment_quotes")
+}
+
+model ShipmentEvent {
+  id            String   @id
+  evidence_url  String?
+  shipment_id   String
+  status        String
+  note          String   @default("")
+  evidence_kind String?
+  evidence_note String?
+  actor_id      String?
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  shipment      Shipment @relation(fields: [shipment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  actor         User?    @relation(fields: [actor_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([shipment_id, created_at], map: "shipment_events_shipment_idx")
+  @@map("shipment_events")
+}
+
+model Brand {
+  id                String               @id
+  serial_checks     Boolean              @default(false)
+  products          BrandProduct[]
+  serials           BrandSerial[]
+  name              String
+  owner_id          String
+  company_name      String
+  contact_name      String
+  contact_role      String
+  website           String?
+  evidence          String
+  categories        Json                 @default("[]")
+  territories       Json                 @default("[]")
+  store_model       String
+  status            String               @default("PENDING")
+  authority_checked Boolean              @default(false)
+  rights_checked    Boolean              @default(false)
+  review_note       String?
+  reviewed_by       String?
+  reviewed_at       DateTime?            @db.Timestamptz(6)
+  created_at        DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime             @default(now()) @db.Timestamptz(6)
+  owner             User                 @relation("brand_owner", fields: [owner_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  reviewer          User?                @relation("brand_reviewer", fields: [reviewed_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  authorisations    BrandAuthorisation[]
+  listings          Listing[]
+  reports           BrandReport[]
+
+  @@map("brands")
+}
+
+model BrandAuthorisation {
+  id          String   @id
+  brand_id    String
+  seller_id   String
+  kind        String
+  products    String   @default("All products")
+  categories  Json     @default("[]")
+  territories Json     @default("[]")
+  channels    Json     @default("[\"online\",\"in_store\"]")
+  starts_at   DateTime @default(dbgenerated("CURRENT_DATE")) @db.Date
+  ends_at     DateTime @db.Date
+  status      String   @default("ACTIVE")
+  granted_by  String
+  reason      String?
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime @default(now()) @db.Timestamptz(6)
+  brand       Brand    @relation(fields: [brand_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  seller      User     @relation("authorised_seller", fields: [seller_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  granter     User     @relation("authorisation_granter", fields: [granted_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([seller_id, status], map: "brand_authorisations_seller_idx")
+  @@index([brand_id, status], map: "brand_authorisations_brand_idx")
+  @@map("brand_authorisations")
+}
+
+model BrandReport {
+  id          String    @id
+  listing_id  String
+  brand_id    String?
+  reporter_id String
+  kind        String
+  details     String
+  evidence    String?
+  status      String    @default("OPEN")
+  resolution  String?
+  resolved_by String?
+  resolved_at DateTime? @db.Timestamptz(6)
+  created_at  DateTime  @default(now()) @db.Timestamptz(6)
+  listing     Listing   @relation(fields: [listing_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  brand       Brand?    @relation(fields: [brand_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  reporter    User      @relation("brand_reporter", fields: [reporter_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  resolver    User?     @relation("brand_resolver", fields: [resolved_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([status, created_at], map: "brand_reports_status_idx")
+  @@map("brand_reports")
+}
+
+model RideTariff {
+  vehicle_type         String      @id
+  base_kobo            Int         @default(0)
+  per_km_kobo          Int
+  min_kobo             Int
+  free_wait_minutes    Int         @default(3)
+  wait_per_minute_kobo Int         @default(0)
+  cancel_after_minutes Int         @default(5)
+  cancel_fee_kobo      Int         @default(0)
+  active               Boolean     @default(true)
+  updated_at           DateTime    @default(now()) @db.Timestamptz(6)
+  vehicle              VehicleType @relation(fields: [vehicle_type], references: [code], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("ride_tariffs")
+}
+
+model RiderStrike {
+  id              String    @id
+  driver_id       String
+  job_kind        String
+  job_id          String
+  reason          String
+  fault           String
+  status          String
+  step            String?
+  suspended_until DateTime? @db.Timestamptz(6)
+  note            String?
+  reviewed_by     String?
+  reviewed_at     DateTime? @db.Timestamptz(6)
+  appeal_text     String?
+  appeal_status   String    @default("NONE")
+  appeal_note     String?
+  appealed_at     DateTime? @db.Timestamptz(6)
+  created_at      DateTime  @default(now()) @db.Timestamptz(6)
+  driver          User      @relation("strike_driver", fields: [driver_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  reviewer        User?     @relation("strike_reviewer", fields: [reviewed_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([driver_id, created_at], map: "rider_strikes_driver_idx")
+  @@map("rider_strikes")
+}
+
+model BrandProduct {
+  id             String        @id
+  brand_id       String
+  name           String
+  model_number   String?
+  identifiers    String?
+  description    String        @default("")
+  specifications String        @default("")
+  warranty_terms String        @default("")
+  image_urls     Json          @default("[]")
+  status         String        @default("DRAFT")
+  approved_by    String?
+  approved_at    DateTime?     @db.Timestamptz(6)
+  created_at     DateTime      @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime      @default(now()) @db.Timestamptz(6)
+  brand          Brand         @relation(fields: [brand_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  approver       User?         @relation(fields: [approved_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  listings       Listing[]
+  serials        BrandSerial[]
+
+  @@index([brand_id, status], map: "brand_products_brand_idx")
+  @@map("brand_products")
+}
+
+model BrandSerial {
+  id               String        @id
+  brand_id         String
+  brand_product_id String?
+  serial           String
+  batch            String?
+  status           String        @default("REGISTERED")
+  sold_booking_id  String?
+  created_at       DateTime      @default(now()) @db.Timestamptz(6)
+  brand            Brand         @relation(fields: [brand_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  product          BrandProduct? @relation(fields: [brand_product_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  booking          Booking?      @relation(fields: [sold_booking_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([brand_id, serial])
+  @@map("brand_serials")
+}
+
+model SellerOutlet {
+  id          String        @id
+  seller_id   String
+  name        String
+  kind        String        @default("OUTLET")
+  address     String
+  city        String
+  state       String
+  hours       String        @default("")
+  cutoff_time String?
+  active      Boolean       @default(true)
+  created_at  DateTime      @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime      @default(now()) @db.Timestamptz(6)
+  seller      User          @relation(fields: [seller_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  stock       OutletStock[]
+  bookings    Booking[]
+
+  @@index([seller_id], map: "seller_outlets_seller_idx")
+  @@map("seller_outlets")
+}
+
+model OutletStock {
+  outlet_id  String
+  listing_id String
+  quantity   Int
+  updated_at DateTime     @default(now()) @db.Timestamptz(6)
+  outlet     SellerOutlet @relation(fields: [outlet_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  listing    Listing      @relation(fields: [listing_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([outlet_id, listing_id])
+  @@map("outlet_stock")
+}
+
+model BookingProvenance {
+  booking_id       String   @id
+  serials          Json     @default("[]")
+  batch            String?
+  source_note      String?
+  verified_serials Int      @default(0)
+  recorded_by      String
+  created_at       DateTime @default(now()) @db.Timestamptz(6)
+  booking          Booking  @relation(fields: [booking_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  recorder         User     @relation(fields: [recorded_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("booking_provenance")
+}
+
+model ShipmentClaim {
+  id          String    @id
+  shipment_id String
+  buyer_id    String
+  kind        String
+  details     String
+  photo_url   String?
+  amount_kobo BigInt
+  status      String    @default("OPEN")
+  payout_kobo BigInt?
+  resolution  String?
+  resolved_by String?
+  resolved_at DateTime? @db.Timestamptz(6)
+  created_at  DateTime  @default(now()) @db.Timestamptz(6)
+  shipment    Shipment  @relation(fields: [shipment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  buyer       User      @relation("claim_buyer", fields: [buyer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  resolver    User?     @relation("claim_resolver", fields: [resolved_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("shipment_claims")
+}
+
+model LogisticsSettlement {
+  id          String            @id
+  provider_id String
+  amount_kobo BigInt
+  reference   String
+  note        String?
+  recorded_by String
+  created_at  DateTime          @default(now()) @db.Timestamptz(6)
+  provider    LogisticsProvider @relation(fields: [provider_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  recorder    User              @relation(fields: [recorded_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("logistics_settlements")
+}
+
+model GuessAttempt {
+  id         String   @id
+  user_id    String
+  kind       String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  user       User     @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([user_id, kind, created_at], map: "guess_attempts_user_idx")
+  @@map("guess_attempts")
+}
+
+model ListingOfferFloor {
+  listing_id String   @id
+  floor_kobo BigInt
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  listing    Listing  @relation(fields: [listing_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("listing_offer_floors")
+}
+
+model ListingOffer {
+  id            String         @id
+  listing_id    String
+  variant_id    String
+  buyer_id      String
+  seller_id     String
+  quantity      Int
+  asking_kobo   BigInt
+  price_kobo    BigInt
+  counter_kobo  BigInt?
+  note          String?
+  status        String         @default("PENDING")
+  agreed_kobo   BigInt?
+  auto_accepted Boolean        @default(false)
+  booking_id    String?
+  expires_at    DateTime       @db.Timestamptz(6)
+  created_at    DateTime       @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime       @default(now()) @db.Timestamptz(6)
+  listing       Listing        @relation(fields: [listing_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  variant       ListingVariant @relation(fields: [variant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  buyer         User           @relation("offer_buyer", fields: [buyer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  seller        User           @relation("offer_seller", fields: [seller_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  booking       Booking?       @relation("ordered_booking", fields: [booking_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  bookings      Booking[]      @relation("offer_booking")
+
+  @@index([seller_id, status, created_at], map: "listing_offers_seller_idx")
+  @@index([buyer_id, created_at], map: "listing_offers_buyer_idx")
+  @@map("listing_offers")
 }
 
 model VoiceCall {
@@ -1516,6 +2129,7 @@ model DietProfile {
 
 model CartItem {
   id           String   @id
+  amount_kobo  BigInt?
   user_id      String
   listing_id   String
   variant_id   String
@@ -1943,7 +2557,7 @@ model PriceWatch {
   catalogue_product_id String?
   query                String?
   label                String
-  baseline_kobo        Int?
+  baseline_kobo        BigInt?
   active               Boolean   @default(true)
   last_notified_at     DateTime? @db.Timestamptz(6)
   created_at           DateTime  @default(now()) @db.Timestamptz(6)
@@ -1963,7 +2577,7 @@ model ProductRequest {
   expires_at  DateTime  @default(dbgenerated("(now() + '7 days'::interval)")) @db.Timestamptz(6)
   quantity    Decimal?
   unit        String?
-  budget_kobo Int?
+  budget_kobo BigInt?
   needed_by   DateTime? @db.Date
   area        String?
   radius_km   Int       @default(10)
@@ -1997,7 +2611,7 @@ model ProductRequestOffer {
   listing_id String
   note       String?
   created_at DateTime @default(now()) @db.Timestamptz(6)
-  price_kobo Int?
+  price_kobo BigInt?
   quantity   Decimal?
 
   @@unique([request_id, seller_id])
@@ -2007,7 +2621,7 @@ model ProductRequestOffer {
 model ListingPriceHistory {
   id         BigInt   @id @default(autoincrement())
   listing_id String
-  price_kobo Int
+  price_kobo BigInt
   from_at    DateTime @default(now()) @db.Timestamptz(6)
 
   @@index([listing_id, from_at], map: "listing_price_history_idx")
@@ -2030,9 +2644,9 @@ model GroupBuy {
   creator_id       String
   quantity         Int
   shares           Int
-  full_price_kobo  Int
+  full_price_kobo  BigInt
   discount_bps     Int
-  share_price_kobo Int
+  share_price_kobo BigInt
   note             String?
   status           String   @default("OPEN")
   booking_id       String?
@@ -2046,7 +2660,7 @@ model GroupBuyMember {
   group_id   String
   user_id    String
   shares     Int      @default(1)
-  paid_kobo  Int
+  paid_kobo  BigInt
   invited_by String?
   joined_at  DateTime @default(now()) @db.Timestamptz(6)
 
@@ -2088,7 +2702,7 @@ model BookingLine {
   title      String
   unit       String
   quantity   Int
-  price_kobo Int
+  price_kobo BigInt
   needed     String?
 
   @@index([booking_id], map: "booking_lines_booking_idx")

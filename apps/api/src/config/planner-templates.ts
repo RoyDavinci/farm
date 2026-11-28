@@ -482,6 +482,10 @@ export const planTemplates: PlanTemplate[] = [
       'gathering',
       'get together',
       'anniversary',
+      'jollof',
+      'small chops',
+      'cater',
+      'guests',
     ],
     items: [
       i(
@@ -1038,9 +1042,12 @@ export function readRequest(text: string, list: PlanTemplate[] = planTemplates) 
     if (value >= 1000) budget_kobo = Math.round(value * 100);
   }
   const roomMatch = t.match(/\b(\d+|one|two|three|four|five|a)\s*-?\s*(?:bed(?:room)?s?|rooms?)\b/);
-  const peopleMatch = t.match(
-    /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s*(?:people|persons|guests|kids|children|staff|members|of us)\b/,
-  );
+  const peopleMatch =
+    t.match(
+      /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s*(?:people|persons|guests|kids|children|staff|members|of us|pax|heads|adults)\b/,
+    ) ||
+    // "jollof for 20": a bare number after "for" that isn't an amount of money.
+    t.match(/\bfor\s+(\d{1,4})\b(?!\s*(?:k|m|mil|million|thousand|naira|bed|room))/);
   return {
     template: template.key,
     // A recognised plan type keeps its own name; anything else is named after the request.

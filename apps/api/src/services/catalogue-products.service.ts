@@ -1,3 +1,4 @@
+import { MAX_PRICE_KOBO } from '../lib/limits.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Database, Query } from '../database/client.js';
@@ -167,7 +168,7 @@ export function createCatalogueProductsService(deps: AppDeps) {
           .array(
             z.object({
               product_id: z.string().max(60),
-              price_kobo: z.number().int().min(100).max(100000000),
+              price_kobo: z.number().int().min(100).max(MAX_PRICE_KOBO),
               stock_mode: z.enum(['ALWAYS', 'COUNTED']).default('ALWAYS'),
               stock: z.number().int().min(0).max(100000).optional(),
               condition: z.enum(productConditions).default('NEW'),
@@ -251,7 +252,7 @@ export function createCatalogueProductsService(deps: AppDeps) {
           .array(
             z.object({
               listing_id: z.string().max(60),
-              price_kobo: z.number().int().min(100).max(100000000),
+              price_kobo: z.number().int().min(100).max(MAX_PRICE_KOBO),
             }),
           )
           .max(500)

@@ -95,7 +95,10 @@ const STREAM_SQL = `CASE
   WHEN EXISTS(SELECT 1 FROM bookings x WHERE x.id=l.reference) THEN 'transaction_commission'
   WHEN EXISTS(SELECT 1 FROM deliveries x WHERE x.id=l.reference AND x.partner_id IS NOT NULL) THEN 'delivery_partner_commission'
   WHEN EXISTS(SELECT 1 FROM deliveries x WHERE x.id=l.reference) THEN 'delivery_commission'
+  WHEN EXISTS(SELECT 1 FROM parcel_jobs x WHERE x.id=l.reference AND x.merchant_id IS NOT NULL) THEN 'shop_local_delivery'
   WHEN EXISTS(SELECT 1 FROM parcel_jobs x WHERE x.id=l.reference) THEN 'parcel_delivery'
+  WHEN EXISTS(SELECT 1 FROM rides x WHERE x.id=l.reference) THEN 'local_rides'
+  WHEN EXISTS(SELECT 1 FROM shop_checkouts x WHERE x.id=l.reference OR x.id||':refund'=l.reference) THEN 'shop_checkout'
   WHEN EXISTS(SELECT 1 FROM promotions x WHERE x.id=l.reference) THEN 'sponsored_products'
   WHEN EXISTS(SELECT 1 FROM featured_sellers x WHERE x.id=l.reference) THEN 'featured_sellers'
   WHEN EXISTS(SELECT 1 FROM ad_campaigns x WHERE x.id=l.reference) THEN 'local_ads'
@@ -111,6 +114,9 @@ export const streamLabels: Record<string, string> = {
   delivery_commission: 'Delivery commission (independent riders)',
   delivery_partner_commission: 'Delivery partner commission',
   parcel_delivery: 'Parcel delivery',
+  shop_local_delivery: 'Shop deliveries (Ahia Local)',
+  local_rides: 'Ahia Local rides',
+  shop_checkout: 'In-shop payments',
   sponsored_products: 'Sponsored products',
   featured_sellers: 'Featured sellers',
   local_ads: 'Local business advertising',

@@ -10,6 +10,9 @@ export function createParcelsController(deps: AppDeps) {
   const mine: RequestHandler = async (req, res) => {
     res.json(await service.mine(res.locals.user));
   };
+  const offers: RequestHandler = async (req, res) => {
+    res.json(await service.offers(res.locals.user));
+  };
   const list: RequestHandler = async (req, res) => {
     res.json(await service.list());
   };
@@ -19,5 +22,5 @@ export function createParcelsController(deps: AppDeps) {
     deps.mutate(req, res, (q, u) => service.action(q, u, requestInput(req)));
   const review: RequestHandler = (req, res) =>
     deps.mutate(req, res, (q, u) => service.review(q, u, requestInput(req)));
-  return { quote, mine, list, create, action, review };
+  return { quote, mine, offers, list, create, action, review };
 }

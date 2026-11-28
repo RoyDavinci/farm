@@ -50,6 +50,20 @@ export async function verifyFunding(
     );
     if (locked.purpose === 'booking' && locked.target_id)
       await applyToBooking(q, c, { user_id: locked.user_id, target_id: locked.target_id });
+    if (locked.purpose === 'voucher' && locked.target_id) {
+      const { activateVoucher } = await import('./vouchers.service.js');
+      const done = await activateVoucher(q, {
+        user_id: locked.user_id,
+        target_id: locked.target_id,
+        amount_kobo: Number(f.amount_kobo),
+      });
+      if (!done)
+        logger.warn('card payment not applied to voucher; it will be refunded', {
+          voucher: locked.target_id,
+        });
+    }
+    if (locked.purpose === 'shop_checkout' && locked.target_id)
+      await applyToShopBill(q, c, { user_id: locked.user_id, target_id: locked.target_id });
     if (locked.purpose === 'subscription' && locked.target_id)
       await applyToSubscription(q, {
         user_id: locked.user_id,
@@ -82,6 +96,32 @@ async function applyToBooking(q: Query, c: Config, f: { user_id: string; target_
     await q.query('ROLLBACK TO SAVEPOINT apply_checkout');
     logger.warn('checkout not applied to booking; it will be refunded', {
       booking: f.target_id,
+      reason: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+/**
+ * A card payment at a shop pays that bill through the normal shop-checkout rules (from the
+ * wallet the payment just credited). If the bill can't be paid any more (expired, cancelled,
+ * paid by someone else), the money stays unapplied and is refunded to the card.
+ */
+async function applyToShopBill(q: Query, c: Config, f: { user_id: string; target_id: string }) {
+  const { createShopCheckoutService } = await import('./shop-checkout.service.js');
+  const shop = createShopCheckoutService({ db: null, config: c } as unknown as AppDeps);
+  const [buyer] = await q.query('SELECT id,name FROM users WHERE id=$1', [f.user_id]);
+  await q.query('SAVEPOINT apply_shop');
+  try {
+    const result: any = await shop.pay(q, buyer, {
+      params: { id: f.target_id },
+      body: {},
+    } as unknown as RequestInput);
+    if (result && 'error' in result) throw new Error(result.error?.code ?? 'NOT_APPLIED');
+    await q.query('RELEASE SAVEPOINT apply_shop');
+  } catch (error) {
+    await q.query('ROLLBACK TO SAVEPOINT apply_shop');
+    logger.warn('card payment not applied to shop bill; it will be refunded', {
+      bill: f.target_id,
       reason: error instanceof Error ? error.message : String(error),
     });
   }
@@ -170,18 +210,45 @@ export const uncertain: FundingFailure = {
     'Checkout preparation was interrupted. Check Wallet for a pending payment before starting a new funding request.',
 };
 
+/**
+ * The most one card payment or top-up may be for this person: higher once their BVN is verified,
+ * so big purchases (cars, machinery) can be paid for. Both limits are admin settings.
+ */
+export async function paymentLimit(q: Query | Database, userId: string) {
+  const [r] = await q.query(
+    `SELECT s.card_payment_max_kobo AS normal,s.card_payment_max_verified_kobo AS verified,u.bvn_verified_at IS NOT NULL AS bvn
+     FROM settings s,users u WHERE s.id=1 AND u.id=$1`,
+    [userId],
+  );
+  return {
+    limit: Number(r.bvn ? r.verified : r.normal),
+    verified: !!r.bvn,
+    normal: Number(r.normal),
+    raised: Number(r.verified),
+  };
+}
+
 export async function startFunding(
   db: Database,
   c: import('../config/index.js').Config,
   actor: FundingActor,
   identity: { key: string; fingerprint: string },
   input: import('../validators/funding.validators.js').FundingInput & {
-    purpose?: 'wallet' | 'booking' | 'delivery' | 'subscription';
+    purpose?: 'wallet' | 'booking' | 'delivery' | 'subscription' | 'shop_checkout' | 'voucher';
     target_id?: string;
   },
 ): Promise<FundingCheckout> {
   const purpose = input.purpose ?? 'wallet',
     target = input.target_id ?? null;
+  const cap = await paymentLimit(db, actor.id);
+  ensure(
+    input.amount_kobo <= cap.limit,
+    400,
+    'AMOUNT_OUT_OF_RANGE',
+    cap.verified
+      ? `One payment can be up to ₦${(cap.limit / 100).toLocaleString()}.`
+      : `One payment can be up to ₦${(cap.limit / 100).toLocaleString()}. Verify your BVN in Account to pay up to ₦${(cap.raised / 100).toLocaleString()}.`,
+  );
   const payments = paymentService(c);
   const { randomUUID } = await import('node:crypto');
   const { AppError } = await import('../lib/errors.js');

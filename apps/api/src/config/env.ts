@@ -15,6 +15,8 @@ const str = (fallback = '') =>
 /** Every environment variable the API reads, with types and defaults. */
 export const envSchema = z.object({
   VOICE_CALLS_ENABLED: bool(false),
+  // Planner: let Claude read typed requests the built-in rules can't (needs ANTHROPIC_API_KEY).
+  PLANNER_AI: bool(false),
   VOICE_STUN_URL: str(),
   VOICE_TURN_URL: str(),
   VOICE_TURN_SECRET: str(),
@@ -51,6 +53,9 @@ export const envSchema = z.object({
   PILOT_MODE: bool(false),
   PAYMENTS_ENABLED: bool(false),
   ALLOW_DEMO_FUNDING: bool(false),
+  // Test servers: let testers try features still waiting for approval (vouchers, parcels)
+  // with test payment keys. Never set this on the live production server.
+  SANDBOX_TRIALS: bool(false),
   PAYSTACK_SECRET_KEY: str(),
   FLUTTERWAVE_SECRET_KEY: str(),
   FLUTTERWAVE_WEBHOOK_SECRET: str(),
@@ -134,5 +139,13 @@ export function productionProblems(env: Env): string[] {
       .some((o) => !o.trim().startsWith('https://'))
   )
     problems.push('CORS_ORIGINS must list only https:// web origins.');
+  // Trial features and demo money must never run against real payment accounts.
+  const live =
+    /^sk_live_/.test(env.PAYSTACK_SECRET_KEY) ||
+    (!!env.FLUTTERWAVE_SECRET_KEY && !/TEST/i.test(env.FLUTTERWAVE_SECRET_KEY));
+  if (live && env.SANDBOX_TRIALS)
+    problems.push('SANDBOX_TRIALS must be off when live payment keys are set.');
+  if (live && env.ALLOW_DEMO_FUNDING)
+    problems.push('ALLOW_DEMO_FUNDING must be off when live payment keys are set.');
   return problems;
 }

@@ -1,3 +1,4 @@
+import { MAX_PRICE_KOBO, MAX_PRICE_TEXT } from '../lib/limits.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Query } from '../database/client.js';
@@ -850,7 +851,12 @@ export function createErrandService(deps: AppDeps) {
     const orders = [];
     for (const [sellerId, group] of bySeller) {
       const total = group.reduce((s, x) => s + x.price * x.quantity, 0);
-      ensure(total <= 100000000, 400, 'ORDER_LIMIT', 'A seller’s basket can’t exceed ₦1,000,000.');
+      ensure(
+        total <= MAX_PRICE_KOBO,
+        400,
+        'ORDER_LIMIT',
+        `A seller’s basket can’t exceed ${MAX_PRICE_TEXT}.`,
+      );
       const commission = group.reduce(
         (s, x) => s + Math.round((x.price * x.quantity * x.bps) / 10000),
         0,

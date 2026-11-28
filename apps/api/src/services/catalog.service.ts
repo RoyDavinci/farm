@@ -1,3 +1,4 @@
+import { MAX_PRICE_KOBO } from '../lib/limits.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { productUnits } from '../config/marketplace.js';
@@ -8,15 +9,17 @@ export const variantSchema = z
     id: z.uuid().optional(),
     name: z.string().trim().min(1).max(80),
     unit: z.enum(productUnits),
-    price_kobo: z.number().int().min(100).max(100000000),
+    price_kobo: z.number().int().min(100).max(MAX_PRICE_KOBO),
     stock: z.number().int().min(0).max(100000),
     min_quantity: z.number().int().min(1).max(100000).default(1),
     active: z.boolean().default(true),
+    // One of the product's own photos, shown when this option is chosen.
+    image_url: z.url().max(2000).nullable().optional(),
     wholesale_tiers: z
       .array(
         z.object({
           min_quantity: z.number().int().min(2).max(100000),
-          price_kobo: z.number().int().min(100).max(100000000),
+          price_kobo: z.number().int().min(100).max(MAX_PRICE_KOBO),
         }),
       )
       .max(10)
@@ -65,8 +68,10 @@ export async function saveVariants(q: Query, listing: any, inputs?: VariantInput
       min_quantity: current[0]?.min_quantity || 1,
       active: true,
       wholesale_tiers: current[0]?.wholesale_tiers || [],
+      image_url: current[0]?.image_url ?? null,
     },
   ];
+  const photos: string[] = listing.image_urls || (listing.image_url ? [listing.image_url] : []);
   ensure(
     variants.length > 0 && variants.some((v) => v.active),
     400,
@@ -94,7 +99,7 @@ export async function saveVariants(q: Query, listing: any, inputs?: VariantInput
     const primary = v.active && !primaryAssigned;
     if (primary) primaryAssigned = true;
     await q.query(
-      'INSERT INTO listing_variants(id,listing_id,name,unit,price_kobo,stock,min_quantity,wholesale_tiers,active,is_primary) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(id) DO UPDATE SET name=$3,unit=$4,price_kobo=$5,stock=$6,min_quantity=$7,wholesale_tiers=$8,active=$9,is_primary=$10',
+      'INSERT INTO listing_variants(id,listing_id,name,unit,price_kobo,stock,min_quantity,wholesale_tiers,active,is_primary,image_url) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT(id) DO UPDATE SET name=$3,unit=$4,price_kobo=$5,stock=$6,min_quantity=$7,wholesale_tiers=$8,active=$9,is_primary=$10,image_url=$11',
       [
         v.id || randomUUID(),
         listing.id,
@@ -106,6 +111,8 @@ export async function saveVariants(q: Query, listing: any, inputs?: VariantInput
         JSON.stringify(v.wholesale_tiers),
         v.active,
         primary,
+        // A photo that isn't one of this product's photos is ignored.
+        v.image_url && photos.includes(v.image_url) ? v.image_url : null,
       ],
     );
   }

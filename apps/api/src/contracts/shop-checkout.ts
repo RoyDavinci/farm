@@ -1,0 +1,62 @@
+import { z } from 'zod';
+const line = z.looseObject({
+  title: z.string(),
+  unit: z.string(),
+  quantity: z.number(),
+  price_kobo: z.number(),
+  total_kobo: z.number(),
+  manual: z.boolean(),
+  listing_id: z.string().optional(),
+  variant_id: z.string().optional(),
+});
+const bill = z.looseObject({
+  id: z.string(),
+  seller_id: z.string(),
+  buyer_id: z.string().nullable(),
+  source: z.enum(['CASHIER', 'BUYER_REQUEST']),
+  status: z.enum([
+    'PENDING_MERCHANT',
+    'OPEN',
+    'PAID',
+    'EXPIRED',
+    'CANCELLED',
+    'DECLINED',
+    'REFUNDED',
+  ]),
+  lines: z.array(line),
+  total_kobo: z.number(),
+  commission_kobo: z.number(),
+  has_manual_prices: z.boolean(),
+  short_code: z.string(),
+  expires_at: z.string(),
+  voucher_kobo: z.number(),
+  paid_at: z.string().nullable(),
+  note: z.string().nullable(),
+  created_at: z.string(),
+  token: z.string().optional(),
+  qr: z.string().optional(),
+  business_name: z.string().optional(),
+  buyer_name: z.string().nullable().optional(),
+});
+const shop = z.object({
+  user_id: z.string(),
+  business_name: z.string(),
+  city: z.string().nullable(),
+  area: z.string().nullable(),
+  status: z.string(),
+  verified: z.boolean(),
+  ahia_id: z.string().nullable(),
+});
+export const shopCheckoutResponses: Record<string, z.ZodType> = {
+  'shop-checkout.mine': z.object({
+    today_kobo: z.number(),
+    today_count: z.number(),
+    bills: z.array(bill),
+  }),
+  'shop-checkout.lookup': bill.extend({ shop }),
+  'shop-checkout.create': bill,
+  'shop-checkout.ask': bill.extend({ shop }),
+  'shop-checkout.pay': z.object({ ok: z.boolean(), already_paid: z.boolean(), id: z.string() }),
+  'shop-checkout.shopAction': z.object({ ok: z.boolean() }),
+  'shop-checkout.list': z.array(bill),
+};

@@ -138,6 +138,19 @@ export default function DeliveryProgressPanel({
                 />
               </>
             )}
+          {buyer &&
+            delivery.status === 'DELIVERED' &&
+            data.inspection_deadline &&
+            new Date(data.inspection_deadline).getTime() > Date.now() && (
+              <Text style={s.small}>
+                Check your goods by{' '}
+                {new Date(data.inspection_deadline).toLocaleTimeString([], {
+                  hour: 'numeric',
+                  minute: '2-digit',
+                })}
+                . If anything is wrong, open Support on this booking.
+              </Text>
+            )}
           {buyer && delivery.status === 'DELIVERED' && !data.rating && (
             <>
               <Text style={s.bold}>Rate your rider</Text>

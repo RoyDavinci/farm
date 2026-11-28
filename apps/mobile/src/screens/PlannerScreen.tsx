@@ -149,6 +149,7 @@ function PlanList({
   const [templates, setTemplates] = useState<any[]>([]);
   const [plans, setPlans] = useState<any[] | null>(null);
   const [text, setText] = useState('');
+  const [pending, setPending] = useState<any>(null);
   useEffect(() => {
     void request('get', '/planner/templates')
       .then(setTemplates)
@@ -182,10 +183,69 @@ function PlanList({
           onPress={() =>
             void run(async () => {
               const read = await request('post', '/planner/read', { body: { text } });
-              onNew(read.template, read, guided(read.template));
+              // Anything the request didn't say is asked here first (each can be skipped).
+              if (read.questions.length) setPending({ ...read, peopleText: '', budgetText: '' });
+              else onNew(read.template, read, guided(read.template));
             })
           }
         />
+        {pending && (
+          <View style={{ gap: 8 }}>
+            {pending.questions.map((q: any) => (
+              <View key={q.id} style={{ gap: 6 }}>
+                <Text style={styles.askTitle}>{q.question}</Text>
+                {q.id === 'template' ? (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                    {q.options.map((o: any) => (
+                      <Pressable
+                        key={o.key}
+                        accessibilityRole="button"
+                        onPress={() => setPending({ ...pending, template: o.key, title: o.title })}
+                        style={[styles.chip, pending.template === o.key && styles.chipOn]}
+                      >
+                        <Text style={styles.chipText}>{o.title}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : (
+                  <TextInput
+                    style={styles.askInput}
+                    keyboardType="number-pad"
+                    placeholder={q.id === 'people' ? 'e.g. 20' : '₦ e.g. 50000'}
+                    placeholderTextColor="#8aa698"
+                    value={q.id === 'people' ? pending.peopleText : pending.budgetText}
+                    onChangeText={(v) =>
+                      setPending({
+                        ...pending,
+                        [q.id === 'people' ? 'peopleText' : 'budgetText']: v.replace(/\D/g, ''),
+                      })
+                    }
+                  />
+                )}
+              </View>
+            ))}
+            <Button
+              title="Continue"
+              disabled={busy}
+              onPress={() =>
+                void run(async () => {
+                  const read = await request('post', '/planner/read', {
+                    body: {
+                      text,
+                      template: pending.template,
+                      ...(pending.peopleText ? { people: Number(pending.peopleText) } : {}),
+                      ...(Number(pending.budgetText) >= 1000
+                        ? { budget_kobo: Number(pending.budgetText) * 100 }
+                        : {}),
+                    },
+                  });
+                  setPending(null);
+                  onNew(read.template, read, guided(read.template));
+                })
+              }
+            />
+          </View>
+        )}
         <Text style={styles.fine}>Or pick a type of plan below.</Text>
       </View>
       <View style={styles.tiles}>

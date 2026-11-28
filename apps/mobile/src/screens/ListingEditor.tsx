@@ -1,3 +1,4 @@
+import { useBrandAuthorisations } from '../Brands';
 import type { Listing, operations } from '@ahia/shared';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useEffect, useState } from 'react';
@@ -29,6 +30,12 @@ const blankListing = {
   variants: [newVariant()],
   harvest: '',
   preorder: '',
+  pricing_mode: 'fixed' as 'fixed' | 'flexible_amount',
+  flex_min: '',
+  flex_max: '',
+  flex_step: '50',
+  offers_open: false,
+  offer_floor: '',
 };
 function draftFrom(l: Listing): typeof blankListing {
   return {
@@ -58,6 +65,12 @@ function draftFrom(l: Listing): typeof blankListing {
         ? l.available_from.slice(0, 10)
         : '',
     preorder: l.preorder_capacity ? String(l.preorder_capacity) : '',
+    pricing_mode: l.pricing_mode === 'flexible_amount' ? 'flexible_amount' : 'fixed',
+    flex_min: l.flex_min_kobo ? String(l.flex_min_kobo / 100) : '',
+    flex_max: l.flex_max_kobo ? String(l.flex_max_kobo / 100) : '',
+    flex_step: l.flex_step_kobo ? String(l.flex_step_kobo / 100) : '50',
+    offers_open: !!l.offers_open,
+    offer_floor: l.offer_floor_kobo ? String(l.offer_floor_kobo / 100) : '',
   };
 }
 /** Enough to show a car or a sofa from every side. */
@@ -73,6 +86,19 @@ export default function ListingEditor({
   const { settings, busy, run } = useApp();
   const editingId = listing?.id ?? null;
   const [draft, setDraft] = useState(() => (listing ? draftFrom(listing) : blankListing));
+  // Ahia Official: brands this shop may mark listings with.
+  const brands = useBrandAuthorisations();
+  const [brandId, setBrandId] = useState<string | null>((listing as any)?.brand_id ?? null);
+  const [brandProducts, setBrandProducts] = useState<any[]>([]),
+    [brandProductId, setBrandProductId] = useState<string | null>(
+      (listing as any)?.brand_product_id ?? null,
+    );
+  useEffect(() => {
+    if (!brandId) return setBrandProducts([]);
+    void request('get', '/brand-products', { query: { brand_id: brandId } })
+      .then(setBrandProducts)
+      .catch(() => setBrandProducts([]));
+  }, [brandId]);
   // New listings are saved as a local draft so nothing is lost if the app closes or goes offline.
   const draftKey = `listing:${listing?.id || 'new'}`;
   const [restored, setRestored] = useState(false);
@@ -285,12 +311,131 @@ export default function ListingEditor({
         title="Price & stock"
         hint="Set the price per unit and how many you have. Add options for different sizes."
       >
+        {settings?.catalog?.flexible_categories?.includes(draft.category) && (
+          <View style={s.locationBox}>
+            <Text style={s.bold}>How do buyers pay?</Text>
+            <View style={s.chipWrap}>
+              <Chip
+                title="Fixed price"
+                active={draft.pricing_mode === 'fixed'}
+                onPress={() => setDraft({ ...draft, pricing_mode: 'fixed' })}
+              />
+              <Chip
+                title="Buyer chooses the amount"
+                active={draft.pricing_mode === 'flexible_amount'}
+                onPress={() => setDraft({ ...draft, pricing_mode: 'flexible_amount' })}
+              />
+            </View>
+            {draft.pricing_mode === 'flexible_amount' && (
+              <>
+                <Text style={s.small}>
+                  For things sold in portions, like pepper or tomatoes. A buyer picks how much to
+                  spend, say ₦400, and you confirm how much that gets them before they pay.
+                </Text>
+                {field(
+                  'Smallest amount you accept (₦)',
+                  draft.flex_min,
+                  (v) => setDraft({ ...draft, flex_min: v.replace(/[^\d]/g, '') }),
+                  { keyboardType: 'number-pad', placeholder: 'e.g. 300' },
+                )}
+                {field(
+                  'Largest amount you accept (₦)',
+                  draft.flex_max,
+                  (v) => setDraft({ ...draft, flex_max: v.replace(/[^\d]/g, '') }),
+                  { keyboardType: 'number-pad', placeholder: 'e.g. 5000' },
+                )}
+                {field(
+                  'Buyers go up in steps of (₦)',
+                  draft.flex_step,
+                  (v) => setDraft({ ...draft, flex_step: v.replace(/[^\d]/g, '') }),
+                  { keyboardType: 'number-pad', placeholder: 'e.g. 50' },
+                )}
+              </>
+            )}
+          </View>
+        )}
         <VariantEditor
           value={draft.variants}
           onChange={(variants) => setDraft({ ...draft, variants })}
+          photos={draft.image_urls}
         />
+        {draft.pricing_mode !== 'flexible_amount' && (
+          <View style={s.locationBox}>
+            <Text style={s.bold}>Open to offers?</Text>
+            <View style={s.chipWrap}>
+              <Chip
+                title="Fixed price only"
+                active={!draft.offers_open}
+                onPress={() => setDraft({ ...draft, offers_open: false })}
+              />
+              <Chip
+                title="Open to offers"
+                active={draft.offers_open}
+                onPress={() => setDraft({ ...draft, offers_open: true })}
+              />
+            </View>
+            {draft.offers_open && (
+              <>
+                <Text style={s.small}>
+                  Buyers still see your price, marked negotiable, and can offer less (from half your
+                  price). You accept, counter or decline within 48 hours.
+                </Text>
+                {field(
+                  'Lowest price you’d accept, each (₦, optional, private)',
+                  draft.offer_floor,
+                  (v) => setDraft({ ...draft, offer_floor: v.replace(/[^\d]/g, '') }),
+                  { keyboardType: 'number-pad', placeholder: 'e.g. 9000' },
+                )}
+                <Text style={s.small}>
+                  Only you see this. Offers at or above it are accepted straight away; leave it
+                  empty to decide on every offer yourself.
+                </Text>
+              </>
+            )}
+          </View>
+        )}
       </Section>
 
+      {brands.length > 0 && (
+        <Section
+          title="Brand (optional)"
+          hint="Only brands that have authorised your shop are listed."
+        >
+          <View style={s.chipWrap}>
+            <Chip title="No brand" active={!brandId} onPress={() => setBrandId(null)} />
+            {brands.map((b) => (
+              <Chip
+                key={b.brand_id}
+                title={`${b.brand_name} · ${b.kind === 'OFFICIAL_STORE' ? 'official' : 'authorised'}`}
+                active={brandId === b.brand_id}
+                onPress={() => setBrandId(b.brand_id)}
+              />
+            ))}
+          </View>
+          {brandProducts.length > 0 && (
+            <>
+              <Text style={s.small}>
+                Which of the brand’s products is it? Buyers see the brand’s details.
+              </Text>
+              <View style={s.chipWrap}>
+                <Chip
+                  title="Not listed"
+                  active={!brandProductId}
+                  onPress={() => setBrandProductId(null)}
+                />
+                {brandProducts.map((p) => (
+                  <Chip
+                    key={p.id}
+                    title={p.name}
+                    active={brandProductId === p.id}
+                    onPress={() => setBrandProductId(p.id)}
+                  />
+                ))}
+              </View>
+            </>
+          )}
+        </Section>
+      )}
       <Section n={4} title="How buyers get it" hint="Pick at least one.">
         <View style={s.chipWrap}>
           <Chip
@@ -341,6 +486,20 @@ export default function ListingEditor({
             if (bad) throw new Error(`Enter a price for “${bad.name || 'your product'}”.`);
             const primary = variants.find((v) => v.active);
             if (!primary) throw new Error('Keep at least one active product option.');
+            const flexible =
+              draft.pricing_mode === 'flexible_amount' &&
+              !!settings?.catalog?.flexible_categories?.includes(draft.category);
+            if (flexible) {
+              const lo = Number(draft.flex_min),
+                hi = Number(draft.flex_max);
+              if (!(lo >= 1) || !(hi >= lo))
+                throw new Error('Enter the smallest and largest amounts, smallest first.');
+            }
+            const offersOpen = draft.offers_open && !flexible;
+            const floor =
+              offersOpen && draft.offer_floor ? Math.round(Number(draft.offer_floor) * 100) : null;
+            if (floor !== null && floor > primary.price_kobo)
+              throw new Error('Your lowest price can’t be above your asking price.');
             let available_from: string | null = null;
             if (draft.harvest.trim()) {
               if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.harvest.trim()))
@@ -361,6 +520,16 @@ export default function ListingEditor({
               price_kobo: primary.price_kobo,
               stock: primary.stock,
               variants: variants as ListingInput['variants'],
+              pricing_mode: flexible ? 'flexible_amount' : 'fixed',
+              ...(flexible
+                ? {
+                    flex_min_kobo: Math.round(Number(draft.flex_min) * 100),
+                    flex_max_kobo: Math.round(Number(draft.flex_max) * 100),
+                    flex_step_kobo: Math.max(100, Math.round(Number(draft.flex_step || 50) * 100)),
+                  }
+                : {}),
+              offers_open: offersOpen,
+              offer_floor_kobo: floor,
               image_url: draft.image_url.trim() || null,
               image_urls: draft.image_urls.length
                 ? draft.image_urls
@@ -368,9 +537,19 @@ export default function ListingEditor({
                   ? [draft.image_url.trim()]
                   : [],
             };
-            if (editingId)
-              await request('patch', '/listings/{id}', { params: { id: editingId }, body });
-            else await request('post', '/listings', { body });
+            const saved = editingId
+              ? await request('patch', '/listings/{id}', { params: { id: editingId }, body })
+              : await request('post', '/listings', { body });
+            if (brands.length && brandId !== ((listing as any)?.brand_id ?? null))
+              await request('put', '/listings/{id}/brand', {
+                params: { id: saved.id },
+                body: { brand_id: brandId },
+              });
+            if (brandId && brandProductId !== ((listing as any)?.brand_product_id ?? null))
+              await request('put', '/listings/{id}/brand-product', {
+                params: { id: saved.id },
+                body: { brand_product_id: brandProductId },
+              });
             drafts.clear(draftKey);
             onDone();
           }, 'Listing saved. Stock is confirmed immediately.')

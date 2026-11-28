@@ -1,3 +1,4 @@
+import { aiReadRequest } from './planner-ai.service.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Query } from '../database/client.js';
@@ -101,7 +102,13 @@ export const dietProfileInput = z.object({
   /** Required to store allergies or intolerances: they are sensitive health information. */
   consent: z.boolean().default(false),
 });
-export const planReadInput = z.object({ text: z.string().trim().min(1).max(300) });
+export const planReadInput = z.object({
+  text: z.string().trim().min(1).max(300),
+  // Answers to the follow-up questions, which take precedence over what was read.
+  template: z.string().max(40).optional(),
+  people: z.number().int().min(1).max(2000).optional(),
+  budget_kobo: z.number().int().min(100000).max(100000000000).optional(),
+});
 export const planShareInput = z.object({
   /** Email or phone number of an existing Ahia account. */
   contact: z.string().trim().min(5).max(160),
@@ -188,6 +195,44 @@ const n = (v: unknown) => Number(v ?? 0);
  * Smart Planner without AI: guided templates, a recipe library and rules. Plans are suggestions the
  * customer edits; products always come from live listings and estimates are labelled as estimates.
  */
+/** What to ask next when a typed request leaves out the plan type, numbers of people, or budget. */
+const PEOPLE_LABEL: Record<string, string> = {
+  party: 'How many guests are you expecting?',
+  wedding: 'How many guests are you expecting?',
+  'office-setup': 'How many staff will use the space?',
+  groceries: 'How many people are you shopping for?',
+  'meal-plan': 'How many people are you cooking for?',
+  household: 'How many people live in the home?',
+  'kitchen-utensils': 'How many people do you cook for?',
+  'home-setup': 'How many people will live there?',
+};
+export function followUps(
+  read: { template: string; people: number | null; budget_kobo: number | null },
+  templates: { key: string; title: string }[],
+) {
+  const q: {
+    id: 'template' | 'people' | 'budget';
+    question: string;
+    options?: { key: string; title: string }[];
+  }[] = [];
+  if (read.template === 'custom')
+    q.push({
+      id: 'template',
+      question: 'What are you planning?',
+      options: templates
+        .filter((t) => t.key !== 'custom')
+        .map((t) => ({ key: t.key, title: t.title })),
+    });
+  if (read.people == null && PEOPLE_LABEL[read.template])
+    q.push({ id: 'people', question: PEOPLE_LABEL[read.template] });
+  if (read.budget_kobo == null)
+    q.push({
+      id: 'budget',
+      question: 'What’s your budget? You can skip this and see the estimate first.',
+    });
+  return q;
+}
+
 export function createPlannerService(deps: AppDeps) {
   const { db, config: c } = deps;
   const wizard = createPlannerWizardService(deps);
@@ -275,10 +320,53 @@ export function createPlannerService(deps: AppDeps) {
       };
     });
   }
+  /**
+   * Reads a typed request into the guided form: plan type, budget, people, rooms. The built-in
+   * rules go first; Claude helps only when they can't tell the plan type or any numbers (and only
+   * if PLANNER_AI is on). Whatever is still missing comes back as follow-up questions.
+   */
   async function readText(_user: any, input: RequestInput) {
-    const text = planReadInput.parse(input.body).text;
-    const read = readRequest(text, (await plannerContent(db)).templates);
-    return { ...read, answers: answersFromRequest(read.template, read, text) };
+    const d = planReadInput.parse(input.body);
+    const text = d.text;
+    const templates = (await plannerContent(db)).templates;
+    let read = readRequest(text, templates);
+    const chosen = d.template && templates.find((t) => t.key === d.template);
+    if (chosen)
+      read = {
+        ...read,
+        template: chosen.key,
+        title: chosen.key === 'custom' ? read.title : chosen.title,
+      };
+    if (d.people) read = { ...read, people: d.people };
+    if (d.budget_kobo) read = { ...read, budget_kobo: d.budget_kobo };
+    let source: 'rules' | 'ai' = 'rules';
+    if (
+      c.plannerAi &&
+      !chosen &&
+      (read.template === 'custom' || (read.people == null && read.budget_kobo == null))
+    ) {
+      const ai = await aiReadRequest(
+        text,
+        templates.map((t) => ({ key: t.key, title: t.title })),
+      );
+      if (ai) {
+        const custom = read.template === 'custom';
+        read = {
+          template: custom ? ai.template : read.template,
+          title: custom && ai.template !== 'custom' ? ai.title : read.title,
+          budget_kobo: read.budget_kobo ?? ai.budget_kobo,
+          rooms: read.rooms ?? ai.rooms,
+          people: read.people ?? ai.people,
+        };
+        source = 'ai';
+      }
+    }
+    return {
+      ...read,
+      answers: answersFromRequest(read.template, read, text),
+      questions: followUps(read, templates),
+      source,
+    };
   }
 
   // ---------- diet profile (sensitive) ----------

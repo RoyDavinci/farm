@@ -26,6 +26,13 @@ export default function CartScreen({ onChanged }: { onChanged: () => void }) {
       else await request('patch', '/cart/{id}', { params: { id }, body: { quantity } });
       await reload();
     });
+  // Flexible-amount lines step the amount; going below the minimum removes the line.
+  const setAmount = (id: string, amount: number, min: number) =>
+    void run(async () => {
+      if (amount < min) await request('delete', '/cart/{id}', { params: { id } });
+      else await request('patch', '/cart/{id}', { params: { id }, body: { amount_kobo: amount } });
+      await reload();
+    });
 
   if (!cart) return <ActivityIndicator color="#1f754a" style={{ marginTop: 40 }} />;
   if (!cart.line_count)
@@ -81,7 +88,9 @@ export default function CartScreen({ onChanged }: { onChanged: () => void }) {
                 </Text>
                 <Text style={styles.meta}>
                   {line.variant_name !== 'Standard' ? `${line.variant_name} · ` : ''}
-                  {money(line.unit_price_kobo)} per {line.unit}
+                  {line.flexible
+                    ? `${money(line.amount_kobo || 0)} worth · seller confirms how much you get`
+                    : `${money(line.unit_price_kobo)} per ${line.unit}`}
                 </Text>
                 {line.plan_item_id && <Text style={styles.planTag}>From your plan</Text>}
                 {line.problem && <Text style={styles.problem}>{line.problem}</Text>}
@@ -90,17 +99,47 @@ export default function CartScreen({ onChanged }: { onChanged: () => void }) {
                     accessibilityRole="button"
                     accessibilityLabel={line.quantity === 1 ? 'Remove' : 'Fewer'}
                     disabled={busy}
-                    onPress={() => setQuantity(line.id, line.quantity - 1)}
+                    onPress={() =>
+                      line.flexible
+                        ? setAmount(
+                            line.id,
+                            (line.amount_kobo || 0) - line.flexible.step_kobo,
+                            line.flexible.min_kobo,
+                          )
+                        : setQuantity(line.id, line.quantity - 1)
+                    }
                     style={styles.step}
                   >
-                    <Text style={styles.stepText}>{line.quantity === 1 ? '×' : '−'}</Text>
+                    <Text style={styles.stepText}>
+                      {line.flexible
+                        ? (line.amount_kobo || 0) - line.flexible.step_kobo < line.flexible.min_kobo
+                          ? '×'
+                          : '−'
+                        : line.quantity === 1
+                          ? '×'
+                          : '−'}
+                    </Text>
                   </Pressable>
-                  <Text style={styles.qty}>{line.quantity}</Text>
+                  <Text style={styles.qty}>
+                    {line.flexible ? money(line.amount_kobo || 0) : line.quantity}
+                  </Text>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="More"
-                    disabled={busy}
-                    onPress={() => setQuantity(line.id, line.quantity + 1)}
+                    disabled={
+                      busy ||
+                      (!!line.flexible &&
+                        (line.amount_kobo || 0) + line.flexible.step_kobo > line.flexible.max_kobo)
+                    }
+                    onPress={() =>
+                      line.flexible
+                        ? setAmount(
+                            line.id,
+                            (line.amount_kobo || 0) + line.flexible.step_kobo,
+                            line.flexible.min_kobo,
+                          )
+                        : setQuantity(line.id, line.quantity + 1)
+                    }
                     style={styles.step}
                   >
                     <Text style={styles.stepText}>+</Text>

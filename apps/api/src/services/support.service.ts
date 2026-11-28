@@ -1,3 +1,4 @@
+import { buyerRefund } from './vouchers.service.js';
 import { caseNote, caseSnapshot, priorityFor } from './cases.service.js';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import sharp from 'sharp';
@@ -81,7 +82,7 @@ export async function resolveSupportCase(
       await ledger(q, d.id, [
         { account: 'seller_payable', owner: b.seller_id, amount: -sellerDebit },
         { account: 'platform_revenue', amount: -fee },
-        { account: 'wallet', owner: b.buyer_id, amount: data.refund_kobo },
+        ...buyerRefund(b, data.refund_kobo),
       ]);
       if (data.restock && d.return_status === 'RECEIVED' && data.refund_kobo === b.total_kobo) {
         await q.query('SELECT id FROM listings WHERE id=$1 FOR UPDATE', [b.listing_id]);

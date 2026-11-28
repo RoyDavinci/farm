@@ -1,3 +1,7 @@
+import { applyLocationRetention } from '../services/location-retention.service.js';
+import { releaseExpiredOffers } from '../services/offer-timeouts.service.js';
+import { expireVouchers } from '../services/vouchers.service.js';
+import { expireOffers } from '../services/offers.service.js';
 import { deliverPartnerWebhooks } from '../services/partner.service.js';
 import { expireVoiceCalls } from '../services/voice.service.js';
 import { discoveryMaintenance } from '../services/discovery-operations.service.js';
@@ -43,6 +47,10 @@ export function startWorkers(db: Database, c: Config) {
     { name: 'status-boost-recovery', every: 60000, run: () => recoverStatusBoosts(db) },
     { name: 'local-status-expiry', every: 60000, run: () => expireLocalStatuses(db) },
     { name: 'shopping-expiry', every: 60000, run: () => expireShoppingRequests(db) },
+    { name: 'voucher-expiry', every: 3600000, run: () => expireVouchers(db) },
+    { name: 'offer-expiry', every: 600000, run: () => expireOffers(db) },
+    { name: 'rider-offer-timeouts', every: 15000, run: () => releaseExpiredOffers(db) },
+    { name: 'location-retention', every: 3600000, run: () => applyLocationRetention(db) },
     { name: 'reservation-expiry', every: 30000, run: () => expireReservations(db) },
     { name: 'email', every: 5000, run: () => deliverNotifications(db, c) },
     { name: 'push', every: 5000, run: () => deliverPush(db, c) },

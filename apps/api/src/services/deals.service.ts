@@ -1,3 +1,4 @@
+import { MAX_PRICE_KOBO } from '../lib/limits.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Database, Query } from '../database/client.js';
@@ -365,7 +366,7 @@ export function createDealsService(deps: AppDeps) {
       .union([
         z.object({ end: z.literal(true) }),
         z.object({
-          price_kobo: z.number().int().min(100).max(100000000),
+          price_kobo: z.number().int().min(100).max(MAX_PRICE_KOBO),
           /** TODAY ends at midnight; WEEK runs 7 days; DAYS uses `days`. */
           kind: z.enum(['TODAY', 'WEEK', 'DAYS']).default('DAYS'),
           days: z.number().int().min(1).max(30).default(3),
@@ -704,7 +705,7 @@ export function createDealsService(deps: AppDeps) {
         listing_id: z.string().max(60),
         note: z.string().trim().max(300).optional(),
         /** Price per unit for this buyer (e.g. a bulk price); the buyer can order at it. */
-        price_kobo: z.number().int().min(100).max(100000000).optional(),
+        price_kobo: z.number().int().min(100).max(MAX_PRICE_KOBO).optional(),
         /** How many the seller can supply. */
         quantity: z.number().positive().max(1000000).optional(),
       })

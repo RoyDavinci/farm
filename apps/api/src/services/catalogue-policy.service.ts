@@ -12,6 +12,8 @@ export const categoryInput = z.object({
   prohibited_terms: z.array(z.string().trim().min(2).max(80)).max(100).default([]),
   /** Commission for this category in basis points (500 = 5%); null uses the default. */
   commission_bps: z.number().int().min(0).max(3000).nullable().optional(),
+  /** Sellers may offer a flexible purchase amount (spend range) in this category. */
+  flexible_amount: z.boolean().optional(),
 });
 export const policyInput = z
   .object({
@@ -77,9 +79,18 @@ export function createCataloguePolicyService({ db }: AppDeps) {
   async function saveCategory(q: Query, u: any, i: RequestInput) {
     const d = categoryInput.parse(i.body);
     await q.query(
-      'INSERT INTO catalogue_categories(name,active,rules,prohibited_terms,commission_bps) VALUES($1,$2,$3,$4,$5) ON CONFLICT(name) DO UPDATE SET active=$2,rules=$3,prohibited_terms=$4,commission_bps=$5,updated_at=now()',
-      [d.name, d.active, d.rules, JSON.stringify(d.prohibited_terms), d.commission_bps ?? null],
+      'INSERT INTO catalogue_categories(name,active,rules,prohibited_terms,commission_bps,flexible_amount) VALUES($1,$2,$3,$4,$5,COALESCE($6,false)) ON CONFLICT(name) DO UPDATE SET active=$2,rules=$3,prohibited_terms=$4,commission_bps=$5,flexible_amount=COALESCE($6,catalogue_categories.flexible_amount),updated_at=now()',
+      [
+        d.name,
+        d.active,
+        d.rules,
+        JSON.stringify(d.prohibited_terms),
+        d.commission_bps ?? null,
+        d.flexible_amount ?? null,
+      ],
     );
+    // Switching a category off leaves existing flexible listings to the sellers to change; new
+    // ones are refused, and an edit must pick Fixed price.
     await audit(q, u.id, 'catalogue.category', d.name, d);
     return { ok: true };
   }

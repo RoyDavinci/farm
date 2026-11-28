@@ -292,6 +292,70 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/admin/brands': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['brands.adminList'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/brands/{id}/review': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['brands.review'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/brands/authorisations/{id}/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['brands.adminChangeAuthorisation'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/brands/reports/{id}/resolve': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['brands.resolveReport'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/admin/catalogue': {
     parameters: {
       query?: never;
@@ -638,6 +702,38 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['communications.retryEmail'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/exports/{kind}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['exports.download'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/exports/summary': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['exports.summary'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -1124,6 +1220,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/admin/privacy/location': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['privacy.getRetention'];
+    put: operations['privacy.updateRetention'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/admin/promo-codes': {
     parameters: {
       query?: never;
@@ -1380,6 +1492,150 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/admin/rider-integrity': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['rider-integrity.list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/rider-integrity/{id}/appeal': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['rider-integrity.decideAppeal'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/rider-integrity/{id}/review': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['rider-integrity.review'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/rider-integrity/policy': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['rider-integrity.updatePolicy'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/rider-integrity/riders/{id}/suspension': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['rider-integrity.setSuspension'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/rides': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['rides.list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/rides/{id}/review': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['rides.review'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/rides/settings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['rides.adminSettings'];
+    put: operations['rides.updateSettings'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/rides/tariffs': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['rides.tariffs'];
+    put: operations['rides.saveTariff'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/admin/risk': {
     parameters: {
       query?: never;
@@ -1501,6 +1757,118 @@ export interface paths {
     };
     get?: never;
     put: operations['admin.updateSettings'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/shipments': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['logistics.list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/shipments/{id}/quotes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['logistics.addQuote'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/shipments/{id}/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['logistics.advance'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/shipments/claims/{id}/resolve': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['logistics.resolveClaim'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/shipments/providers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['logistics.providers'];
+    put: operations['logistics.saveProvider'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/shipments/providers/{id}/settlements': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['logistics.recordSettlement'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/shop-checkout': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['shop-checkout.list'];
+    put?: never;
     post?: never;
     delete?: never;
     options?: never;
@@ -1837,6 +2205,70 @@ export interface paths {
     };
     get: operations['business-verification.verificationHistory'];
     put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/vouchers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['vouchers.list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/vouchers/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['vouchers.adminCancel'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/vouchers/{id}/freeze': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['vouchers.freeze'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/vouchers/settings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['vouchers.adminSettings'];
+    put: operations['vouchers.updateSettings'];
     post?: never;
     delete?: never;
     options?: never;
@@ -2196,6 +2628,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/bookings/{id}/provenance': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['brand-operations.recordProvenance'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/bookings/{id}/rating': {
     parameters: {
       query?: never;
@@ -2222,6 +2670,230 @@ export interface paths {
     get: operations['support.getReceipt'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/bookings/{id}/shipment': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['logistics.request'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/brand-authorisations/{id}/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['brands.changeAuthorisation'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/brand-products': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['brand-operations.products'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/brand-products/{id}/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['brand-operations.productStatus'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/brands': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['brands.apply'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/brands/{id}/authorisations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['brands.authorise'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/brands/{id}/dashboard': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['brand-operations.dashboard'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/brands/{id}/products': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['brand-operations.createProduct'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/brands/{id}/serial-check': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['brand-operations.checkSerial'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/brands/{id}/serial-checks': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['brand-operations.setSerialChecks'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/brands/{id}/serials': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['brand-operations.registerSerials'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/brands/authorised': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['brands.myAuthorisations'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/brands/mine': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['brands.mine'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/brands/reports': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['brands.report'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2708,6 +3380,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/drivers/me/cases/{id}/appeal': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['rider-integrity.appeal'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/drivers/me/details': {
     parameters: {
       query?: never;
@@ -2732,6 +3420,22 @@ export interface paths {
       cookie?: never;
     };
     get: operations['deliveries.listDriverJobs'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/drivers/me/performance': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['rider-integrity.performance'];
     put?: never;
     post?: never;
     delete?: never;
@@ -2980,6 +3684,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/listing-offers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['offers.mine'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/listing-offers/{id}/respond': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['offers.respond'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/listings': {
     parameters: {
       query?: never;
@@ -3044,6 +3780,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/listings/{id}/badge': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['brands.badge'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/listings/{id}/brand': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['brands.setListingBrand'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/listings/{id}/brand-product': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['brand-operations.linkListing'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/listings/{id}/confirm-stock': {
     parameters: {
       query?: never;
@@ -3070,6 +3854,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['discovery-operations.registerInterest'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/listings/{id}/offers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['offers.make'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3774,6 +4574,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['parcels.action'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/parcels/offers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['parcels.offers'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -4724,6 +5540,86 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/rides': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['rides.mine'];
+    put?: never;
+    post: operations['rides.create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/rides/{id}/action': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['rides.action'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/rides/cities': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['rides.cities'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/rides/offers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['rides.offers'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/rides/quote': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['rides.quote'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/search': {
     parameters: {
       query?: never;
@@ -5028,6 +5924,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/sellers/me/outlets': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['brand-operations.outlets'];
+    put?: never;
+    post: operations['brand-operations.createOutlet'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/sellers/me/outlets/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['brand-operations.updateOutlet'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/sellers/me/outlets/{id}/stock': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['brand-operations.setOutletStock'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/sellers/me/product-requests': {
     parameters: {
       query?: never;
@@ -5148,6 +6092,166 @@ export interface paths {
       cookie?: never;
     };
     get: operations['account.getSettings'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/shipments': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['logistics.mine'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/shipments/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['logistics.cancel'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/shipments/{id}/choose': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['logistics.choose'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/shipments/{id}/claims': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['logistics.openClaim'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/shipments/{id}/ready': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['logistics.ready'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/shop-checkout': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['shop-checkout.mine'];
+    put?: never;
+    post: operations['shop-checkout.create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/shop-checkout/{id}/{action}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['shop-checkout.shopAction'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/shop-checkout/{id}/pay': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['shop-checkout.pay'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/shop-checkout/ask': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['shop-checkout.ask'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/shop-checkout/lookup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['shop-checkout.lookup'];
     put?: never;
     post?: never;
     delete?: never;
@@ -5374,6 +6478,54 @@ export interface paths {
     get: operations['voice.settings'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/vouchers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['vouchers.mine'];
+    put?: never;
+    post: operations['vouchers.create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/vouchers/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['vouchers.cancel'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/vouchers/redeem': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['vouchers.redeem'];
     delete?: never;
     options?: never;
     head?: never;
@@ -5696,6 +6848,11 @@ export interface components {
         promotions: boolean;
         shopping: boolean;
         parcels: boolean;
+        rides: boolean;
+        vouchers: boolean;
+        shop_checkout: boolean;
+        logistics: boolean;
+        brands: boolean;
         voice: boolean;
         preorders: boolean;
         market_maps: boolean;
@@ -5706,6 +6863,7 @@ export interface components {
         seller_types: string[];
         units: string[];
         conditions: string[];
+        flexible_categories?: string[];
       };
     } & {
       [key: string]: unknown;
@@ -5724,6 +6882,7 @@ export interface components {
         min_quantity: number;
         price_kobo: number;
       }[];
+      image_url?: string | null;
     } & {
       [key: string]: unknown;
     };
@@ -5742,6 +6901,15 @@ export interface components {
       category: string;
       unit: string;
       price_kobo: number;
+      /** @enum {string} */
+      pricing_mode?: 'fixed' | 'flexible_amount';
+      brand_id?: string | null;
+      brand_product_id?: string | null;
+      offers_open?: boolean;
+      offer_floor_kobo?: number | null;
+      flex_min_kobo?: number | null;
+      flex_max_kobo?: number | null;
+      flex_step_kobo?: number | null;
       stock: number;
       /** @enum {string} */
       status: 'ACTIVE' | 'PAUSED';
@@ -5810,6 +6978,15 @@ export interface components {
       buyer_name: string;
       pickup_address?: string;
       pickup_code?: string;
+      requested_amount_kobo?: number | null;
+      outlet_id?: string | null;
+      prepare_on?: string | null;
+      voucher_kobo?: number;
+      confirmed_quantity?: string | null;
+      collector_name?: string | null;
+      collector_phone?: string;
+      collector_code?: string;
+      collected_by?: ('BUYER' | 'COLLECTOR') | null;
       pickup_latitude?: number | null;
       pickup_longitude?: number | null;
       variant_id?: string | null;
@@ -6806,6 +7983,136 @@ export interface operations {
       default: components['responses']['Error'];
     };
   };
+  'brands.adminList': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            brands: ({
+              id: string;
+            } & {
+              [key: string]: unknown;
+            })[];
+            reports: ({
+              id: string;
+            } & {
+              [key: string]: unknown;
+            })[];
+            authorisations: ({
+              id: string;
+            } & {
+              [key: string]: unknown;
+            })[];
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'brands.review': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'brands.adminChangeAuthorisation': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'brands.resolveReport': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
   'market-operations.adminCategories': {
     parameters: {
       query?: never;
@@ -6829,6 +8136,7 @@ export interface operations {
             /** @default [] */
             prohibited_terms: string[];
             commission_bps?: number | null;
+            flexible_amount?: boolean;
             updated_at: string;
           }[];
         };
@@ -6855,6 +8163,7 @@ export interface operations {
           /** @default [] */
           prohibited_terms?: string[];
           commission_bps?: number | null;
+          flexible_amount?: boolean;
         };
       };
     };
@@ -7709,6 +9018,82 @@ export interface operations {
       default: components['responses']['Error'];
     };
   };
+  'exports.download': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        kind: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'exports.summary': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            from: string;
+            to: string;
+            rides: {
+              [key: string]: number;
+            };
+            vouchers: {
+              [key: string]: number;
+            };
+            shop_payments: {
+              [key: string]: number;
+            };
+            shipments: {
+              [key: string]: number;
+            };
+            flexible_amounts: {
+              [key: string]: number;
+            };
+            brands: {
+              [key: string]: number;
+            };
+            riders: {
+              [key: string]: number;
+            };
+            revenue: {
+              stream: string;
+              kobo: number;
+            }[];
+            exports: {
+              kind: string;
+              title: string;
+            }[];
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
   'revenue.adminFeatured': {
     parameters: {
       query?: never;
@@ -8378,8 +9763,13 @@ export interface operations {
           'application/json': {
             id: string;
             buyer_id: string;
-            driver_id: string;
-            driver_name?: string;
+            driver_id: string | null;
+            driver_name?: string | null;
+            requested_until?: string | null;
+            merchant_id?: string | null;
+            recipient_name?: string | null;
+            recipient_phone?: string | null;
+            declined_by?: string[];
             vehicle_type: string;
             description: string;
             /** @enum {string} */
@@ -9015,6 +10405,62 @@ export interface operations {
         content: {
           'application/json': {
             ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'privacy.getRetention': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            tracking_days: number;
+            trip_days: number;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'privacy.updateRetention': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            tracking_days: number;
+            trip_days: number;
           };
         };
       };
@@ -9850,6 +11296,406 @@ export interface operations {
       default: components['responses']['Error'];
     };
   };
+  'rider-integrity.list': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            cases: ({
+              id: string;
+              job_kind: string;
+              reason: string;
+              fault: string;
+              /** @enum {string} */
+              status: 'PENDING_REVIEW' | 'CONFIRMED' | 'DISMISSED';
+              step: ('WARNING' | 'FINAL_WARNING' | 'SUSPENSION') | null;
+              suspended_until: string | null;
+              note: string | null;
+              /** @enum {string} */
+              appeal_status: 'NONE' | 'OPEN' | 'UPHELD' | 'OVERTURNED';
+              appeal_note: string | null;
+              created_at: string;
+              rider_name: string;
+              confirmed_total: number;
+            } & {
+              [key: string]: unknown;
+            })[];
+            policy: {
+              window_days: number;
+              suspension_hours: number;
+            };
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'rider-integrity.decideAppeal': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'rider-integrity.review': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+            step: string | null;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'rider-integrity.updatePolicy': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            window_days: number;
+            suspension_hours: number;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'rider-integrity.setSuspension': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'rides.list': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            passenger_id: string;
+            passenger_name: string;
+            requested_driver_id: string | null;
+            driver_id: string | null;
+            driver_name: string | null;
+            driver_rating: number | null;
+            plate_number: string | null;
+            vehicle_type: string;
+            vehicle_name: string;
+            /** @enum {string} */
+            status:
+              'REQUESTED' | 'ACCEPTED' | 'ARRIVED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+            /** @enum {string} */
+            payment_status: 'HELD' | 'PAID' | 'REFUNDED';
+            state: string;
+            city: string;
+            pickup_address: string;
+            pickup_latitude: number;
+            pickup_longitude: number;
+            dropoff_address: string;
+            dropoff_latitude: number;
+            dropoff_longitude: number;
+            fare_kobo: number;
+            commission_bps: number;
+            distance_km: number;
+            pricing: {
+              source: string;
+            } & {
+              [key: string]: unknown;
+            };
+            offer_expires_at: string | null;
+            accepted_at: string | null;
+            arrived_at: string | null;
+            started_at: string | null;
+            completed_at: string | null;
+            cancelled_at: string | null;
+            cancelled_by: ('PASSENGER' | 'RIDER' | 'SUPPORT') | null;
+            cancel_stage: string | null;
+            cancel_reason: string | null;
+            cash_reported_at: string | null;
+            review_open: boolean;
+            review_note: string | null;
+            created_at: string;
+            updated_at: string;
+            cancel_fee_now?: number;
+            waiting_kobo: number;
+            waiting_unpaid_kobo: number;
+            cancel_fee_kobo: number;
+            /** @enum {string} */
+            offer?: 'CHOSEN_RIDER' | 'NEARBY_RIDERS';
+            tracking?: {
+              latitude: number;
+              longitude: number;
+              updated_at: string;
+            };
+          }[];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'rides.review': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'rides.adminSettings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            cities: string[];
+            response_seconds: number;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'rides.updateSettings': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            cities: string[];
+            response_seconds: number;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'rides.tariffs': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            vehicle_type: string;
+            name: string;
+            base_kobo: number | null;
+            per_km_kobo: number | null;
+            min_kobo: number | null;
+            free_wait_minutes: number | null;
+            wait_per_minute_kobo: number | null;
+            cancel_after_minutes: number | null;
+            cancel_fee_kobo: number | null;
+            active: boolean;
+            updated_at: string | null;
+          }[];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'rides.saveTariff': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
   'risk.listRisk': {
     parameters: {
       query?: never;
@@ -10170,6 +12016,342 @@ export interface operations {
           } & {
             [key: string]: unknown;
           };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'logistics.list': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': ({
+            id: string;
+            booking_id: string;
+            buyer_id: string;
+            seller_id: string;
+            status: string;
+            label: string;
+            title: string;
+            origin_city: string;
+            origin_state: string;
+            destination_address: string;
+            destination_city: string;
+            destination_state: string;
+            recipient_name: string;
+            recipient_phone?: string;
+            parcel_count: number | null;
+            weight_kg: number | null;
+            provider_id: string | null;
+            provider_name: string | null;
+            fee_kobo: number | null;
+            fee_paid: boolean;
+            booking_reference: string | null;
+            tracking_reference: string | null;
+            eta_from: string | null;
+            eta_to: string | null;
+            delivered_at: string | null;
+            created_at: string;
+            quotes: {
+              id: string;
+              provider_id: string;
+              provider_name: string;
+              service_level: string;
+              fee_kobo: number;
+              eta_days_min: number;
+              eta_days_max: number;
+              restrictions: string;
+              created_at: string;
+            }[];
+            events: {
+              id: string;
+              status: string;
+              note: string;
+              evidence_kind: string | null;
+              evidence_note: string | null;
+              evidence_url: string | null;
+              created_at: string;
+            }[];
+            claims: {
+              id: string;
+              kind: string;
+              details: string;
+              photo_url: string | null;
+              amount_kobo: number;
+              /** @enum {string} */
+              status: 'OPEN' | 'APPROVED' | 'REJECTED';
+              payout_kobo: number | null;
+              resolution: string | null;
+              created_at: string;
+              resolved_at: string | null;
+            }[];
+          } & {
+            [key: string]: unknown;
+          })[];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'logistics.addQuote': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'logistics.advance': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'logistics.resolveClaim': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'logistics.providers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': ({
+            id: string;
+            name: string;
+            contact: string;
+            states: string[];
+            insurance: string;
+            claims_process: string;
+            prohibited_goods: string;
+            active: boolean;
+            delivered: number;
+            on_time: number;
+            problems: number;
+            claims_paid: number;
+            owed_kobo: number;
+          } & {
+            [key: string]: unknown;
+          })[];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'logistics.saveProvider': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'logistics.recordSettlement': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'shop-checkout.list': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': ({
+            id: string;
+            seller_id: string;
+            buyer_id: string | null;
+            /** @enum {string} */
+            source: 'CASHIER' | 'BUYER_REQUEST';
+            /** @enum {string} */
+            status:
+              | 'PENDING_MERCHANT'
+              | 'OPEN'
+              | 'PAID'
+              | 'EXPIRED'
+              | 'CANCELLED'
+              | 'DECLINED'
+              | 'REFUNDED';
+            lines: ({
+              title: string;
+              unit: string;
+              quantity: number;
+              price_kobo: number;
+              total_kobo: number;
+              manual: boolean;
+              listing_id?: string;
+              variant_id?: string;
+            } & {
+              [key: string]: unknown;
+            })[];
+            total_kobo: number;
+            commission_kobo: number;
+            has_manual_prices: boolean;
+            short_code: string;
+            expires_at: string;
+            voucher_kobo: number;
+            paid_at: string | null;
+            note: string | null;
+            created_at: string;
+            token?: string;
+            qr?: string;
+            business_name?: string;
+            buyer_name?: string | null;
+          } & {
+            [key: string]: unknown;
+          })[];
         };
       };
       default: components['responses']['Error'];
@@ -11025,6 +13207,176 @@ export interface operations {
             created_at: string;
             actor_name: string | null;
           }[];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'vouchers.list': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': ({
+            id: string;
+            sender_name: string;
+            amount_kobo: number;
+            recipient_name: string;
+            named_only: boolean;
+            status: string;
+            expires_at: string;
+            redeemed_at: string | null;
+            redeemer_name: string | null;
+            created_at: string;
+          } & {
+            [key: string]: unknown;
+          })[];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'vouchers.adminCancel': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'vouchers.freeze': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'vouchers.adminSettings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            min_kobo: number;
+            max_kobo: number;
+            expiry_days: number;
+            /** @enum {string} */
+            redeem_rule: 'anyone_with_code' | 'named_recipient' | 'sender_chooses';
+            categories: string[];
+            fee_bps: number;
+            daily_limit_kobo: number;
+            daily_count: number;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'vouchers.updateSettings': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            min_kobo: number;
+            max_kobo: number;
+            expiry_days: number;
+            /** @enum {string} */
+            redeem_rule: 'anyone_with_code' | 'named_recipient' | 'sender_chooses';
+            categories: string[];
+            fee_bps: number;
+            daily_limit_kobo: number;
+            daily_count: number;
+          };
         };
       };
       default: components['responses']['Error'];
@@ -11976,6 +14328,39 @@ export interface operations {
       default: components['responses']['Error'];
     };
   };
+  'brand-operations.recordProvenance': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+            verified_serials: number;
+            unverified_serials: number;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
   'communications.getRating': {
     parameters: {
       query?: never;
@@ -12083,6 +14468,459 @@ export interface operations {
       default: components['responses']['Error'];
     };
   };
+  'logistics.request': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'brands.changeAuthorisation': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'brand-operations.products': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          }[];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'brand-operations.productStatus': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'brands.apply': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'brands.authorise': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'brand-operations.dashboard': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            brand: {
+              id: string;
+              name: string;
+              serial_checks: boolean;
+            };
+            totals: {
+              [key: string]: number | null;
+            };
+            by_seller: {
+              [key: string]: unknown;
+            }[];
+            by_outlet: {
+              [key: string]: unknown;
+            }[];
+            shipping: {
+              [key: string]: number;
+            };
+            recent: {
+              [key: string]: unknown;
+            }[];
+            products: {
+              [key: string]: unknown;
+            }[];
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'brand-operations.createProduct': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'brand-operations.checkSerial': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @enum {string} */
+            result: 'REGISTERED' | 'ALREADY_SOLD' | 'FLAGGED' | 'NOT_FOUND';
+            product: string | null;
+            batch: string | null;
+            note: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'brand-operations.setSerialChecks': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'brand-operations.registerSerials': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            added: number;
+            skipped: number;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'brands.myAuthorisations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            brand_id: string;
+            brand_name: string;
+            kind: string;
+            products: string;
+            categories: string[];
+            territories: string[];
+            ends_at: string;
+          }[];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'brands.mine': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': ({
+            id: string;
+            name: string;
+            status: string;
+            store_model: string;
+            categories: string[];
+            territories: string[];
+            review_note: string | null;
+            authorisations: ({
+              id: string;
+            } & {
+              [key: string]: unknown;
+            })[];
+            listings: ({
+              id: string;
+            } & {
+              [key: string]: unknown;
+            })[];
+            reports: ({
+              id: string;
+            } & {
+              [key: string]: unknown;
+            })[];
+          } & {
+            [key: string]: unknown;
+          })[];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'brands.report': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
   'cart.getCart': {
     parameters: {
       query?: never;
@@ -12122,6 +14960,12 @@ export interface operations {
                 total_kobo: number;
                 available: boolean;
                 problem: string | null;
+                amount_kobo: number | null;
+                flexible: {
+                  min_kobo: number;
+                  max_kobo: number;
+                  step_kobo: number;
+                } | null;
               }[];
             }[];
             line_count: number;
@@ -12151,6 +14995,7 @@ export interface operations {
           variant_id?: string;
           /** @default 1 */
           quantity?: number;
+          amount_kobo?: number;
           plan_item_id?: string;
         };
       };
@@ -12212,7 +15057,8 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': {
-          quantity: number;
+          quantity?: number;
+          amount_kobo?: number;
         };
       };
     };
@@ -12318,6 +15164,7 @@ export interface operations {
             /** @default [] */
             prohibited_terms: string[];
             commission_bps?: number | null;
+            flexible_amount?: boolean;
             updated_at: string;
           }[];
         };
@@ -12671,7 +15518,7 @@ export interface operations {
         };
         content: {
           'application/json': {
-            assigned_at: string;
+            assigned_at: string | null;
             booking_id: string;
             booking_paid: boolean;
             business_name: string;
@@ -12684,12 +15531,12 @@ export interface operations {
             delivered_at: string | null;
             delivery_pin?: string;
             distance_km: number;
-            driver_id: string;
+            driver_id: string | null;
             driver_latitude: number | null;
             driver_location_at: string | null;
             driver_longitude: number | null;
-            driver_name: string;
-            driver_phone: string;
+            driver_name: string | null;
+            driver_phone: string | null;
             dropoff_address: string;
             dropoff_latitude: number;
             dropoff_longitude: number;
@@ -12702,7 +15549,7 @@ export interface operations {
             pickup_latitude: number;
             pickup_longitude: number;
             pickup_pin?: string;
-            plate_number: string;
+            plate_number: string | null;
             quantity: number;
             seller_id: string;
             status: string;
@@ -13451,6 +16298,37 @@ export interface operations {
       default: components['responses']['Error'];
     };
   };
+  'rider-integrity.appeal': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
   'market-operations.driverDetails': {
     parameters: {
       query?: never;
@@ -13594,6 +16472,80 @@ export interface operations {
             })[];
           } & {
             [key: string]: unknown;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'rider-integrity.performance': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            status: string;
+            suspended_until: string | null;
+            suspension_reason: string | null;
+            jobs: {
+              accepted: number;
+              completed: number;
+              declined: number;
+              cancelled: number;
+              confirmed: number;
+            };
+            rates: {
+              acceptance_pct: number | null;
+              completion_pct: number | null;
+              cancellation_pct: number | null;
+            };
+            rating: {
+              overall: number | null;
+              punctuality: number | null;
+              count: number;
+            };
+            earnings: {
+              today_kobo: number;
+              week_kobo: number;
+              month_kobo: number;
+              daily: {
+                day: string;
+                kobo: number;
+              }[];
+              withdrawable_kobo: number;
+              pending_kobo: number;
+            };
+            strikes: ({
+              id: string;
+              job_kind: string;
+              reason: string;
+              fault: string;
+              /** @enum {string} */
+              status: 'PENDING_REVIEW' | 'CONFIRMED' | 'DISMISSED';
+              step: ('WARNING' | 'FINAL_WARNING' | 'SUSPENSION') | null;
+              suspended_until: string | null;
+              note: string | null;
+              /** @enum {string} */
+              appeal_status: 'NONE' | 'OPEN' | 'UPHELD' | 'OVERTURNED';
+              appeal_note: string | null;
+              created_at: string;
+            } & {
+              [key: string]: unknown;
+            })[];
+            policy: {
+              window_days: number;
+              suspension_hours: number;
+            };
           };
         };
       };
@@ -14274,6 +17226,120 @@ export interface operations {
       default: components['responses']['Error'];
     };
   };
+  'offers.mine': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            listing_id: string;
+            variant_id: string;
+            buyer_id: string;
+            seller_id: string;
+            title: string;
+            variant_name?: string | null;
+            unit?: string | null;
+            buyer_name?: string | null;
+            business_name?: string | null;
+            quantity: number;
+            asking_kobo: number;
+            price_kobo: number;
+            counter_kobo: number | null;
+            agreed_kobo: number | null;
+            note?: string | null;
+            /** @enum {string} */
+            status:
+              | 'PENDING'
+              | 'COUNTERED'
+              | 'ACCEPTED'
+              | 'DECLINED'
+              | 'WITHDRAWN'
+              | 'EXPIRED'
+              | 'ORDERED';
+            auto_accepted: boolean;
+            booking_id?: string | null;
+            expires_at: string;
+            created_at: string;
+            updated_at: string;
+          }[];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'offers.respond': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            listing_id: string;
+            variant_id: string;
+            buyer_id: string;
+            seller_id: string;
+            title: string;
+            variant_name?: string | null;
+            unit?: string | null;
+            buyer_name?: string | null;
+            business_name?: string | null;
+            quantity: number;
+            asking_kobo: number;
+            price_kobo: number;
+            counter_kobo: number | null;
+            agreed_kobo: number | null;
+            note?: string | null;
+            /** @enum {string} */
+            status:
+              | 'PENDING'
+              | 'COUNTERED'
+              | 'ACCEPTED'
+              | 'DECLINED'
+              | 'WITHDRAWN'
+              | 'EXPIRED'
+              | 'ORDERED';
+            auto_accepted: boolean;
+            booking_id?: string | null;
+            expires_at: string;
+            created_at: string;
+            updated_at: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
   'marketplace.listListings': {
     parameters: {
       query?: never;
@@ -14374,6 +17440,7 @@ export interface operations {
             min_quantity?: number;
             /** @default true */
             active?: boolean;
+            image_url?: string | null;
             /** @default [] */
             wholesale_tiers?: {
               min_quantity: number;
@@ -14382,6 +17449,13 @@ export interface operations {
           }[];
           available_from?: string | null;
           preorder_capacity?: number;
+          /** @enum {string} */
+          pricing_mode?: 'fixed' | 'flexible_amount';
+          flex_min_kobo?: number;
+          flex_max_kobo?: number;
+          flex_step_kobo?: number;
+          offers_open?: boolean;
+          offer_floor_kobo?: number | null;
         };
       };
     };
@@ -14538,6 +17612,7 @@ export interface operations {
             min_quantity?: number;
             /** @default true */
             active?: boolean;
+            image_url?: string | null;
             /** @default [] */
             wholesale_tiers?: {
               min_quantity: number;
@@ -14546,6 +17621,13 @@ export interface operations {
           }[];
           available_from?: string | null;
           preorder_capacity?: number;
+          /** @enum {string} */
+          pricing_mode?: 'fixed' | 'flexible_amount';
+          flex_min_kobo?: number;
+          flex_max_kobo?: number;
+          flex_step_kobo?: number;
+          offers_open?: boolean;
+          offer_floor_kobo?: number | null;
         };
       };
     };
@@ -14646,6 +17728,119 @@ export interface operations {
       default: components['responses']['Error'];
     };
   };
+  'brands.badge': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            badge: {
+              /** @enum {string} */
+              kind: 'OFFICIAL_STORE' | 'AUTHORISED_SELLER';
+              brand_id: string;
+              brand_name: string;
+              label: string;
+              explanation: string;
+            } | null;
+            product: {
+              name: string;
+              model_number: string | null;
+              identifiers: string | null;
+              description: string;
+              specifications: string;
+              warranty_terms: string;
+              image_urls: string[];
+              serial_checks: boolean;
+              brand_id: string;
+            } | null;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'brands.setListingBrand': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+            badge: {
+              /** @enum {string} */
+              kind: 'OFFICIAL_STORE' | 'AUTHORISED_SELLER';
+              brand_id: string;
+              brand_name: string;
+              label: string;
+              explanation: string;
+            } | null;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'brand-operations.linkListing': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
   'market-operations.confirmStock': {
     parameters: {
       query?: never;
@@ -14706,6 +17901,68 @@ export interface operations {
         content: {
           'application/json': {
             ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'offers.make': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            listing_id: string;
+            variant_id: string;
+            buyer_id: string;
+            seller_id: string;
+            title: string;
+            variant_name?: string | null;
+            unit?: string | null;
+            buyer_name?: string | null;
+            business_name?: string | null;
+            quantity: number;
+            asking_kobo: number;
+            price_kobo: number;
+            counter_kobo: number | null;
+            agreed_kobo: number | null;
+            note?: string | null;
+            /** @enum {string} */
+            status:
+              | 'PENDING'
+              | 'COUNTERED'
+              | 'ACCEPTED'
+              | 'DECLINED'
+              | 'WITHDRAWN'
+              | 'EXPIRED'
+              | 'ORDERED';
+            auto_accepted: boolean;
+            booking_id?: string | null;
+            expires_at: string;
+            created_at: string;
+            updated_at: string;
           };
         };
       };
@@ -16513,8 +19770,13 @@ export interface operations {
           'application/json': {
             id: string;
             buyer_id: string;
-            driver_id: string;
-            driver_name?: string;
+            driver_id: string | null;
+            driver_name?: string | null;
+            requested_until?: string | null;
+            merchant_id?: string | null;
+            recipient_name?: string | null;
+            recipient_phone?: string | null;
+            declined_by?: string[];
             vehicle_type: string;
             description: string;
             /** @enum {string} */
@@ -16589,11 +19851,14 @@ export interface operations {
           description: string;
           pickup_address: string;
           dropoff_address: string;
-          /** Format: uuid */
           driver_id: string;
           expected_fare_kobo: number;
           /** @constant */
           lawful_goods_confirmed: true;
+          /** @default false */
+          for_shop?: boolean;
+          recipient_name?: string;
+          recipient_phone?: string;
         };
       };
     };
@@ -16640,6 +19905,76 @@ export interface operations {
           'application/json': {
             ok: boolean;
           };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'parcels.offers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            buyer_id: string;
+            driver_id: string | null;
+            driver_name?: string | null;
+            requested_until?: string | null;
+            merchant_id?: string | null;
+            recipient_name?: string | null;
+            recipient_phone?: string | null;
+            declined_by?: string[];
+            vehicle_type: string;
+            description: string;
+            /** @enum {string} */
+            status: 'REQUESTED' | 'ACCEPTED' | 'PICKED_UP' | 'DELIVERED' | 'CANCELLED';
+            pickup_address: string;
+            pickup_latitude: number;
+            pickup_longitude: number;
+            dropoff_address: string;
+            dropoff_latitude: number;
+            dropoff_longitude: number;
+            fare_kobo: number;
+            commission_bps: number;
+            distance_km: number;
+            pricing: {
+              source: string;
+              weight_kg: number;
+              waiting_minutes: number;
+              state?: string;
+              city?: string;
+              base_kobo?: number;
+              distance_kobo?: number;
+              load_kobo?: number;
+              waiting_kobo?: number;
+              demand_bps?: number;
+              surcharge_kobo?: number;
+              reason?: string;
+            };
+            pickup_pin?: string;
+            delivery_pin?: string;
+            review_open: boolean;
+            review_note: string | null;
+            created_at: string;
+            updated_at: string;
+            tracking?: {
+              latitude: number;
+              longitude: number;
+              updated_at: string;
+            };
+            chosen: boolean;
+          }[];
         };
       };
       default: components['responses']['Error'];
@@ -16825,6 +20160,22 @@ export interface operations {
                 [key: string]: unknown;
               };
               expected_fare_kobo: number;
+            }
+          | {
+              /** @constant */
+              purpose: 'shop_checkout';
+              /** @enum {string} */
+              provider: 'paystack' | 'flutterwave';
+              /** Format: uuid */
+              bill_id: string;
+            }
+          | {
+              /** @constant */
+              purpose: 'voucher';
+              /** @enum {string} */
+              provider: 'paystack' | 'flutterwave';
+              /** Format: uuid */
+              voucher_id: string;
             }
           | {
               /** @constant */
@@ -17344,6 +20695,9 @@ export interface operations {
       content: {
         'application/json': {
           text: string;
+          template?: string;
+          people?: number;
+          budget_kobo?: number;
         };
       };
     };
@@ -17363,6 +20717,17 @@ export interface operations {
             budget_kobo: number | null;
             rooms: number | null;
             people: number | null;
+            questions: {
+              /** @enum {string} */
+              id: 'template' | 'people' | 'budget';
+              question: string;
+              options?: {
+                key: string;
+                title: string;
+              }[];
+            }[];
+            /** @enum {string} */
+            source: 'rules' | 'ai';
           };
         };
       };
@@ -19294,6 +22659,292 @@ export interface operations {
       default: components['responses']['Error'];
     };
   };
+  'rides.mine': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            passenger_id: string;
+            passenger_name: string;
+            requested_driver_id: string | null;
+            driver_id: string | null;
+            driver_name: string | null;
+            driver_rating: number | null;
+            plate_number: string | null;
+            vehicle_type: string;
+            vehicle_name: string;
+            /** @enum {string} */
+            status:
+              'REQUESTED' | 'ACCEPTED' | 'ARRIVED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+            /** @enum {string} */
+            payment_status: 'HELD' | 'PAID' | 'REFUNDED';
+            state: string;
+            city: string;
+            pickup_address: string;
+            pickup_latitude: number;
+            pickup_longitude: number;
+            dropoff_address: string;
+            dropoff_latitude: number;
+            dropoff_longitude: number;
+            fare_kobo: number;
+            commission_bps: number;
+            distance_km: number;
+            pricing: {
+              source: string;
+            } & {
+              [key: string]: unknown;
+            };
+            offer_expires_at: string | null;
+            accepted_at: string | null;
+            arrived_at: string | null;
+            started_at: string | null;
+            completed_at: string | null;
+            cancelled_at: string | null;
+            cancelled_by: ('PASSENGER' | 'RIDER' | 'SUPPORT') | null;
+            cancel_stage: string | null;
+            cancel_reason: string | null;
+            cash_reported_at: string | null;
+            review_open: boolean;
+            review_note: string | null;
+            created_at: string;
+            updated_at: string;
+            pickup_pin?: string;
+            cancel_fee_now?: number;
+            waiting_kobo: number;
+            waiting_unpaid_kobo: number;
+            cancel_fee_kobo: number;
+            /** @enum {string} */
+            offer?: 'CHOSEN_RIDER' | 'NEARBY_RIDERS';
+            tracking?: {
+              latitude: number;
+              longitude: number;
+              updated_at: string;
+            };
+          }[];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'rides.create': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'rides.action': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'rides.cities': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            cities: string[];
+            response_seconds: number;
+            vehicles: string[];
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'rides.offers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            passenger_id: string;
+            passenger_name: string;
+            requested_driver_id: string | null;
+            driver_id: string | null;
+            driver_name: string | null;
+            driver_rating: number | null;
+            plate_number: string | null;
+            vehicle_type: string;
+            vehicle_name: string;
+            /** @enum {string} */
+            status:
+              'REQUESTED' | 'ACCEPTED' | 'ARRIVED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+            /** @enum {string} */
+            payment_status: 'HELD' | 'PAID' | 'REFUNDED';
+            state: string;
+            city: string;
+            pickup_address: string;
+            pickup_latitude: number;
+            pickup_longitude: number;
+            dropoff_address: string;
+            dropoff_latitude: number;
+            dropoff_longitude: number;
+            fare_kobo: number;
+            commission_bps: number;
+            distance_km: number;
+            pricing: {
+              source: string;
+            } & {
+              [key: string]: unknown;
+            };
+            offer_expires_at: string | null;
+            accepted_at: string | null;
+            arrived_at: string | null;
+            started_at: string | null;
+            completed_at: string | null;
+            cancelled_at: string | null;
+            cancelled_by: ('PASSENGER' | 'RIDER' | 'SUPPORT') | null;
+            cancel_stage: string | null;
+            cancel_reason: string | null;
+            cash_reported_at: string | null;
+            review_open: boolean;
+            review_note: string | null;
+            created_at: string;
+            updated_at: string;
+            pickup_pin?: string;
+            cancel_fee_now?: number;
+            waiting_kobo: number;
+            waiting_unpaid_kobo: number;
+            cancel_fee_kobo: number;
+            /** @enum {string} */
+            offer?: 'CHOSEN_RIDER' | 'NEARBY_RIDERS';
+            tracking?: {
+              latitude: number;
+              longitude: number;
+              updated_at: string;
+            };
+            earnings_kobo: number;
+            chosen: boolean;
+          }[];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'rides.quote': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            fare_kobo: number;
+            pricing: {
+              source: string;
+            } & {
+              [key: string]: unknown;
+            };
+            distance_km: number;
+            distance_method: string;
+            vehicle_type: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
   'geography.search': {
     parameters: {
       query?: {
@@ -19316,6 +22967,7 @@ export interface operations {
         radius_km?: number;
         min_price?: number;
         max_price?: number;
+        budget?: number;
         min_rating?: number;
         delivery_available?: 'true' | 'false';
         availability?: 'in_stock' | 'preorder';
@@ -20156,6 +23808,137 @@ export interface operations {
       default: components['responses']['Error'];
     };
   };
+  'brand-operations.outlets': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': ({
+            id: string;
+            name: string;
+            /** @enum {string} */
+            kind: 'OUTLET' | 'WAREHOUSE';
+            address: string;
+            city: string;
+            state: string;
+            hours: string;
+            cutoff_time: string | null;
+            active: boolean;
+            stock: {
+              outlet_id: string;
+              listing_id: string;
+              quantity: number;
+              title: string;
+            }[];
+          } & {
+            [key: string]: unknown;
+          })[];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'brand-operations.createOutlet': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'brand-operations.updateOutlet': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'brand-operations.setOutletStock': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
   'deals.sellerRequests': {
     parameters: {
       query?: never;
@@ -20505,6 +24288,572 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['Settings'];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'logistics.mine': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': ({
+            id: string;
+            booking_id: string;
+            buyer_id: string;
+            seller_id: string;
+            status: string;
+            label: string;
+            title: string;
+            origin_city: string;
+            origin_state: string;
+            destination_address: string;
+            destination_city: string;
+            destination_state: string;
+            recipient_name: string;
+            recipient_phone?: string;
+            parcel_count: number | null;
+            weight_kg: number | null;
+            provider_id: string | null;
+            provider_name: string | null;
+            fee_kobo: number | null;
+            fee_paid: boolean;
+            booking_reference: string | null;
+            tracking_reference: string | null;
+            eta_from: string | null;
+            eta_to: string | null;
+            delivered_at: string | null;
+            created_at: string;
+            quotes: {
+              id: string;
+              provider_id: string;
+              provider_name: string;
+              service_level: string;
+              fee_kobo: number;
+              eta_days_min: number;
+              eta_days_max: number;
+              restrictions: string;
+              created_at: string;
+            }[];
+            events: {
+              id: string;
+              status: string;
+              note: string;
+              evidence_kind: string | null;
+              evidence_note: string | null;
+              evidence_url: string | null;
+              created_at: string;
+            }[];
+            claims: {
+              id: string;
+              kind: string;
+              details: string;
+              photo_url: string | null;
+              amount_kobo: number;
+              /** @enum {string} */
+              status: 'OPEN' | 'APPROVED' | 'REJECTED';
+              payout_kobo: number | null;
+              resolution: string | null;
+              created_at: string;
+              resolved_at: string | null;
+            }[];
+          } & {
+            [key: string]: unknown;
+          })[];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'logistics.cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'logistics.choose': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'logistics.openClaim': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'logistics.ready': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'shop-checkout.mine': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            today_kobo: number;
+            today_count: number;
+            bills: ({
+              id: string;
+              seller_id: string;
+              buyer_id: string | null;
+              /** @enum {string} */
+              source: 'CASHIER' | 'BUYER_REQUEST';
+              /** @enum {string} */
+              status:
+                | 'PENDING_MERCHANT'
+                | 'OPEN'
+                | 'PAID'
+                | 'EXPIRED'
+                | 'CANCELLED'
+                | 'DECLINED'
+                | 'REFUNDED';
+              lines: ({
+                title: string;
+                unit: string;
+                quantity: number;
+                price_kobo: number;
+                total_kobo: number;
+                manual: boolean;
+                listing_id?: string;
+                variant_id?: string;
+              } & {
+                [key: string]: unknown;
+              })[];
+              total_kobo: number;
+              commission_kobo: number;
+              has_manual_prices: boolean;
+              short_code: string;
+              expires_at: string;
+              voucher_kobo: number;
+              paid_at: string | null;
+              note: string | null;
+              created_at: string;
+              token?: string;
+              qr?: string;
+              business_name?: string;
+              buyer_name?: string | null;
+            } & {
+              [key: string]: unknown;
+            })[];
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'shop-checkout.create': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            seller_id: string;
+            buyer_id: string | null;
+            /** @enum {string} */
+            source: 'CASHIER' | 'BUYER_REQUEST';
+            /** @enum {string} */
+            status:
+              | 'PENDING_MERCHANT'
+              | 'OPEN'
+              | 'PAID'
+              | 'EXPIRED'
+              | 'CANCELLED'
+              | 'DECLINED'
+              | 'REFUNDED';
+            lines: ({
+              title: string;
+              unit: string;
+              quantity: number;
+              price_kobo: number;
+              total_kobo: number;
+              manual: boolean;
+              listing_id?: string;
+              variant_id?: string;
+            } & {
+              [key: string]: unknown;
+            })[];
+            total_kobo: number;
+            commission_kobo: number;
+            has_manual_prices: boolean;
+            short_code: string;
+            expires_at: string;
+            voucher_kobo: number;
+            paid_at: string | null;
+            note: string | null;
+            created_at: string;
+            token?: string;
+            qr?: string;
+            business_name?: string;
+            buyer_name?: string | null;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'shop-checkout.shopAction': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path: {
+        id: string;
+        action: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'shop-checkout.pay': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+            already_paid: boolean;
+            id: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'shop-checkout.ask': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            seller_id: string;
+            buyer_id: string | null;
+            /** @enum {string} */
+            source: 'CASHIER' | 'BUYER_REQUEST';
+            /** @enum {string} */
+            status:
+              | 'PENDING_MERCHANT'
+              | 'OPEN'
+              | 'PAID'
+              | 'EXPIRED'
+              | 'CANCELLED'
+              | 'DECLINED'
+              | 'REFUNDED';
+            lines: ({
+              title: string;
+              unit: string;
+              quantity: number;
+              price_kobo: number;
+              total_kobo: number;
+              manual: boolean;
+              listing_id?: string;
+              variant_id?: string;
+            } & {
+              [key: string]: unknown;
+            })[];
+            total_kobo: number;
+            commission_kobo: number;
+            has_manual_prices: boolean;
+            short_code: string;
+            expires_at: string;
+            voucher_kobo: number;
+            paid_at: string | null;
+            note: string | null;
+            created_at: string;
+            token?: string;
+            qr?: string;
+            business_name?: string;
+            buyer_name?: string | null;
+            shop: {
+              user_id: string;
+              business_name: string;
+              city: string | null;
+              area: string | null;
+              status: string;
+              verified: boolean;
+              ahia_id: string | null;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'shop-checkout.lookup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            seller_id: string;
+            buyer_id: string | null;
+            /** @enum {string} */
+            source: 'CASHIER' | 'BUYER_REQUEST';
+            /** @enum {string} */
+            status:
+              | 'PENDING_MERCHANT'
+              | 'OPEN'
+              | 'PAID'
+              | 'EXPIRED'
+              | 'CANCELLED'
+              | 'DECLINED'
+              | 'REFUNDED';
+            lines: ({
+              title: string;
+              unit: string;
+              quantity: number;
+              price_kobo: number;
+              total_kobo: number;
+              manual: boolean;
+              listing_id?: string;
+              variant_id?: string;
+            } & {
+              [key: string]: unknown;
+            })[];
+            total_kobo: number;
+            commission_kobo: number;
+            has_manual_prices: boolean;
+            short_code: string;
+            expires_at: string;
+            voucher_kobo: number;
+            paid_at: string | null;
+            note: string | null;
+            created_at: string;
+            token?: string;
+            qr?: string;
+            business_name?: string;
+            buyer_name?: string | null;
+            shop: {
+              user_id: string;
+              business_name: string;
+              city: string | null;
+              area: string | null;
+              status: string;
+              verified: boolean;
+              ahia_id: string | null;
+            };
+          } & {
+            [key: string]: unknown;
+          };
         };
       };
       default: components['responses']['Error'];
@@ -21108,6 +25457,196 @@ export interface operations {
             ice_transport_policy: 'relay' | 'all';
             relay_configured: boolean;
             notice: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'vouchers.mine': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            balance_kobo: number;
+            sent: {
+              id: string;
+              sender_id: string;
+              code: string | null;
+              amount_kobo: number;
+              recipient_name: string;
+              recipient_phone: string | null;
+              named_only: boolean;
+              message: string | null;
+              /** @enum {string} */
+              status:
+                'PENDING_PAYMENT' | 'ACTIVE' | 'FROZEN' | 'REDEEMED' | 'CANCELLED' | 'EXPIRED';
+              fee_kobo: number;
+              frozen_reason: string | null;
+              pending_payment?: boolean;
+              funding_source: string;
+              expires_at: string;
+              redeemed_by: string | null;
+              redeemed_at: string | null;
+              cancelled_at: string | null;
+              cancelled_by: string | null;
+              created_at: string;
+              redeemed: boolean;
+            }[];
+            received: {
+              id: string;
+              amount_kobo: number;
+              message: string | null;
+              redeemed_at: string | null;
+              sender_name: string;
+            }[];
+            history: {
+              id: string;
+              amount_kobo: number;
+              reference: string;
+              created_at: string;
+              /** @enum {string} */
+              kind: 'REDEEMED' | 'SPENT' | 'REFUNDED';
+            }[];
+            rules: {
+              min_kobo: number;
+              max_kobo: number;
+              expiry_days: number;
+              /** @enum {string} */
+              redeem_rule: 'anyone_with_code' | 'named_recipient' | 'sender_chooses';
+              categories: string[];
+              fee_bps: number;
+              daily_limit_kobo: number;
+              daily_count: number;
+              sandbox: boolean;
+            };
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'vouchers.create': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            sender_id: string;
+            code: string | null;
+            amount_kobo: number;
+            recipient_name: string;
+            recipient_phone: string | null;
+            named_only: boolean;
+            message: string | null;
+            /** @enum {string} */
+            status: 'PENDING_PAYMENT' | 'ACTIVE' | 'FROZEN' | 'REDEEMED' | 'CANCELLED' | 'EXPIRED';
+            fee_kobo: number;
+            frozen_reason: string | null;
+            pending_payment?: boolean;
+            funding_source: string;
+            expires_at: string;
+            redeemed_by: string | null;
+            redeemed_at: string | null;
+            cancelled_at: string | null;
+            cancelled_by: string | null;
+            created_at: string;
+            redeemed: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'vouchers.cancel': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'vouchers.redeem': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+            amount_kobo: number;
           };
         };
       };

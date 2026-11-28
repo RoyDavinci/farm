@@ -95,6 +95,7 @@ beforeEach(async () => {
     await q.query(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(',')} CASCADE`);
     await q.query(
       `UPDATE settings SET reservation_hours=168,commission_bps=500,payout_min_kobo=100000,payout_fee_kobo=5000,
+         ride_cities='[]',ride_response_seconds=60,rider_strike_window_days=30,rider_suspension_hours=24,location_tracking_days=7,location_trip_days=90,voucher_min_kobo=100000,voucher_max_kobo=5000000,voucher_expiry_days=365,voucher_redeem_rule='sender_chooses',voucher_categories='[]',voucher_fee_bps=0,voucher_daily_limit_kobo=20000000,voucher_daily_count=10,card_payment_max_kobo=10000000,card_payment_max_verified_kobo=500000000,
          monetisation='{"transaction_commission":true,"delivery_commission":true,"sponsored_products":true,"featured_sellers":true,"local_ads":true}'`,
     );
     await q.query('UPDATE catalogue_categories SET commission_bps=NULL');
@@ -1549,6 +1550,44 @@ describe('delivery network', () => {
     expect(quote.status).toBe(200);
     return { b, quote: quote.body };
   }
+  it('opens a chosen rider’s delivery to others when they decline or don’t answer', async () => {
+    const { b, quote } = await readyForDelivery();
+    // A second approved rider nearby.
+    await db.query(
+      "INSERT INTO drivers(user_id,vehicle_type,plate_number,licence_number,city,status,online,latitude,longitude,location_at) VALUES('admin','motorcycle','LAG-9','LIC9','Lagos','APPROVED',true,6.552,3.352,now())",
+    );
+    const d = await call('buyer', 'post', `/bookings/${b}/delivery`, {
+      vehicle_type: 'motorcycle',
+      dropoff: drop,
+      dropoff_address: '14 Allen Avenue, Ikeja, Lagos',
+      expected_fare_kobo: quote.fare_kobo,
+      requested_driver_id: 'other',
+    });
+    expect(d.status).toBe(200);
+    const [row] = await db.query('SELECT requested_until FROM deliveries WHERE id=$1', [d.body.id]);
+    expect(row.requested_until).toBeTruthy();
+    const openTo = async (who: 'admin' | 'other') =>
+      (await call(who, 'get', '/drivers/me/jobs')).body.open.map((j: any) => j.id);
+    expect(await openTo('admin')).toEqual([]);
+    expect((await call('admin', 'post', `/deliveries/${d.body.id}/claim`)).body.error.code).toBe(
+      'RIDER_NOT_SELECTED',
+    );
+    expect((await call('admin', 'post', `/deliveries/${d.body.id}/decline`)).status).toBe(409);
+    expect((await call('other', 'post', `/deliveries/${d.body.id}/decline`)).status).toBe(200);
+    expect(await openTo('admin')).toEqual([d.body.id]);
+    // A timed-out offer opens the same way, through the worker.
+    await db.query(
+      "UPDATE deliveries SET requested_driver_id='other',requested_until=now()-interval '1 second' WHERE id=$1",
+      [d.body.id],
+    );
+    const { releaseExpiredOffers } = await import('../src/services/offer-timeouts.service.js');
+    await releaseExpiredOffers(db);
+    const [after] = await db.query('SELECT requested_driver_id FROM deliveries WHERE id=$1', [
+      d.body.id,
+    ]);
+    expect(after.requested_driver_id).toBeNull();
+    expect((await call('admin', 'post', `/deliveries/${d.body.id}/claim`)).status).toBe(200);
+  });
   it('never fails when a buyer cancels while a driver claims the same delivery', async () => {
     const { b, quote } = await readyForDelivery();
     const d = await call('buyer', 'post', `/bookings/${b}/delivery`, {
@@ -1641,6 +1680,10 @@ describe('delivery network', () => {
     expect(done.body.status).toBe('DELIVERED');
     const [booking] = await db.query('SELECT status FROM bookings WHERE id=$1', [b]);
     expect(booking.status).toBe('COMPLETED');
+    // The buyer's delivery PIN starts the inspection window.
+    const timeline = (await call('buyer', 'get', `/deliveries/${delivery.body.id}/timeline`)).body;
+    expect(timeline.inspection_started_at).toBeTruthy();
+    expect(new Date(timeline.inspection_deadline).getTime()).toBeGreaterThan(Date.now());
     const earnings = Math.round(quote.fare_kobo * 0.9);
     expect((await call('other', 'get', '/payouts')).body.available_kobo).toBe(earnings);
     expect(await ledgerBalances()).toBe(0);
@@ -1921,6 +1964,11 @@ describe('pilot mode', () => {
       promotions: false,
       shopping: false,
       parcels: false,
+      rides: false,
+      vouchers: false,
+      shop_checkout: false,
+      logistics: false,
+      brands: false,
       voice: false,
       preorders: false,
       market_maps: false,
@@ -1935,6 +1983,7 @@ describe('pilot mode', () => {
       ['get', '/shopping'],
       ['get', '/local-status'],
       ['get', '/parcels'],
+      ['get', '/rides'],
       ['get', '/voice/config'],
       ['post', '/wallet/fund'],
       ['get', '/admin/shopping'],
@@ -1999,6 +2048,84 @@ describe('pilot mode', () => {
       ).body.error?.code,
     ).toBe('ALREADY_PAID');
     expect(await ledgerBalances()).toBe(0);
+  });
+  it('pays a shop bill by card at the provider, once', async () => {
+    const provider = fakeProvider();
+    const app = createApp(db, { ...c, features: { ...pilotFeatures(), shop_checkout: true } });
+    const listing = await setup();
+    const bill = (
+      await as(app, 'seller', 'post', '/shop-checkout', {
+        items: [{ listing_id: listing, quantity: 2 }],
+      })
+    ).body;
+    const checkout = await as(app, 'buyer', 'post', '/payments/checkout', {
+      purpose: 'shop_checkout',
+      provider: 'paystack',
+      bill_id: bill.id,
+    });
+    expect(checkout.status).toBe(200);
+    expect(provider.amounts.get(checkout.body.reference)).toBe(200000);
+    provider.paid.add(checkout.body.reference);
+    await payWebhook(app, checkout.body.reference);
+    await payWebhook(app, checkout.body.reference);
+    const [paid] = await db.query('SELECT status,buyer_id FROM shop_checkouts WHERE id=$1', [
+      bill.id,
+    ]);
+    expect([paid.status, paid.buyer_id]).toEqual(['PAID', 'buyer']);
+    expect(await walletOf('buyer')).toBe(0);
+    expect(
+      (
+        await as(app, 'buyer', 'post', '/payments/checkout', {
+          purpose: 'shop_checkout',
+          provider: 'paystack',
+          bill_id: bill.id,
+        })
+      ).status,
+    ).toBe(404);
+    expect(await ledgerBalances()).toBe(0);
+  });
+  it('buys a voucher by card: it works only once the provider confirms payment', async () => {
+    const provider = fakeProvider();
+    const app = createApp(db, {
+      ...c,
+      demo: false,
+      sandbox: true,
+      features: { ...pilotFeatures(), vouchers: true },
+    });
+    const v = (
+      await as(app, 'other', 'post', '/vouchers', {
+        amount_kobo: 200000,
+        recipient_name: 'Buyer',
+        pay_by: 'card',
+      })
+    ).body;
+    expect([v.status, v.code]).toEqual(['PENDING_PAYMENT', null]);
+    const checkout = await as(app, 'other', 'post', '/payments/checkout', {
+      purpose: 'voucher',
+      provider: 'paystack',
+      voucher_id: v.id,
+    });
+    expect(provider.amounts.get(checkout.body.reference)).toBe(200000);
+    provider.paid.add(checkout.body.reference);
+    await payWebhook(app, checkout.body.reference);
+    await payWebhook(app, checkout.body.reference);
+    const [row] = await db.query('SELECT status,code FROM vouchers WHERE id=$1', [v.id]);
+    expect(row.status).toBe('ACTIVE');
+    expect((await as(app, 'buyer', 'post', '/vouchers/redeem', { code: row.code })).status).toBe(
+      200,
+    );
+    expect(await walletOf('other')).toBe(0);
+    expect(await ledgerBalances()).toBe(0);
+  });
+  it('lets a buyer with a verified BVN pay more by card in one go', async () => {
+    fakeProvider();
+    const app = createApp(db, { ...c, demo: false, payments: true });
+    const fund = () =>
+      as(app, 'buyer', 'post', '/wallet/fund', { provider: 'paystack', amount_kobo: 20_000_000 });
+    expect((await fund()).body.error.code).toBe('AMOUNT_OUT_OF_RANGE');
+    expect((await fund()).body.error.message).toContain('Verify your BVN');
+    await db.query("UPDATE users SET bvn_verified_at=now() WHERE id='buyer'");
+    expect((await fund()).status).toBe(200);
   });
   it('refunds a cancelled direct payment to the card exactly once', async () => {
     const provider = fakeProvider();
@@ -5658,5 +5785,2050 @@ describe('response contract (whole suite)', () => {
     }
     // The suite (including the contract tour) exercises nearly every JSON operation.
     expect(seen.size).toBeGreaterThan(110);
+  });
+});
+
+describe('pickup by someone else and the delivery inspection window', () => {
+  async function readyForPickup() {
+    const { b } = await accepted();
+    await funded(b);
+    expect((await call('seller', 'post', `/bookings/${b}/ready`)).status).toBe(200);
+    return b;
+  }
+  it('lets the buyer authorise a collector with a separate one-time code', async () => {
+    const b = await readyForPickup();
+    expect(
+      (
+        await call('seller', 'post', `/bookings/${b}/collector`, {
+          name: 'Chidi',
+          phone: '08031234567',
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (await call('buyer', 'post', `/bookings/${b}/collector`, { name: 'Chidi', phone: 'abc' }))
+        .status,
+    ).toBe(400);
+    expect(
+      (
+        await call('buyer', 'post', `/bookings/${b}/collector`, {
+          name: 'Chidi',
+          phone: '08031234567',
+        })
+      ).status,
+    ).toBe(200);
+    const mine = (await call('buyer', 'get', `/bookings/${b}`)).body;
+    expect(mine.collector_name).toBe('Chidi');
+    expect(mine.collector_phone).toBe('+2348031234567');
+    expect(mine.collector_code).toMatch(/^\d{6}$/);
+    expect(mine.collector_code).not.toBe(mine.pickup_code);
+    // The seller knows who is coming but never sees either code.
+    const theirs = (await call('seller', 'get', `/bookings/${b}`)).body;
+    expect(theirs.collector_name).toBe('Chidi');
+    expect(theirs.collector_code).toBeUndefined();
+    expect(theirs.collector_phone).toBeUndefined();
+    expect(theirs.pickup_code).toBeUndefined();
+    // Choosing again replaces the code, so the old one stops working.
+    const old = mine.collector_code;
+    await call('buyer', 'post', `/bookings/${b}/collector`, {
+      name: 'Ngozi',
+      phone: '08039999999',
+    });
+    const fresh = (await call('buyer', 'get', `/bookings/${b}`)).body.collector_code;
+    if (old !== fresh)
+      expect((await call('seller', 'post', `/bookings/${b}/pickup`, { code: old })).status).toBe(
+        400,
+      );
+    const done = await call('seller', 'post', `/bookings/${b}/pickup`, { code: fresh });
+    expect(done.status).toBe(200);
+    const after = (await call('buyer', 'get', `/bookings/${b}`)).body;
+    expect(after.status).toBe('COMPLETED');
+    expect(after.collected_by).toBe('COLLECTOR');
+    expect(after.collector_name).toBe('Ngozi');
+    const events = (await call('buyer', 'get', `/bookings/${b}/events`)).body;
+    expect(events.at(-1).reason).toContain('Ngozi collected');
+    expect(await ledgerBalances()).toBe(0);
+  });
+  it('still accepts the buyer’s own code, and a removed collector’s code stops working', async () => {
+    const b = await readyForPickup();
+    await call('buyer', 'post', `/bookings/${b}/collector`, {
+      name: 'Chidi',
+      phone: '08031234567',
+    });
+    const code = (await call('buyer', 'get', `/bookings/${b}`)).body.collector_code;
+    expect((await call('buyer', 'post', `/bookings/${b}/collector`, { clear: true })).status).toBe(
+      200,
+    );
+    const mine = (await call('buyer', 'get', `/bookings/${b}`)).body;
+    expect(mine.collector_code).toBeUndefined();
+    expect((await call('seller', 'post', `/bookings/${b}/pickup`, { code })).status).toBe(400);
+    expect(
+      (await call('seller', 'post', `/bookings/${b}/pickup`, { code: mine.pickup_code })).status,
+    ).toBe(200);
+    expect((await call('buyer', 'get', `/bookings/${b}`)).body.collected_by).toBe('BUYER');
+  });
+});
+
+describe('Ahia Local passenger rides', () => {
+  const pickup = { latitude: 6.5244, longitude: 3.3792 },
+    dropoff = { latitude: 6.5312, longitude: 3.3851 };
+  const area = { state: 'Lagos', city: 'Ikeja', vehicle_type: 'motorcycle' };
+  async function rider(id = 'other', at = pickup) {
+    await db.query(
+      "INSERT INTO drivers(user_id,vehicle_type,plate_number,licence_number,city,status,online,latitude,longitude,location_at) VALUES($1,'motorcycle','LAG-123-XY','ABC12345','Ikeja','APPROVED',true,$2,$3,now())",
+      [id, at.latitude, at.longitude],
+    );
+  }
+  const openCity = () =>
+    call('admin', 'put', '/admin/rides/settings', { cities: ['Ikeja'], response_seconds: 60 });
+  async function request(driver?: string) {
+    const q = await call('buyer', 'post', '/rides/quote', { pickup, dropoff, ...area });
+    expect(q.status).toBe(200);
+    const r = await call('buyer', 'post', '/rides', {
+      pickup,
+      dropoff,
+      ...area,
+      pickup_address: '12 Allen Avenue',
+      dropoff_address: 'Ikeja City Mall',
+      expected_fare_kobo: q.body.fare_kobo,
+      ...(driver ? { driver_id: driver } : {}),
+    });
+    expect(r.status).toBe(200);
+    return { id: r.body.id as string, fare: q.body.fare_kobo as number };
+  }
+  const ride = async (id: string, actor: 'buyer' | 'other' | 'seller' = 'buyer') =>
+    (await call(actor, 'get', '/rides')).body.find((r: any) => r.id === id);
+  const act = (actor: 'buyer' | 'other' | 'seller', id: string, body: any) =>
+    call(actor, 'post', `/rides/${id}/action`, body);
+  const walletOf = async (id: string) =>
+    Number(
+      (
+        await db.query(
+          "SELECT COALESCE(SUM(amount_kobo),0)::bigint AS n FROM ledger WHERE account='wallet' AND owner_id=$1",
+          [id],
+        )
+      )[0].n,
+    );
+
+  it('is off in every city until an admin lists one', async () => {
+    const q = await call('buyer', 'post', '/rides/quote', { pickup, dropoff, ...area });
+    expect([q.status, q.body.error.code]).toEqual([409, 'RIDES_NOT_AVAILABLE']);
+    expect(
+      (
+        await call('buyer', 'put', '/admin/rides/settings', {
+          cities: ['Ikeja'],
+          response_seconds: 60,
+        })
+      ).status,
+    ).toBe(403);
+    expect((await openCity()).status).toBe(200);
+    expect((await call('buyer', 'get', '/rides/cities')).body.cities).toEqual(['Ikeja']);
+    expect(
+      (
+        await call('buyer', 'post', '/rides/quote', {
+          pickup,
+          dropoff,
+          ...area,
+          vehicle_type: 'van',
+        })
+      ).status,
+    ).toBe(400);
+  });
+
+  it('holds the fare, needs the pickup code to start, and pays the rider on completion', async () => {
+    await openCity();
+    await rider();
+    await call('buyer', 'post', '/wallet/demo-fund', { amount_kobo: 1000000 });
+    const { id, fare } = await request('other');
+    expect(await walletOf('buyer')).toBe(1000000 - fare);
+    const mine = await ride(id);
+    expect(mine.payment_status).toBe('HELD');
+    expect(mine.offer).toBe('CHOSEN_RIDER');
+    expect(mine.pickup_pin).toMatch(/^\d{6}$/);
+    // Only one active ride at a time.
+    expect((await call('buyer', 'post', '/rides', {})).status).toBe(400);
+    const offers = (await call('other', 'get', '/rides/offers')).body;
+    expect(offers.map((o: any) => [o.id, o.chosen])).toEqual([[id, true]]);
+    expect(offers[0].pickup_pin).toBeUndefined();
+    // The rider can't start before arriving, and not without the right code.
+    expect((await act('other', id, { action: 'accept' })).status).toBe(200);
+    expect((await act('other', id, { action: 'start', pin: mine.pickup_pin })).status).toBe(409);
+    expect((await act('other', id, { action: 'arrive' })).status).toBe(200);
+    expect((await act('other', id, { action: 'start', pin: '000000' })).body.error.code).toBe(
+      'INVALID_PIN',
+    );
+    expect((await ride(id)).status).toBe('ARRIVED');
+    expect((await act('buyer', id, { action: 'complete' })).status).toBe(403);
+    expect((await act('other', id, { action: 'start', pin: mine.pickup_pin })).status).toBe(200);
+    const during = await ride(id);
+    expect(during.status).toBe('IN_PROGRESS');
+    expect(during.pickup_pin).toBeUndefined();
+    expect(during.tracking).toBeDefined();
+    expect(during.payment_status).toBe('HELD');
+    // Once started it can't be cancelled, only reported.
+    expect((await act('buyer', id, { action: 'cancel', reason: 'CHANGED_PLANS' })).status).toBe(
+      409,
+    );
+    expect((await act('other', id, { action: 'complete' })).status).toBe(200);
+    const done = await ride(id);
+    expect([done.status, done.payment_status]).toEqual(['COMPLETED', 'PAID']);
+    const [{ n }] = await db.query(
+      "SELECT COALESCE(SUM(amount_kobo),0)::int AS n FROM ledger WHERE account='seller_payable' AND owner_id='other'",
+    );
+    expect(n).toBe(Math.round((fare * (10000 - done.commission_bps)) / 10000));
+    expect(await ledgerBalances()).toBe(0);
+  });
+
+  it('offers the ride to nearby riders when the chosen rider declines or doesn’t answer', async () => {
+    await openCity();
+    await rider('other');
+    await rider('seller', { latitude: 6.525, longitude: 3.38 });
+    await call('buyer', 'post', '/wallet/demo-fund', { amount_kobo: 1000000 });
+    const { id } = await request('other');
+    // While the chosen rider's window is open, nobody else sees it.
+    expect((await call('seller', 'get', '/rides/offers')).body).toEqual([]);
+    expect((await act('seller', id, { action: 'accept' })).body.error.code).toBe(
+      'RIDE_OFFERED_ELSEWHERE',
+    );
+    expect((await act('other', id, { action: 'decline' })).status).toBe(200);
+    expect((await ride(id)).offer).toBe('NEARBY_RIDERS');
+    expect((await call('other', 'get', '/rides/offers')).body).toEqual([]);
+    expect((await call('seller', 'get', '/rides/offers')).body.map((o: any) => o.id)).toEqual([id]);
+    // A timed-out offer opens up the same way.
+    await act('buyer', id, { action: 'cancel', reason: 'CHANGED_PLANS' });
+    const second = await request('other');
+    await db.query("UPDATE rides SET offer_expires_at=now()-interval '1 second' WHERE id=$1", [
+      second.id,
+    ]);
+    expect((await act('seller', second.id, { action: 'accept' })).status).toBe(200);
+    expect((await ride(second.id)).driver_id).toBe('seller');
+  });
+
+  it('refunds cancellations in full and records who cancelled and when', async () => {
+    await openCity();
+    await rider();
+    await call('buyer', 'post', '/wallet/demo-fund', { amount_kobo: 1000000 });
+    const { id } = await request();
+    expect((await act('buyer', id, { action: 'cancel' })).status).toBe(400);
+    await act('other', id, { action: 'accept' });
+    expect((await act('other', id, { action: 'cancel', reason: 'VEHICLE_PROBLEM' })).status).toBe(
+      200,
+    );
+    const r = await ride(id);
+    expect([r.status, r.payment_status, r.cancelled_by, r.cancel_stage, r.cancel_reason]).toEqual([
+      'CANCELLED',
+      'REFUNDED',
+      'RIDER',
+      'ACCEPTED',
+      'VEHICLE_PROBLEM',
+    ]);
+    expect(await walletOf('buyer')).toBe(1000000);
+    expect(await ledgerBalances()).toBe(0);
+  });
+
+  it('flags a rider who asks for cash and pauses the ride for support', async () => {
+    await openCity();
+    await rider();
+    await call('buyer', 'post', '/wallet/demo-fund', { amount_kobo: 1000000 });
+    const { id } = await request('other');
+    await act('other', id, { action: 'accept' });
+    expect((await act('buyer', id, { action: 'report', kind: 'CASH_REQUEST' })).status).toBe(200);
+    const [f] = await db.query("SELECT * FROM risk_flags WHERE user_id='other'");
+    expect([f.kind, f.severity]).toEqual(['OFF_PLATFORM_PAYMENT', 'HIGH']);
+    expect((await act('other', id, { action: 'arrive' })).body.error.code).toBe('SUPPORT_REVIEW');
+    const admin = (await call('admin', 'get', '/admin/rides')).body.find((r: any) => r.id === id);
+    expect(admin.cash_reported_at).toBeTruthy();
+    expect(admin.pickup_pin).toBeUndefined();
+    expect(
+      (
+        await call('admin', 'post', `/admin/rides/${id}/review`, {
+          outcome: 'refund_passenger',
+          resolution: 'Refunded after the cash request report.',
+        })
+      ).status,
+    ).toBe(200);
+    expect((await ride(id)).payment_status).toBe('REFUNDED');
+    expect(await walletOf('buyer')).toBe(1000000);
+  });
+});
+
+describe('flexible purchase amount', () => {
+  async function seller() {
+    await call('seller', 'post', '/sellers', {
+      business_name: 'Mama Put Stall',
+      business_type: 'home_based',
+      city: 'Lagos',
+      area: 'Ikeja',
+      address: 'Stall 4, Ikeja market',
+    });
+    await call('admin', 'post', '/admin/sellers/seller/review', {
+      status: 'APPROVED',
+      reason: 'Identity and collection location checked',
+    });
+  }
+  const pepper = (extra: any = {}) =>
+    call('seller', 'post', '/listings', {
+      title: 'Fresh pepper',
+      description: 'Hot red pepper (tatashe and rodo)',
+      category: 'Vegetables',
+      unit: 'bag',
+      price_kobo: 100000,
+      stock: 20,
+      pricing_mode: 'flexible_amount',
+      flex_min_kobo: 30000,
+      flex_max_kobo: 500000,
+      ...extra,
+    });
+  it('only allows it in categories an admin enables, and keeps phones fixed price', async () => {
+    await seller();
+    const phone = await call('seller', 'post', '/listings', {
+      title: 'Tecno Spark phone',
+      description: 'New phone, sealed in box',
+      category: 'Phones & electronics',
+      unit: 'piece',
+      price_kobo: 9000000,
+      stock: 2,
+      pricing_mode: 'flexible_amount',
+      flex_min_kobo: 30000,
+      flex_max_kobo: 500000,
+    });
+    expect(phone.body.error.code).toBe('FLEXIBLE_NOT_ALLOWED');
+    expect((await pepper({ flex_min_kobo: 600000 })).body.error.code).toBe('INVALID_AMOUNT_RANGE');
+    const ok = await pepper();
+    expect(ok.status).toBe(200);
+    expect(ok.body.pricing_mode).toBe('flexible_amount');
+    // A fixed-price car has no amount: a booking needs a quantity as usual.
+    const fixed = await call('seller', 'post', '/listings', {
+      title: 'Toyota Corolla 2012',
+      description: 'Clean, accident free',
+      category: 'Auto & spare parts',
+      unit: 'piece',
+      price_kobo: 90000000,
+      stock: 1,
+    });
+    expect(fixed.body.pricing_mode).toBe('fixed');
+    expect(
+      (await call('buyer', 'post', '/bookings', { listing_id: fixed.body.id, amount_kobo: 40000 }))
+        .body.error.code,
+    ).toBe('QUANTITY_REQUIRED');
+    // The seller can switch back to fixed price.
+    const back = await call('seller', 'patch', `/listings/${ok.body.id}`, {
+      pricing_mode: 'fixed',
+    });
+    expect([back.body.pricing_mode, back.body.flex_min_kobo]).toEqual(['fixed', null]);
+  });
+  it('matches budget searches to the seller’s range', async () => {
+    await seller();
+    const wide = (await pepper()).body.id;
+    const narrow = (await pepper({ title: 'Pepper big bowl', flex_min_kobo: 50000 })).body.id;
+    const ids = async (q: string) =>
+      (await call('buyer', 'get', `/search?q=${encodeURIComponent(q)}`)).body.items.map(
+        (i: any) => i.id,
+      );
+    expect(await ids('pepper ₦300')).toEqual([wide]);
+    expect((await ids('pepper 600 naira')).sort()).toEqual([wide, narrow].sort());
+    expect((await ids('pepper')).sort()).toEqual([wide, narrow].sort());
+  });
+  it('books an amount within range, and the seller confirms what it buys before payment', async () => {
+    await seller();
+    const id = (await pepper()).body.id;
+    expect(
+      (await call('buyer', 'post', '/bookings', { listing_id: id, quantity: 2 })).body.error.code,
+    ).toBe('AMOUNT_REQUIRED');
+    expect(
+      (await call('buyer', 'post', '/bookings', { listing_id: id, amount_kobo: 20000 })).body.error
+        .code,
+    ).toBe('AMOUNT_OUT_OF_RANGE');
+    expect(
+      (await call('buyer', 'post', '/bookings', { listing_id: id, amount_kobo: 600000 })).status,
+    ).toBe(400);
+    expect(
+      (await call('buyer', 'post', '/cart', { listing_id: id, quantity: 1 })).body.error.code,
+    ).toBe('CHOOSE_AMOUNT');
+    // In the cart, a flexible item keeps the chosen amount and becomes its own booking.
+    expect(
+      (await call('buyer', 'post', '/cart', { listing_id: id, amount_kobo: 50000 })).status,
+    ).toBe(200);
+    const cart = (await call('buyer', 'get', '/cart')).body;
+    expect(cart.sellers[0].lines[0]).toMatchObject({
+      amount_kobo: 50000,
+      total_kobo: 50000,
+      quantity: 1,
+      available: true,
+    });
+    const line = cart.sellers[0].lines[0].id;
+    expect((await call('buyer', 'patch', `/cart/${line}`, { amount_kobo: 999999999 })).status).toBe(
+      404,
+    );
+    expect((await call('buyer', 'patch', `/cart/${line}`, { amount_kobo: 60000 })).status).toBe(
+      200,
+    );
+    const sent = (await call('buyer', 'post', '/cart/checkout', {})).body.bookings[0];
+    expect([sent.requested_amount_kobo, sent.total_kobo]).toEqual([60000, 60000]);
+    await call('buyer', 'post', `/bookings/${sent.id}/cancel`);
+    const b = (await call('buyer', 'post', '/bookings', { listing_id: id, amount_kobo: 40000 }))
+      .body;
+    expect([b.total_kobo, b.requested_amount_kobo, b.quantity]).toEqual([40000, 40000, 1]);
+    const events = (await call('seller', 'get', `/bookings/${b.id}/events`)).body;
+    expect(events[0].reason).toContain('₦400');
+    // The seller must say what ₦400 buys.
+    expect((await call('seller', 'post', `/bookings/${b.id}/accept`)).status).toBe(400);
+    expect(
+      (await call('seller', 'post', `/bookings/${b.id}/accept`, { confirmed_quantity: '3 heaps' }))
+        .status,
+    ).toBe(200);
+    const seen = (await call('buyer', 'get', `/bookings/${b.id}`)).body;
+    expect([seen.status, seen.confirmed_quantity, seen.total_kobo]).toEqual([
+      'ACCEPTED',
+      '3 heaps',
+      40000,
+    ]);
+    await funded(b.id);
+    expect(await ledgerBalances()).toBe(0);
+  });
+  it('lets the seller propose a different amount, which the buyer must approve', async () => {
+    await seller();
+    const id = (await pepper()).body.id;
+    const b = (await call('buyer', 'post', '/bookings', { listing_id: id, amount_kobo: 40000 }))
+      .body;
+    expect(
+      (
+        await call('seller', 'post', `/bookings/${b.id}/counter`, {
+          amount_kobo: 50000,
+          confirmed_quantity: '4 heaps',
+          note: 'Heaps are ₦125 today',
+        })
+      ).status,
+    ).toBe(200);
+    const offer = (await call('buyer', 'get', `/bookings/${b.id}`)).body;
+    expect([offer.status, offer.total_kobo, offer.offer_price_kobo]).toEqual([
+      'COUNTERED',
+      40000,
+      50000,
+    ]);
+    expect(
+      (
+        await call('buyer', 'post', `/bookings/${b.id}/approve-change`, {
+          offer_version: offer.offer_version,
+        })
+      ).status,
+    ).toBe(200);
+    const after = (await call('buyer', 'get', `/bookings/${b.id}`)).body;
+    expect([after.status, after.total_kobo, after.confirmed_quantity]).toEqual([
+      'ACCEPTED',
+      50000,
+      '4 heaps',
+    ]);
+  });
+});
+
+describe('personal vouchers', () => {
+  const voucherBalance = async (id: string) =>
+    Number(
+      (
+        await db.query(
+          "SELECT COALESCE(SUM(amount_kobo),0)::bigint AS n FROM ledger WHERE account='voucher_balance' AND owner_id=$1",
+          [id],
+        )
+      )[0].n,
+    );
+  const walletOf = async (id: string) =>
+    Number(
+      (
+        await db.query(
+          "SELECT COALESCE(SUM(amount_kobo),0)::bigint AS n FROM ledger WHERE account='wallet' AND owner_id=$1",
+          [id],
+        )
+      )[0].n,
+    );
+  async function buy(body: any = {}) {
+    await call('other', 'post', '/wallet/demo-fund', { amount_kobo: 1000000 });
+    const r = await call('other', 'post', '/vouchers', {
+      amount_kobo: 500000,
+      recipient_name: 'Buyer',
+      ...body,
+    });
+    expect(r.status).toBe(200);
+    return r.body;
+  }
+  it('is paid from confirmed wallet money and redeemed once into a separate balance', async () => {
+    expect(
+      (await call('other', 'post', '/vouchers', { amount_kobo: 500000, recipient_name: 'Buyer' }))
+        .body.error.code,
+    ).toBe('INSUFFICIENT_BALANCE');
+    const v = await buy();
+    expect(v.status).toBe('ACTIVE');
+    expect(v.code).toMatch(/^AHV-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    expect(await walletOf('other')).toBe(500000);
+    expect(
+      (await call('other', 'post', '/vouchers/redeem', { code: v.code })).body.error.code,
+    ).toBe('OWN_VOUCHER');
+    expect(
+      (await call('buyer', 'post', '/vouchers/redeem', { code: 'AHV-AAAA-BBBB-CCCC' })).body.error
+        .code,
+    ).toBe('VOUCHER_INVALID');
+    // Codes are forgiving about case and dashes.
+    const ok = await call('buyer', 'post', '/vouchers/redeem', {
+      code: v.code.toLowerCase().replaceAll('-', ' '),
+    });
+    expect([ok.status, ok.body.amount_kobo]).toEqual([200, 500000]);
+    expect(await voucherBalance('buyer')).toBe(500000);
+    expect(await walletOf('buyer')).toBe(0);
+    expect(
+      (await call('seller', 'post', '/vouchers/redeem', { code: v.code })).body.error.code,
+    ).toBe('VOUCHER_USED');
+    const mine = (await call('buyer', 'get', '/vouchers')).body;
+    expect(mine.balance_kobo).toBe(500000);
+    expect(mine.received[0].sender_name).toBe('other');
+    const sent = (await call('other', 'get', '/vouchers')).body.sent[0];
+    expect([sent.status, sent.code]).toEqual(['REDEEMED', null]);
+    expect(await ledgerBalances()).toBe(0);
+  });
+  it('can only be spent, partly, and refunds go back to the voucher balance', async () => {
+    const v = await buy();
+    await call('buyer', 'post', '/vouchers/redeem', { code: v.code });
+    const { b } = await accepted();
+    // The tomatoes cost ₦2,000; the voucher (₦5,000) pays all of it.
+    expect((await call('buyer', 'post', `/bookings/${b}/pay`, { use_voucher: true })).status).toBe(
+      200,
+    );
+    expect(await voucherBalance('buyer')).toBe(300000);
+    expect(await walletOf('buyer')).toBe(0);
+    expect((await call('buyer', 'post', `/bookings/${b}/cancel`)).status).toBe(200);
+    expect(await voucherBalance('buyer')).toBe(500000);
+    expect(await walletOf('buyer')).toBe(0);
+    // Voucher credit is not money: no transfer, no withdrawal path touches it.
+    expect(
+      (await call('buyer', 'post', '/wallet/transfers', { to: 'AH-00000000', amount_kobo: 1000 }))
+        .status,
+    ).not.toBe(200);
+    expect(await voucherBalance('buyer')).toBe(500000);
+    expect(await ledgerBalances()).toBe(0);
+  });
+  it('splits a payment between voucher and wallet when the voucher is short', async () => {
+    const v = await buy({ amount_kobo: 100000 });
+    await call('buyer', 'post', '/vouchers/redeem', { code: v.code });
+    const { b } = await accepted();
+    expect(
+      (await call('buyer', 'post', `/bookings/${b}/pay`, { use_voucher: true })).body.error.code,
+    ).toBe('INSUFFICIENT_BALANCE');
+    await call('buyer', 'post', '/wallet/demo-fund', { amount_kobo: 150000 });
+    expect((await call('buyer', 'post', `/bookings/${b}/pay`, { use_voucher: true })).status).toBe(
+      200,
+    );
+    expect([await voucherBalance('buyer'), await walletOf('buyer')]).toEqual([0, 50000]);
+    await call('buyer', 'post', `/bookings/${b}/cancel`);
+    // Each source gets back what it paid.
+    expect([await voucherBalance('buyer'), await walletOf('buyer')]).toEqual([100000, 150000]);
+  });
+  it('honours named recipients, cancellation and expiry', async () => {
+    const named = await buy({ recipient_phone: '08031234567', named_only: true });
+    expect(
+      (await call('buyer', 'post', '/vouchers/redeem', { code: named.code })).body.error.code,
+    ).toBe('VOUCHER_NAMED');
+    expect((await call('other', 'post', `/vouchers/${named.id}/cancel`)).status).toBe(200);
+    expect(await walletOf('other')).toBe(1000000);
+    expect(
+      (await call('buyer', 'post', '/vouchers/redeem', { code: named.code })).body.error.code,
+    ).toBe('VOUCHER_CANCELLED');
+    const old = await buy();
+    await db.query("UPDATE vouchers SET expires_at=now()-interval '1 minute' WHERE id=$1", [
+      old.id,
+    ]);
+    expect(
+      (await call('buyer', 'post', '/vouchers/redeem', { code: old.code })).body.error.code,
+    ).toBe('VOUCHER_EXPIRED');
+    expect((await db.query('SELECT status FROM vouchers WHERE id=$1', [old.id]))[0].status).toBe(
+      'EXPIRED',
+    );
+    expect(await walletOf('other')).toBe(2000000);
+    expect(await ledgerBalances()).toBe(0);
+  });
+  it('rate-limits code guessing and respects admin limits', async () => {
+    for (let i = 0; i < 10; i++)
+      await call('buyer', 'post', '/vouchers/redeem', {
+        code: `AHV-AAAA-BBBB-${String(i).padStart(4, 'C')}`,
+      });
+    expect(
+      (await call('buyer', 'post', '/vouchers/redeem', { code: 'AHV-AAAA-BBBB-ZZZZ' })).status,
+    ).toBe(429);
+    expect(
+      (
+        await call('admin', 'put', '/admin/vouchers/settings', {
+          min_kobo: 200000,
+          max_kobo: 300000,
+          expiry_days: 180,
+          redeem_rule: 'named_recipient',
+          categories: [],
+        })
+      ).status,
+    ).toBe(200);
+    await call('other', 'post', '/wallet/demo-fund', { amount_kobo: 1000000 });
+    expect(
+      (await call('other', 'post', '/vouchers', { amount_kobo: 500000, recipient_name: 'Buyer' }))
+        .body.error.code,
+    ).toBe('VOUCHER_AMOUNT');
+    expect(
+      (await call('other', 'post', '/vouchers', { amount_kobo: 250000, recipient_name: 'Buyer' }))
+        .body.error.code,
+    ).toBe('PHONE_REQUIRED');
+  });
+});
+
+describe('paying at a shop', () => {
+  const walletOf = async (id: string, account = 'wallet') =>
+    Number(
+      (
+        await db.query(
+          'SELECT COALESCE(SUM(amount_kobo),0)::bigint AS n FROM ledger WHERE account=$2 AND owner_id=$1',
+          [id, account],
+        )
+      )[0].n,
+    );
+  async function bill(body: any) {
+    const r = await call('seller', 'post', '/shop-checkout', body);
+    expect(r.status).toBe(200);
+    return r.body;
+  }
+  it('takes an itemised, expiring bill paid once from the wallet', async () => {
+    const listing = await setup();
+    const b = await bill({
+      items: [{ listing_id: listing, quantity: 3 }],
+      manual_items: [{ title: 'Nylon bag', price_kobo: 5000, quantity: 1 }],
+    });
+    expect(b.total_kobo).toBe(305000);
+    expect(b.has_manual_prices).toBe(true);
+    expect(b.qr).toBe(`ahia:pay:${b.token}`);
+    expect(b.short_code).toMatch(/^\d{6}$/);
+    // The buyer sees the verified shop and every line, but never the QR token.
+    const seen = (await call('buyer', 'get', `/shop-checkout/lookup?code=${b.short_code}`)).body;
+    expect(seen.shop.business_name).toBe('Ada’s Farm');
+    expect(seen.lines.map((l: any) => [l.title, l.quantity, l.manual])).toEqual([
+      ['Fresh tomatoes', 3, false],
+      ['Nylon bag', 1, true],
+    ]);
+    expect(seen.token).toBeUndefined();
+    expect((await call('buyer', 'post', `/shop-checkout/${b.id}/pay`)).body.error.code).toBe(
+      'INSUFFICIENT_BALANCE',
+    );
+    await call('buyer', 'post', '/wallet/demo-fund', { amount_kobo: 1000000 });
+    const key = randomUUID();
+    const paid = await call('buyer', 'post', `/shop-checkout/${b.id}/pay`, {}, key);
+    expect([paid.status, paid.body.already_paid]).toEqual([200, false]);
+    // Scanning and paying again never charges twice.
+    expect((await call('buyer', 'post', `/shop-checkout/${b.id}/pay`)).body.already_paid).toBe(
+      true,
+    );
+    expect((await call('buyer', 'post', `/shop-checkout/${b.id}/pay`, {}, key)).status).toBe(200);
+    expect(await walletOf('buyer')).toBe(1000000 - 305000);
+    expect((await call('other', 'post', `/shop-checkout/${b.id}/pay`)).status).toBe(404);
+    expect(await walletOf('seller', 'seller_payable')).toBe(305000 - Math.round(305000 * 0.05));
+    const [{ stock }] = await db.query('SELECT stock FROM listings WHERE id=$1', [listing]);
+    expect(stock).toBe(7);
+    const shop = (await call('seller', 'get', '/shop-checkout')).body;
+    expect([shop.today_kobo, shop.today_count]).toEqual([305000, 1]);
+    // A refund reverses it to the buyer and restocks.
+    expect((await call('seller', 'post', `/shop-checkout/${b.id}/refund`)).status).toBe(200);
+    expect(await walletOf('buyer')).toBe(1000000);
+    expect((await db.query('SELECT stock FROM listings WHERE id=$1', [listing]))[0].stock).toBe(10);
+    expect(await ledgerBalances()).toBe(0);
+  });
+  it('expires bills and only bills from the shop’s own catalogue', async () => {
+    const listing = await setup();
+    expect(
+      (
+        await call('other', 'post', '/shop-checkout', {
+          items: [{ listing_id: listing, quantity: 1 }],
+        })
+      ).status,
+    ).toBe(403);
+    const b = await bill({ items: [{ listing_id: listing, quantity: 1 }] });
+    await db.query("UPDATE shop_checkouts SET expires_at=now()-interval '1 second' WHERE id=$1", [
+      b.id,
+    ]);
+    await call('buyer', 'post', '/wallet/demo-fund', { amount_kobo: 1000000 });
+    expect((await call('buyer', 'post', `/shop-checkout/${b.id}/pay`)).body.error.code).toBe(
+      'BILL_EXPIRED',
+    );
+    expect((await call('buyer', 'get', `/shop-checkout/lookup?code=${b.short_code}`)).status).toBe(
+      404,
+    );
+    expect(await walletOf('buyer')).toBe(1000000);
+  });
+  it('lets a buyer ask a shop by Ahia ID, which the shop must accept first', async () => {
+    const listing = await setup();
+    const [{ ahia_id }] = await db.query("SELECT ahia_id FROM users WHERE id='seller'");
+    expect(
+      (
+        await call('buyer', 'post', '/shop-checkout/ask', {
+          ahia_id: 'AH-00000001',
+          items: [{ listing_id: listing, quantity: 1 }],
+        })
+      ).status,
+    ).toBe(404);
+    const ask = await call('buyer', 'post', '/shop-checkout/ask', {
+      ahia_id,
+      items: [{ listing_id: listing, quantity: 2 }],
+    });
+    expect([ask.status, ask.body.status, ask.body.shop.business_name]).toEqual([
+      200,
+      'PENDING_MERCHANT',
+      'Ada’s Farm',
+    ]);
+    await call('buyer', 'post', '/wallet/demo-fund', { amount_kobo: 1000000 });
+    expect((await call('buyer', 'post', `/shop-checkout/${ask.body.id}/pay`)).body.error.code).toBe(
+      'WAITING_FOR_SHOP',
+    );
+    // Nobody else can pay or see the buyer's request.
+    expect(
+      (await call('other', 'get', `/shop-checkout/lookup?code=${ask.body.short_code}`)).status,
+    ).toBe(404);
+    expect((await call('seller', 'post', `/shop-checkout/${ask.body.id}/accept`)).status).toBe(200);
+    expect((await call('buyer', 'post', `/shop-checkout/${ask.body.id}/pay`)).status).toBe(200);
+    expect(await walletOf('buyer')).toBe(1000000 - 200000);
+    expect(await ledgerBalances()).toBe(0);
+  });
+});
+
+describe('nationwide shipping pilot', () => {
+  const ledgerOf = async (owner: string, account: string) =>
+    Number(
+      (
+        await db.query(
+          'SELECT COALESCE(SUM(amount_kobo),0)::bigint AS n FROM ledger WHERE account=$2 AND owner_id=$1',
+          [owner, account],
+        )
+      )[0].n,
+    );
+  const destination = {
+    destination_address: '15 Ogui Road, Enugu',
+    destination_city: 'Enugu',
+    destination_state: 'Enugu',
+    recipient_name: 'Ngozi',
+    recipient_phone: '08031234567',
+  };
+  async function provider(states: string[] = []) {
+    const r = await call('admin', 'put', '/admin/shipments/providers', {
+      name: 'Test Couriers Ltd',
+      contact: 'ops@couriers.test',
+      states,
+    });
+    expect(r.status).toBe(200);
+    return r.body.id as string;
+  }
+  async function shipped() {
+    const { b } = await accepted();
+    await call('buyer', 'post', '/wallet/demo-fund', { amount_kobo: 1000000 });
+    expect(
+      (await call('buyer', 'post', `/bookings/${b}/shipment`, destination)).body.error.code,
+    ).toBe('PAYMENT_REQUIRED');
+    await call('buyer', 'post', `/bookings/${b}/pay`);
+    const r = await call('buyer', 'post', `/bookings/${b}/shipment`, destination);
+    expect(r.status).toBe(200);
+    return { b, id: r.body.id as string };
+  }
+  const status = (id: string, body: any) =>
+    call('admin', 'post', `/admin/shipments/${id}/status`, body);
+  it('runs from staff quotes to proof of delivery, then pays the seller', async () => {
+    const p = await provider(['Enugu', 'Lagos']);
+    const { b, id } = await shipped();
+    expect((await call('buyer', 'post', `/bookings/${b}/cancel`)).body.error.code).toBe(
+      'SHIPMENT_IN_PROGRESS',
+    );
+    expect(
+      (
+        await call('admin', 'post', `/admin/shipments/${id}/quotes`, {
+          provider_id: p,
+          service_level: 'Standard',
+          fee_kobo: 450000,
+          eta_days_min: 2,
+          eta_days_max: 4,
+        })
+      ).status,
+    ).toBe(200);
+    const [mine] = (await call('buyer', 'get', '/shipments')).body;
+    expect(mine.quotes.map((q: any) => [q.provider_name, q.fee_kobo])).toEqual([
+      ['Test Couriers Ltd', 450000],
+    ]);
+    // The seller doesn't get the recipient's phone number.
+    expect((await call('seller', 'get', '/shipments')).body[0].recipient_phone).toBeUndefined();
+    expect(
+      (await call('buyer', 'post', `/shipments/${id}/choose`, { quote_id: mine.quotes[0].id }))
+        .status,
+    ).toBe(200);
+    expect(await ledgerOf(id, 'shipment_escrow')).toBe(450000);
+    // Staff can't book before the seller has packed it.
+    expect(
+      (await status(id, { status: 'PROVIDER_ACCEPTED', booking_reference: 'TC-1' })).status,
+    ).toBe(409);
+    expect(
+      (await call('seller', 'post', `/shipments/${id}/ready`, { parcel_count: 1, weight_kg: 4 }))
+        .status,
+    ).toBe(200);
+    expect((await status(id, { status: 'PROVIDER_ACCEPTED' })).body.error.code).toBe(
+      'REFERENCE_REQUIRED',
+    );
+    expect(
+      (
+        await status(id, {
+          status: 'PROVIDER_ACCEPTED',
+          booking_reference: 'TC-1',
+          tracking_reference: 'TRK9',
+        })
+      ).status,
+    ).toBe(200);
+    expect((await status(id, { status: 'COLLECTED' })).body.error.code).toBe('EVIDENCE_REQUIRED');
+    expect(
+      (
+        await status(id, {
+          status: 'COLLECTED',
+          evidence_kind: 'PHOTO',
+          evidence_note: 'Pickup photo from courier app',
+        })
+      ).body.error.code,
+    ).toBe('PHOTO_REQUIRED');
+    expect(
+      (
+        await status(id, {
+          status: 'COLLECTED',
+          evidence_kind: 'PROVIDER_RECORD',
+          evidence_note: 'Courier app shows collected at 10:42',
+        })
+      ).status,
+    ).toBe(200);
+    expect((await call('buyer', 'post', `/shipments/${id}/cancel`)).status).toBe(409);
+    expect((await status(id, { status: 'IN_TRANSIT' })).status).toBe(200);
+    expect((await status(id, { status: 'DELIVERED' })).status).toBe(409);
+    expect((await status(id, { status: 'OUT_FOR_DELIVERY' })).status).toBe(200);
+    expect(
+      (
+        await status(id, {
+          status: 'DELIVERED',
+          evidence_kind: 'OTP',
+          evidence_note: 'Recipient OTP 4411 confirmed by courier',
+        })
+      ).status,
+    ).toBe(200);
+    const [booking] = await db.query('SELECT status FROM bookings WHERE id=$1', [b]);
+    expect(booking.status).toBe('COMPLETED');
+    expect(await ledgerOf('seller', 'seller_payable')).toBe(190000);
+    expect(await ledgerOf(p, 'logistics_payable')).toBe(450000);
+    const done = (await call('buyer', 'get', '/shipments')).body[0];
+    expect(done.events.map((e: any) => e.status)).toEqual([
+      'QUOTE_REQUESTED',
+      'AWAITING_SELLER_READINESS',
+      'BOOKING_REQUESTED',
+      'PROVIDER_ACCEPTED',
+      'COLLECTED',
+      'IN_TRANSIT',
+      'OUT_FOR_DELIVERY',
+      'DELIVERED',
+    ]);
+    expect((await call('admin', 'get', '/admin/shipments/providers')).body[0]).toMatchObject({
+      delivered: 1,
+      on_time: 1,
+    });
+    // A damaged-parcel claim: paid to the buyer, taken off what the company is owed.
+    expect(
+      (
+        await call('buyer', 'post', `/shipments/${id}/claims`, {
+          kind: 'DAMAGED',
+          details: 'Box crushed, two items broken',
+          amount_kobo: 999_999_999,
+        })
+      ).body.error.code,
+    ).toBe('CLAIM_TOO_HIGH');
+    expect(
+      (
+        await call('buyer', 'post', `/shipments/${id}/claims`, {
+          kind: 'DAMAGED',
+          details: 'Box crushed, two items broken',
+          amount_kobo: 100000,
+        })
+      ).status,
+    ).toBe(200);
+    const claim = (await call('buyer', 'get', '/shipments')).body[0].claims[0];
+    const walletBefore = await ledgerOf('buyer', 'wallet');
+    expect(
+      (
+        await call('admin', 'post', `/admin/shipments/claims/${claim.id}/resolve`, {
+          outcome: 'APPROVED',
+          payout_kobo: 80000,
+          resolution: 'Photos checked with the courier',
+        })
+      ).status,
+    ).toBe(200);
+    expect(await ledgerOf('buyer', 'wallet')).toBe(walletBefore + 80000);
+    expect(await ledgerOf(p, 'logistics_payable')).toBe(450000 - 80000);
+    // Paying the company: never more than it's owed.
+    expect(
+      (
+        await call('admin', 'post', `/admin/shipments/providers/${p}/settlements`, {
+          amount_kobo: 400000,
+          reference: 'TRF-1',
+        })
+      ).body.error.code,
+    ).toBe('MORE_THAN_OWED');
+    expect(
+      (
+        await call('admin', 'post', `/admin/shipments/providers/${p}/settlements`, {
+          amount_kobo: 370000,
+          reference: 'TRF-1',
+        })
+      ).status,
+    ).toBe(200);
+    expect((await call('admin', 'get', '/admin/shipments/providers')).body[0]).toMatchObject({
+      owed_kobo: 0,
+      claims_paid: 1,
+    });
+    expect(await ledgerBalances()).toBe(0);
+  });
+  it('only quotes companies covering the destination, and refunds cancelled shipping', async () => {
+    const lagosOnly = await provider(['Lagos']);
+    const { id } = await shipped();
+    expect(
+      (
+        await call('admin', 'post', `/admin/shipments/${id}/quotes`, {
+          provider_id: lagosOnly,
+          service_level: 'Standard',
+          fee_kobo: 300000,
+          eta_days_min: 1,
+          eta_days_max: 2,
+        })
+      ).body.error.code,
+    ).toBe('OUTSIDE_COVERAGE');
+    await call('admin', 'put', '/admin/shipments/providers', {
+      id: lagosOnly,
+      name: 'Test Couriers Ltd',
+      states: ['Lagos', 'Enugu'],
+    });
+    await call('admin', 'post', `/admin/shipments/${id}/quotes`, {
+      provider_id: lagosOnly,
+      service_level: 'Express',
+      fee_kobo: 300000,
+      eta_days_min: 1,
+      eta_days_max: 2,
+    });
+    const [s] = (await call('buyer', 'get', '/shipments')).body;
+    await call('buyer', 'post', `/shipments/${id}/choose`, { quote_id: s.quotes[0].id });
+    const before = await ledgerOf('buyer', 'wallet');
+    expect((await call('buyer', 'post', `/shipments/${id}/cancel`)).status).toBe(200);
+    expect(await ledgerOf('buyer', 'wallet')).toBe(before + 300000);
+    expect(await ledgerBalances()).toBe(0);
+  });
+});
+
+describe('Ahia Official brand stores', () => {
+  const application = {
+    name: 'Indomie',
+    company_name: 'Dufil Prima Foods Plc',
+    contact_name: 'Brand Manager',
+    contact_role: 'Head of trade marketing',
+    website: 'https://example.test',
+    evidence: 'CAC RC-123456; trademark NG/TM/2001/1234; appointment letter on company letterhead',
+    categories: ['Food & groceries', 'Vegetables'],
+    territories: ['Lagos'],
+    store_model: 'BOTH',
+  };
+  async function approvedBrand() {
+    const b = await call('other', 'post', '/brands', application);
+    expect(b.status).toBe(200);
+    expect((await call('other', 'post', '/brands', application)).body.error.code).toBe(
+      'BRAND_EXISTS',
+    );
+    expect(
+      (
+        await call('admin', 'post', `/admin/brands/${b.body.id}/review`, {
+          status: 'APPROVED',
+          note: 'Looks fine',
+        })
+      ).body.error.code,
+    ).toBe('CHECKS_REQUIRED');
+    expect(
+      (
+        await call('admin', 'post', `/admin/brands/${b.body.id}/review`, {
+          status: 'APPROVED',
+          note: 'CAC and trademark checked against registry',
+          authority_checked: true,
+          rights_checked: true,
+        })
+      ).status,
+    ).toBe(200);
+    return b.body.id as string;
+  }
+  it('shows a badge only while an in-scope authorisation is current', async () => {
+    const listing = await setup();
+    await db.query("UPDATE sellers SET state='Lagos' WHERE user_id='seller'");
+    const brand = await approvedBrand();
+    // Not authorised yet: the seller can't claim the brand.
+    expect(
+      (await call('seller', 'put', `/listings/${listing}/brand`, { brand_id: brand })).body.error
+        .code,
+    ).toBe('NOT_AUTHORISED');
+    const [{ ahia_id }] = await db.query("SELECT ahia_id FROM users WHERE id='seller'");
+    expect(
+      (
+        await call('other', 'post', `/brands/${brand}/authorisations`, {
+          ahia_id,
+          kind: 'AUTHORISED_SELLER',
+          territories: ['Kano'],
+          ends_at: '2099-01-01',
+        })
+      ).body.error.code,
+    ).toBe('OUTSIDE_BRAND_SCOPE');
+    expect(
+      (
+        await call('buyer', 'post', `/brands/${brand}/authorisations`, {
+          ahia_id,
+          kind: 'AUTHORISED_SELLER',
+          ends_at: '2099-01-01',
+        })
+      ).status,
+    ).toBe(404);
+    const auth = await call('other', 'post', `/brands/${brand}/authorisations`, {
+      ahia_id,
+      kind: 'AUTHORISED_SELLER',
+      products: 'Noodles and seasoning',
+      ends_at: '2099-01-01',
+    });
+    expect(auth.status).toBe(200);
+    // "Fresh tomatoes" are Vegetables, inside the brand's approved categories.
+    const set = await call('seller', 'put', `/listings/${listing}/brand`, { brand_id: brand });
+    expect([set.status, set.body.badge.kind, set.body.badge.label]).toEqual([
+      200,
+      'AUTHORISED_SELLER',
+      'Authorised Indomie seller',
+    ]);
+    expect(set.body.badge.explanation).toContain('not each item');
+    // Expired: the badge disappears without anyone touching the listing.
+    await db.query(
+      "UPDATE brand_authorisations SET starts_at='2020-01-01',ends_at='2021-01-01' WHERE id=$1",
+      [auth.body.id],
+    );
+    expect((await call('buyer', 'get', `/listings/${listing}/badge`)).body.badge).toBeNull();
+    await db.query("UPDATE brand_authorisations SET ends_at='2099-01-01' WHERE id=$1", [
+      auth.body.id,
+    ]);
+    expect((await call('buyer', 'get', `/listings/${listing}/badge`)).body.badge.kind).toBe(
+      'AUTHORISED_SELLER',
+    );
+    // Revoked by the brand: gone, and it can't be restored.
+    expect(
+      (
+        await call('other', 'post', `/brand-authorisations/${auth.body.id}/status`, {
+          status: 'REVOKED',
+          reason: 'Contract ended',
+        })
+      ).status,
+    ).toBe(200);
+    expect((await call('buyer', 'get', `/listings/${listing}/badge`)).body.badge).toBeNull();
+    expect(
+      (
+        await call('other', 'post', `/brand-authorisations/${auth.body.id}/status`, {
+          status: 'ACTIVE',
+          reason: 'Restore it please',
+        })
+      ).status,
+    ).toBe(409);
+    // A suspended brand shows no badges at all.
+    const again = await call('other', 'post', `/brands/${brand}/authorisations`, {
+      ahia_id,
+      kind: 'OFFICIAL_STORE',
+      ends_at: '2099-01-01',
+    });
+    expect((await call('buyer', 'get', `/listings/${listing}/badge`)).body.badge.kind).toBe(
+      'OFFICIAL_STORE',
+    );
+    await call('admin', 'post', `/admin/brands/${brand}/review`, {
+      status: 'SUSPENDED',
+      note: 'Ownership dispute raised',
+    });
+    expect((await call('buyer', 'get', `/listings/${listing}/badge`)).body.badge).toBeNull();
+    expect(again.status).toBe(200);
+  });
+  it('takes down a reported fake and tells the reporter', async () => {
+    const listing = await setup();
+    const r = await call('buyer', 'post', '/brands/reports', {
+      listing_id: listing,
+      kind: 'COUNTERFEIT',
+      details: 'Packaging misspelt, seal broken',
+    });
+    expect(r.status).toBe(200);
+    expect(
+      (
+        await call('seller', 'post', '/brands/reports', {
+          listing_id: listing,
+          kind: 'COUNTERFEIT',
+          details: 'Packaging misspelt, seal broken',
+        })
+      ).status,
+    ).toBe(400);
+    const open = (await call('admin', 'get', '/admin/brands')).body.reports;
+    expect(open.map((x: any) => [x.id, x.status])).toEqual([[r.body.id, 'OPEN']]);
+    expect(
+      (
+        await call('admin', 'post', `/admin/brands/reports/${r.body.id}/resolve`, {
+          outcome: 'TAKEN_DOWN',
+          resolution: 'Confirmed fake from photos',
+        })
+      ).status,
+    ).toBe(200);
+    expect((await db.query('SELECT status FROM listings WHERE id=$1', [listing]))[0].status).toBe(
+      'PAUSED',
+    );
+    expect(
+      (
+        await call('admin', 'post', `/admin/brands/reports/${r.body.id}/resolve`, {
+          outcome: 'DISMISSED',
+          resolution: 'Again',
+        })
+      ).status,
+    ).toBe(409);
+  });
+});
+
+describe('high-value listings', () => {
+  it('lists and books a car above the old ₦1m and ₦21m integer limits', async () => {
+    await setup();
+    const car = await call('seller', 'post', '/listings', {
+      title: 'Toyota Camry 2018',
+      description: 'Foreign used, clean title',
+      category: 'Auto & spare parts',
+      unit: 'piece',
+      price_kobo: 2_500_000_000,
+      stock: 1,
+    });
+    expect([car.status, car.body.price_kobo]).toEqual([200, 2_500_000_000]);
+    const b = await call('buyer', 'post', '/bookings', { listing_id: car.body.id, quantity: 1 });
+    expect([b.status, b.body.total_kobo]).toEqual([200, 2_500_000_000]);
+    expect(
+      (
+        await call('seller', 'post', '/listings', {
+          ...car.body,
+          title: 'Too big',
+          price_kobo: 50_000_000_100,
+          variants: undefined,
+        })
+      ).status,
+    ).toBe(400);
+  });
+});
+
+describe('parcel offers', () => {
+  it('lets a nearby rider take a parcel the chosen rider declined', async () => {
+    for (const [id, lat] of [
+      ['other', 6.5244],
+      ['seller', 6.525],
+    ] as const)
+      await db.query(
+        "INSERT INTO drivers(user_id,vehicle_type,plate_number,licence_number,city,status,online,latitude,longitude,location_at) VALUES($1,'motorcycle','LAG-1','LIC1','Lagos','APPROVED',true,$2,3.3792,now())",
+        [id, lat],
+      );
+    await call('buyer', 'post', '/wallet/demo-fund', { amount_kobo: 1000000 });
+    const where = {
+      pickup: { latitude: 6.5244, longitude: 3.3792 },
+      dropoff: { latitude: 6.5312, longitude: 3.3851 },
+      state: 'Lagos',
+      city: 'Ikeja',
+      vehicle_type: 'motorcycle',
+    };
+    const q = (await call('buyer', 'post', '/parcels/quote', where)).body;
+    const p = await call('buyer', 'post', '/parcels', {
+      ...where,
+      description: 'A small box of documents',
+      pickup_address: '12 Allen Avenue, Ikeja',
+      dropoff_address: 'Ikeja City Mall, Alausa',
+      driver_id: 'other',
+      expected_fare_kobo: q.fare_kobo,
+      lawful_goods_confirmed: true,
+    });
+    expect(p.status).toBe(200);
+    expect((await call('seller', 'get', '/parcels/offers')).body).toEqual([]);
+    expect(
+      (await call('seller', 'post', `/parcels/${p.body.id}/action`, { action: 'accept' })).status,
+    ).toBe(404);
+    expect((await call('other', 'get', '/parcels/offers')).body.map((o: any) => o.chosen)).toEqual([
+      true,
+    ]);
+    expect(
+      (await call('other', 'post', `/parcels/${p.body.id}/action`, { action: 'decline' })).status,
+    ).toBe(200);
+    expect((await call('other', 'get', '/parcels/offers')).body).toEqual([]);
+    expect((await call('seller', 'get', '/parcels/offers')).body.map((o: any) => o.id)).toEqual([
+      p.body.id,
+    ]);
+    expect(
+      (await call('seller', 'post', `/parcels/${p.body.id}/action`, { action: 'accept' })).status,
+    ).toBe(200);
+    const [row] = await db.query('SELECT status,driver_id FROM parcel_jobs WHERE id=$1', [
+      p.body.id,
+    ]);
+    expect([row.status, row.driver_id]).toEqual(['ACCEPTED', 'seller']);
+  });
+});
+
+describe('ride fares, waiting and cancellation fees', () => {
+  const pickup = { latitude: 6.5244, longitude: 3.3792 },
+    dropoff = { latitude: 6.5312, longitude: 3.3851 };
+  const area = { state: 'Lagos', city: 'Ikeja', vehicle_type: 'motorcycle' };
+  const ledgerOf = async (owner: string, account: string) =>
+    Number(
+      (
+        await db.query(
+          'SELECT COALESCE(SUM(amount_kobo),0)::bigint AS n FROM ledger WHERE account=$2 AND owner_id=$1',
+          [owner, account],
+        )
+      )[0].n,
+    );
+  async function ready() {
+    await call('admin', 'put', '/admin/rides/settings', {
+      cities: ['Ikeja'],
+      response_seconds: 60,
+    });
+    expect(
+      (
+        await call('admin', 'put', '/admin/rides/tariffs', {
+          vehicle_type: 'motorcycle',
+          base_kobo: 30000,
+          per_km_kobo: 20000,
+          min_kobo: 50000,
+          free_wait_minutes: 3,
+          wait_per_minute_kobo: 2000,
+          cancel_after_minutes: 5,
+          cancel_fee_kobo: 30000,
+          active: true,
+        })
+      ).status,
+    ).toBe(200);
+    await db.query(
+      "INSERT INTO drivers(user_id,vehicle_type,plate_number,licence_number,city,status,online,latitude,longitude,location_at) VALUES('other','motorcycle','LAG-1','LIC1','Ikeja','APPROVED',true,6.5244,3.3792,now())",
+    );
+    await call('buyer', 'post', '/wallet/demo-fund', { amount_kobo: 1000000 });
+    const q = (await call('buyer', 'post', '/rides/quote', { pickup, dropoff, ...area })).body;
+    expect(q.pricing.source).toBe('ride_tariff');
+    const r = await call('buyer', 'post', '/rides', {
+      pickup,
+      dropoff,
+      ...area,
+      pickup_address: '12 Allen Avenue',
+      dropoff_address: 'Ikeja City Mall',
+      expected_fare_kobo: q.fare_kobo,
+      driver_id: 'other',
+    });
+    await call('other', 'post', `/rides/${r.body.id}/action`, { action: 'accept' });
+    return { id: r.body.id as string, fare: q.fare_kobo as number };
+  }
+  it('charges waiting beyond the free minutes and pays it to the rider', async () => {
+    const { id, fare } = await ready();
+    await call('other', 'post', `/rides/${id}/action`, { action: 'arrive' });
+    await db.query("UPDATE rides SET arrived_at=now()-interval '8 minutes' WHERE id=$1", [id]);
+    const [{ pickup_pin }] = await db.query('SELECT pickup_pin FROM rides WHERE id=$1', [id]);
+    await call('other', 'post', `/rides/${id}/action`, { action: 'start', pin: pickup_pin });
+    const [r] = await db.query(
+      'SELECT waiting_kobo,waiting_unpaid_kobo,commission_bps FROM rides WHERE id=$1',
+      [id],
+    );
+    expect([r.waiting_kobo, r.waiting_unpaid_kobo]).toEqual([10000, 0]);
+    await call('other', 'post', `/rides/${id}/action`, { action: 'complete' });
+    expect(await ledgerOf('other', 'seller_payable')).toBe(
+      Math.round(((fare + 10000) * (10000 - r.commission_bps)) / 10000),
+    );
+    expect(await ledgerBalances()).toBe(0);
+  });
+  it('collects waiting time the wallet couldn’t cover with the passenger’s next ride', async () => {
+    const { id } = await ready();
+    await call('other', 'post', `/rides/${id}/action`, { action: 'arrive' });
+    await db.query("UPDATE rides SET arrived_at=now()-interval '8 minutes' WHERE id=$1", [id]);
+    // Empty the passenger's wallet so the waiting charge can't be paid now.
+    const left = await ledgerOf('buyer', 'wallet');
+    await db.query(
+      "INSERT INTO ledger(id,txn_id,reference,account,owner_id,amount_kobo) VALUES(gen_random_uuid()::text,'drain','drain','wallet','buyer',$1),(gen_random_uuid()::text,'drain','drain','demo_clearing',NULL,$2)",
+      [-left, left],
+    );
+    const [{ pickup_pin }] = await db.query('SELECT pickup_pin FROM rides WHERE id=$1', [id]);
+    await call('other', 'post', `/rides/${id}/action`, { action: 'start', pin: pickup_pin });
+    await call('other', 'post', `/rides/${id}/action`, { action: 'complete' });
+    const [r] = await db.query('SELECT waiting_unpaid_kobo FROM rides WHERE id=$1', [id]);
+    expect(r.waiting_unpaid_kobo).toBe(10000);
+    const riderBefore = await ledgerOf('other', 'seller_payable');
+    const q = (await call('buyer', 'post', '/rides/quote', { pickup, dropoff, ...area })).body;
+    const body = {
+      pickup,
+      dropoff,
+      ...area,
+      pickup_address: '12 Allen Avenue',
+      dropoff_address: 'Ikeja City Mall',
+      expected_fare_kobo: q.fare_kobo,
+    };
+    await call('buyer', 'post', '/wallet/demo-fund', { amount_kobo: q.fare_kobo });
+    expect((await call('buyer', 'post', '/rides', body)).body.error.message).toContain(
+      'still owed',
+    );
+    await call('buyer', 'post', '/wallet/demo-fund', { amount_kobo: 10000 });
+    expect((await call('buyer', 'post', '/rides', body)).status).toBe(200);
+    expect(
+      (await db.query('SELECT waiting_unpaid_kobo FROM rides WHERE id=$1', [id]))[0]
+        .waiting_unpaid_kobo,
+    ).toBe(0);
+    expect(await ledgerOf('other', 'seller_payable')).toBeGreaterThan(riderBefore);
+    expect(await ledgerBalances()).toBe(0);
+  });
+  it('keeps the cancellation fee after the rider arrives, but never for an emergency', async () => {
+    const { id, fare } = await ready();
+    await call('other', 'post', `/rides/${id}/action`, { action: 'arrive' });
+    expect((await call('buyer', 'get', '/rides')).body[0].cancel_fee_now).toBe(30000);
+    expect(
+      (
+        await call('buyer', 'post', `/rides/${id}/action`, {
+          action: 'cancel',
+          reason: 'CHANGED_PLANS',
+        })
+      ).status,
+    ).toBe(200);
+    expect(await ledgerOf('buyer', 'wallet')).toBe(1000000 - 30000);
+    expect(await ledgerOf('other', 'seller_payable')).toBeGreaterThan(0);
+    // A second ride, cancelled for an emergency once the rider is there: no fee.
+    const q = (await call('buyer', 'post', '/rides/quote', { pickup, dropoff, ...area })).body;
+    const r2 = (
+      await call('buyer', 'post', '/rides', {
+        pickup,
+        dropoff,
+        ...area,
+        pickup_address: '12 Allen Avenue',
+        dropoff_address: 'Ikeja City Mall',
+        expected_fare_kobo: q.fare_kobo,
+        driver_id: 'other',
+      })
+    ).body.id;
+    await call('other', 'post', `/rides/${r2}/action`, { action: 'accept' });
+    await call('other', 'post', `/rides/${r2}/action`, { action: 'arrive' });
+    const before = await ledgerOf('buyer', 'wallet');
+    await call('buyer', 'post', `/rides/${r2}/action`, { action: 'cancel', reason: 'EMERGENCY' });
+    expect(await ledgerOf('buyer', 'wallet')).toBe(before + q.fare_kobo);
+    expect(fare).toBe(q.fare_kobo);
+    expect(await ledgerBalances()).toBe(0);
+  });
+});
+
+describe('rider discipline and performance', () => {
+  const pickup = { latitude: 6.5244, longitude: 3.3792 },
+    dropoff = { latitude: 6.5312, longitude: 3.3851 };
+  const area = { state: 'Lagos', city: 'Ikeja', vehicle_type: 'motorcycle' };
+  async function acceptedRide() {
+    const q = (await call('buyer', 'post', '/rides/quote', { pickup, dropoff, ...area })).body;
+    const r = await call('buyer', 'post', '/rides', {
+      pickup,
+      dropoff,
+      ...area,
+      pickup_address: '12 Allen Avenue',
+      dropoff_address: 'Ikeja City Mall',
+      expected_fare_kobo: q.fare_kobo,
+      driver_id: 'other',
+    });
+    expect(r.status).toBe(200);
+    expect(
+      (await call('other', 'post', `/rides/${r.body.id}/action`, { action: 'accept' })).status,
+    ).toBe(200);
+    return r.body.id as string;
+  }
+  it('counts only confirmed rider-at-fault cancellations: warning, final warning, suspension, appeal', async () => {
+    await call('admin', 'put', '/admin/rides/settings', {
+      cities: ['Ikeja'],
+      response_seconds: 60,
+    });
+    await db.query(
+      "INSERT INTO drivers(user_id,vehicle_type,plate_number,licence_number,city,status,online,latitude,longitude,location_at) VALUES('other','motorcycle','LAG-1','LIC1','Ikeja','APPROVED',true,6.5244,3.3792,now())",
+    );
+    await call('buyer', 'post', '/wallet/demo-fund', { amount_kobo: 1000000 });
+    // An emergency is recorded but never counts.
+    await call('other', 'post', `/rides/${await acceptedRide()}/action`, {
+      action: 'cancel',
+      reason: 'EMERGENCY',
+    });
+    const steps: string[] = [];
+    for (let n = 0; n < 3; n++) {
+      await call('other', 'post', `/rides/${await acceptedRide()}/action`, {
+        action: 'cancel',
+        reason: 'VEHICLE_PROBLEM',
+      });
+      const pending = (await call('admin', 'get', '/admin/rider-integrity')).body.cases.find(
+        (c: any) => c.status === 'PENDING_REVIEW',
+      );
+      const r = await call('admin', 'post', `/admin/rider-integrity/${pending.id}/review`, {
+        fault: 'RIDER_AT_FAULT',
+        note: 'Cancelled after accepting, no proof of breakdown',
+      });
+      steps.push(r.body.step);
+    }
+    expect(steps).toEqual(['WARNING', 'FINAL_WARNING', 'SUSPENSION']);
+    const perf = (await call('other', 'get', '/drivers/me/performance')).body;
+    expect(perf.suspended_until).toBeTruthy();
+    expect(perf.strikes.find((s: any) => s.reason === 'EMERGENCY').status).toBe('DISMISSED');
+    expect(perf.jobs).toMatchObject({ accepted: 4, cancelled: 4, confirmed: 3 });
+    expect(perf.rates.cancellation_pct).toBe(100);
+    // Suspended: can't go online or be chosen.
+    expect(
+      (
+        await call('other', 'put', '/drivers/me/status', {
+          online: true,
+          latitude: 6.52,
+          longitude: 3.38,
+        })
+      ).body.error.code,
+    ).toBe('RIDER_SUSPENDED');
+    // The rider appeals the suspension and staff overturn it.
+    const suspension = perf.strikes.find((s: any) => s.step === 'SUSPENSION');
+    expect(
+      (
+        await call('other', 'post', `/drivers/me/cases/${suspension.id}/appeal`, {
+          text: 'My motorcycle broke down, I have the mechanic receipt.',
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await call('other', 'post', `/drivers/me/cases/${suspension.id}/appeal`, {
+          text: 'Again, my motorcycle broke down, receipt attached.',
+        })
+      ).status,
+    ).toBe(409);
+    expect(
+      (
+        await call('admin', 'post', `/admin/rider-integrity/${suspension.id}/appeal`, {
+          outcome: 'OVERTURNED',
+          note: 'Receipt checked with the mechanic',
+        })
+      ).status,
+    ).toBe(200);
+    const after = (await call('other', 'get', '/drivers/me/performance')).body;
+    expect([after.suspended_until, after.jobs.confirmed]).toEqual([null, 2]);
+    expect(
+      (
+        await call('other', 'put', '/drivers/me/status', {
+          online: true,
+          latitude: 6.52,
+          longitude: 3.38,
+        })
+      ).status,
+    ).toBe(200);
+  });
+  it('a reviewer can record another cause, which never counts', async () => {
+    await call('admin', 'put', '/admin/rides/settings', {
+      cities: ['Ikeja'],
+      response_seconds: 60,
+    });
+    await db.query(
+      "INSERT INTO drivers(user_id,vehicle_type,plate_number,licence_number,city,status,online,latitude,longitude,location_at) VALUES('other','motorcycle','LAG-1','LIC1','Ikeja','APPROVED',true,6.5244,3.3792,now())",
+    );
+    await call('buyer', 'post', '/wallet/demo-fund', { amount_kobo: 1000000 });
+    await call('other', 'post', `/rides/${await acceptedRide()}/action`, {
+      action: 'cancel',
+      reason: 'OTHER',
+    });
+    const [c] = (await call('admin', 'get', '/admin/rider-integrity')).body.cases;
+    const r = await call('admin', 'post', `/admin/rider-integrity/${c.id}/review`, {
+      fault: 'TECHNICAL',
+      note: 'App outage at the time',
+    });
+    expect([r.status, r.body.step]).toEqual([200, null]);
+    expect((await call('other', 'get', '/drivers/me/performance')).body.jobs.confirmed).toBe(0);
+  });
+});
+
+describe('shop deliveries and location retention', () => {
+  it('lets an approved shop book a rider to a customer, recorded as a shop delivery', async () => {
+    await setup();
+    await db.query(
+      "INSERT INTO drivers(user_id,vehicle_type,plate_number,licence_number,city,status,online,latitude,longitude,location_at) VALUES('other','motorcycle','LAG-1','LIC1','Lagos','APPROVED',true,6.5244,3.3792,now())",
+    );
+    await call('seller', 'post', '/wallet/demo-fund', { amount_kobo: 1000000 });
+    const where = {
+      pickup: { latitude: 6.5244, longitude: 3.3792 },
+      dropoff: { latitude: 6.5312, longitude: 3.3851 },
+      state: 'Lagos',
+      city: 'Ikeja',
+      vehicle_type: 'motorcycle',
+    };
+    const q = (await call('seller', 'post', '/parcels/quote', where)).body;
+    const body = {
+      ...where,
+      description: 'Customer order: 2 bags of rice',
+      pickup_address: 'Ada’s Farm, Ikorodu',
+      dropoff_address: '5 Opebi Road, Ikeja',
+      driver_id: 'other',
+      expected_fare_kobo: q.fare_kobo,
+      lawful_goods_confirmed: true,
+      for_shop: true,
+    };
+    expect((await call('seller', 'post', '/parcels', body)).body.error.code).toBe(
+      'RECIPIENT_REQUIRED',
+    );
+    expect(
+      (
+        await call('buyer', 'post', '/parcels', {
+          ...body,
+          recipient_name: 'Tunde',
+          recipient_phone: '08031234567',
+        })
+      ).body.error.code,
+    ).toBe('SELLER_NOT_APPROVED');
+    const p = await call('seller', 'post', '/parcels', {
+      ...body,
+      recipient_name: 'Tunde',
+      recipient_phone: '08031234567',
+    });
+    expect(p.status).toBe(200);
+    const [row] = await db.query(
+      'SELECT merchant_id,recipient_phone FROM parcel_jobs WHERE id=$1',
+      [p.body.id],
+    );
+    expect([row.merchant_id, row.recipient_phone]).toEqual(['seller', '+2348031234567']);
+  });
+  it('clears old rider positions and rounds old trip points', async () => {
+    await db.query(
+      "INSERT INTO drivers(user_id,vehicle_type,plate_number,licence_number,city,status,online,latitude,longitude,location_at) VALUES('other','motorcycle','LAG-1','LIC1','Lagos','APPROVED',false,6.52441,3.37921,now()-interval '30 days')",
+    );
+    await db.query(
+      `INSERT INTO rides(id,passenger_id,driver_id,vehicle_type,status,payment_status,state,city,pickup_address,pickup_latitude,pickup_longitude,dropoff_address,dropoff_latitude,dropoff_longitude,fare_kobo,commission_bps,distance_km,pricing,pickup_pin,driver_latitude,driver_longitude,location_at,updated_at)
+       VALUES('r1','buyer','other','motorcycle','COMPLETED','PAID','Lagos','Ikeja','Home',6.524417,3.379234,'Mall',6.531278,3.385123,50000,1000,1.2,'{}','123456',6.53,3.38,now()-interval '100 days',now()-interval '100 days')`,
+    );
+    expect(
+      (await call('admin', 'put', '/admin/privacy/location', { tracking_days: 7, trip_days: 90 }))
+        .status,
+    ).toBe(200);
+    const { applyLocationRetention } =
+      await import('../src/services/location-retention.service.js');
+    await applyLocationRetention(db);
+    const [r] = await db.query(
+      'SELECT driver_latitude,pickup_latitude,dropoff_longitude,location_redacted_at FROM rides WHERE id=$1',
+      ['r1'],
+    );
+    expect(r.driver_latitude).toBeNull();
+    expect([r.pickup_latitude, r.dropoff_longitude]).toEqual([6.52, 3.39]);
+    expect(r.location_redacted_at).toBeTruthy();
+    const [d] = await db.query("SELECT latitude FROM drivers WHERE user_id='other'");
+    expect(d.latitude).toBeNull();
+    expect((await call('seller', 'get', '/admin/privacy/location')).status).toBe(403);
+  });
+});
+
+describe('admin exports and summary', () => {
+  it('downloads CSV reports without personal data, and summarises the newer features', async () => {
+    const { b } = await accepted();
+    await funded(b);
+    const r = await call('admin', 'get', '/admin/exports/orders');
+    expect(r.status).toBe(200);
+    expect(r.headers['content-type']).toContain('text/csv');
+    expect(r.headers['content-disposition']).toMatch(/attachment; filename="ahia-orders-/);
+    const [header, row] = r.text.trim().split('\n');
+    expect(header).toContain('order_ref');
+    expect(row).toContain('Fresh tomatoes');
+    expect(r.text).not.toContain('buyer@test.com');
+    expect(r.text).not.toContain('Harvest Lane');
+    expect((await call('admin', 'get', '/admin/exports/nope')).status).toBe(400);
+    expect((await call('buyer', 'get', '/admin/exports/orders')).status).toBe(403);
+    const sum = (await call('admin', 'get', '/admin/exports/summary')).body;
+    expect(sum.exports.map((e: any) => e.kind)).toContain('rides');
+    expect(sum.vouchers).toMatchObject({ issued: 0 });
+  });
+});
+
+describe('brand stage 2: products, outlets, serials and dashboard', () => {
+  it('runs from approved product content to an outlet-fulfilled order with verified serials', async () => {
+    const listing = await setup();
+    await db.query("UPDATE sellers SET state='Lagos' WHERE user_id='seller'");
+    const brand = (
+      await call('other', 'post', '/brands', {
+        name: 'Tecno',
+        company_name: 'Transsion Holdings',
+        contact_name: 'Brand Manager',
+        contact_role: 'Country manager',
+        evidence: 'CAC RC-998877; trademark NG/TM/2015/9999; appointment letter',
+        categories: [],
+        territories: [],
+        store_model: 'BOTH',
+      })
+    ).body.id;
+    await call('admin', 'post', `/admin/brands/${brand}/review`, {
+      status: 'APPROVED',
+      note: 'Checked with registry',
+      authority_checked: true,
+      rights_checked: true,
+    });
+    const [{ ahia_id }] = await db.query("SELECT ahia_id FROM users WHERE id='seller'");
+    await call('other', 'post', `/brands/${brand}/authorisations`, {
+      ahia_id,
+      kind: 'AUTHORISED_SELLER',
+      ends_at: '2099-01-01',
+    });
+    // Brand content: drafts aren't offered to sellers until approved.
+    const product = (
+      await call('other', 'post', `/brands/${brand}/products`, {
+        name: 'Spark 20',
+        model_number: 'KJ5',
+        specifications: '8GB RAM, 256GB',
+        warranty_terms: '12 months',
+      })
+    ).body.id;
+    expect((await call('seller', 'get', `/brand-products?brand_id=${brand}`)).body).toEqual([]);
+    expect(
+      (await call('seller', 'post', `/brand-products/${product}/status`, { status: 'APPROVED' }))
+        .status,
+    ).toBe(404);
+    expect(
+      (await call('other', 'post', `/brand-products/${product}/status`, { status: 'APPROVED' }))
+        .status,
+    ).toBe(200);
+    expect(
+      (
+        await call('seller', 'put', `/listings/${listing}/brand-product`, {
+          brand_product_id: product,
+        })
+      ).body.error.code,
+    ).toBe('WRONG_BRAND');
+    await call('seller', 'put', `/listings/${listing}/brand`, { brand_id: brand });
+    expect(
+      (
+        await call('seller', 'put', `/listings/${listing}/brand-product`, {
+          brand_product_id: product,
+        })
+      ).status,
+    ).toBe(200);
+    const shown = (await call('buyer', 'get', `/listings/${listing}/badge`)).body;
+    expect([shown.badge.kind, shown.product.name, shown.product.warranty_terms]).toEqual([
+      'AUTHORISED_SELLER',
+      'Spark 20',
+      '12 months',
+    ]);
+    // Serials: off until the brand turns them on.
+    expect(
+      (await call('other', 'post', `/brands/${brand}/serials`, { serials: [{ serial: 'SN-1' }] }))
+        .status,
+    ).toBe(409);
+    await call('other', 'put', `/brands/${brand}/serial-checks`, { enabled: true });
+    expect(
+      (
+        await call('other', 'post', `/brands/${brand}/serials`, {
+          serials: [{ serial: 'sn-1', batch: 'B7', brand_product_id: product }, { serial: 'SN-2' }],
+        })
+      ).body,
+    ).toEqual({ added: 2, skipped: 0 });
+    expect(
+      (await call('buyer', 'get', `/brands/${brand}/serial-check?serial=SN-1`)).body.result,
+    ).toBe('REGISTERED');
+    expect(
+      (await call('buyer', 'get', `/brands/${brand}/serial-check?serial=FAKE-9`)).body.result,
+    ).toBe('NOT_FOUND');
+    // Outlets: the seller must choose one; stock there goes down and is returned on cancel.
+    const outlet = (
+      await call('seller', 'post', '/sellers/me/outlets', {
+        name: 'Ikeja branch',
+        address: '1 Obafemi Awolowo Way',
+        city: 'Ikeja',
+        state: 'Lagos',
+        cutoff_time: '00:00',
+      })
+    ).body.id;
+    await call('seller', 'put', `/sellers/me/outlets/${outlet}/stock`, {
+      listing_id: listing,
+      quantity: 5,
+    });
+    const b = await book(listing);
+    expect((await call('seller', 'post', `/bookings/${b}/accept`)).body.error.code).toBe(
+      'OUTLET_REQUIRED',
+    );
+    expect(
+      (await call('seller', 'post', `/bookings/${b}/accept`, { outlet_id: outlet })).status,
+    ).toBe(200);
+    const accepted = (await call('buyer', 'get', `/bookings/${b}`)).body;
+    expect(accepted.pickup_address).toContain('Ikeja branch');
+    expect(accepted.prepare_on).toBeTruthy();
+    expect((await call('seller', 'get', '/sellers/me/outlets')).body[0].stock[0].quantity).toBe(3);
+    // Provenance: a registered serial is verified and marked sold.
+    const prov = (
+      await call('seller', 'post', `/bookings/${b}/provenance`, {
+        serials: ['SN-1', 'NOT-OURS'],
+        batch: 'B7',
+      })
+    ).body;
+    expect([prov.verified_serials, prov.unverified_serials]).toEqual([1, 1]);
+    expect(
+      (await call('buyer', 'get', `/brands/${brand}/serial-check?serial=SN-1`)).body.result,
+    ).toBe('ALREADY_SOLD');
+    const dash = (await call('other', 'get', `/brands/${brand}/dashboard`)).body;
+    expect(dash.totals).toMatchObject({ orders: 1, accepted: 1 });
+    expect(dash.recent[0]).toMatchObject({
+      outlet: 'Ikeja branch',
+      has_provenance: true,
+      verified_serials: 1,
+    });
+    expect(JSON.stringify(dash)).not.toContain('buyer');
+    expect((await call('seller', 'get', `/brands/${brand}/dashboard`)).status).toBe(404);
+    await call('buyer', 'post', `/bookings/${b}/cancel`);
+    expect((await call('seller', 'get', '/sellers/me/outlets')).body[0].stock[0].quantity).toBe(5);
+  });
+});
+
+describe('planner typed requests', () => {
+  it('reads people and budget from a typed request and asks for what is missing', async () => {
+    const r = (await call('buyer', 'post', '/planner/read', { text: 'jollof for 20, ₦50k' })).body;
+    expect([r.template, r.people, r.budget_kobo, r.source]).toEqual([
+      'party',
+      20,
+      5_000_000,
+      'rules',
+    ]);
+    expect(r.answers.guests).toBe(20);
+    expect(r.questions).toEqual([]);
+    const vague = (
+      await call('buyer', 'post', '/planner/read', { text: 'help me plan something nice' })
+    ).body;
+    expect(vague.questions.map((q: any) => q.id)).toEqual(['template', 'budget']);
+    expect(vague.questions[0].options.length).toBeGreaterThan(3);
+    const noBudget = (await call('buyer', 'post', '/planner/read', { text: 'birthday party' }))
+      .body;
+    expect(noBudget.questions.map((q: any) => q.id)).toEqual(['people', 'budget']);
+    // Answers to the follow-ups fill the form.
+    const answered = (
+      await call('buyer', 'post', '/planner/read', {
+        text: 'help me plan something nice',
+        template: 'party',
+        people: 30,
+        budget_kobo: 15_000_000,
+      })
+    ).body;
+    expect([
+      answered.template,
+      answered.answers.guests,
+      answered.budget_kobo,
+      answered.questions,
+    ]).toEqual(['party', 30, 15_000_000, []]);
+  });
+  it('uses Claude only for what the rules miss, and never fails the request', async () => {
+    const ai = await import('../src/services/planner-ai.service.js');
+    const calls: any[] = [];
+    ai.setPlannerAiClient({
+      beta: {
+        messages: {
+          parse: async (params: any) => {
+            calls.push(params);
+            return {
+              stop_reason: 'end_turn',
+              parsed_output: {
+                template: 'wedding',
+                title: 'Our introduction',
+                people: 150,
+                rooms: null,
+                budget_naira: 2_000_000,
+              },
+            };
+          },
+        },
+      },
+    } as any);
+    const app = createApp(db, { ...c, plannerAi: true });
+    const as = (body: any) =>
+      request(app)
+        .post('/v1/planner/read')
+        .set('Authorization', 'Bearer token-buyer')
+        .set('Idempotency-Key', randomUUID())
+        .send(body);
+    const r = (await as({ text: 'we are doing our introduction ceremony soon' })).body;
+    expect([r.template, r.people, r.budget_kobo, r.source]).toEqual([
+      'wedding',
+      150,
+      200_000_000,
+      'ai',
+    ]);
+    expect(calls[0]).toMatchObject({ model: 'claude-opus-5-5', fallbacks: 'default' });
+    // Clear requests never reach Claude.
+    expect((await as({ text: 'jollof for 20, ₦50k' })).body.source).toBe('rules');
+    expect(calls).toHaveLength(1);
+    // If Claude is unavailable, the rules' answer and the follow-up questions still come back.
+    ai.setPlannerAiClient({
+      beta: {
+        messages: {
+          parse: async () => {
+            throw new Error('offline');
+          },
+        },
+      },
+    } as any);
+    const down = (await as({ text: 'something for my sister' })).body;
+    expect([down.source, down.template]).toEqual(['rules', 'custom']);
+    ai.setPlannerAiClient(null);
+  });
+});
+
+describe('sandbox trials on a test server', () => {
+  it('keeps vouchers and parcels off in a production build unless the sandbox switch is on', async () => {
+    await call('other', 'post', '/wallet/demo-fund', { amount_kobo: 1000000 });
+    const send = (app: any) =>
+      request(app)
+        .post('/v1/vouchers')
+        .set('Authorization', 'Bearer token-other')
+        .set('Idempotency-Key', randomUUID())
+        .send({ amount_kobo: 200000, recipient_name: 'Buyer' });
+    const live = createApp(db, { ...c, demo: false, sandbox: false });
+    expect((await send(live)).body.error.code).toBe('VOUCHER_PILOT_REQUIRED');
+    const trial = createApp(db, { ...c, demo: false, sandbox: true });
+    const ok = await send(trial);
+    expect([ok.status, ok.body.status]).toEqual([200, 'ACTIVE']);
+    const parcels = await request(trial)
+      .post('/v1/parcels')
+      .set('Authorization', 'Bearer token-buyer')
+      .set('Idempotency-Key', randomUUID())
+      .send({});
+    expect(parcels.body.error?.code).not.toBe('PARCEL_PILOT_REQUIRED');
+  });
+});
+
+describe('voucher controls', () => {
+  it('charges the fee, enforces daily limits, and frozen vouchers can’t be redeemed', async () => {
+    await call('admin', 'put', '/admin/vouchers/settings', {
+      min_kobo: 100000,
+      max_kobo: 5000000,
+      expiry_days: 365,
+      redeem_rule: 'sender_chooses',
+      categories: [],
+      fee_bps: 200,
+      daily_limit_kobo: 1000000,
+      daily_count: 2,
+    });
+    await call('other', 'post', '/wallet/demo-fund', { amount_kobo: 1000000 });
+    const v = (
+      await call('other', 'post', '/vouchers', { amount_kobo: 500000, recipient_name: 'Buyer' })
+    ).body;
+    expect(v.fee_kobo).toBe(10000);
+    const [{ n }] = await db.query(
+      "SELECT COALESCE(SUM(amount_kobo),0)::int AS n FROM ledger WHERE account='wallet' AND owner_id='other'",
+    );
+    expect(n).toBe(1000000 - 510000);
+    expect(
+      (await call('other', 'post', '/vouchers', { amount_kobo: 500001, recipient_name: 'Buyer' }))
+        .body.error.code,
+    ).toBe('VOUCHER_DAILY_LIMIT');
+    expect(
+      (
+        await call('admin', 'post', `/admin/vouchers/${v.id}/freeze`, {
+          frozen: true,
+          reason: 'Unusual pattern',
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await call('buyer', 'post', '/vouchers/redeem', { code: v.code })).body.error.code,
+    ).toBe('VOUCHER_FROZEN');
+    expect(
+      (
+        await call('admin', 'post', `/admin/vouchers/${v.id}/freeze`, {
+          frozen: false,
+          reason: 'Checked with sender',
+        })
+      ).status,
+    ).toBe(200);
+    expect((await call('buyer', 'post', '/vouchers/redeem', { code: v.code })).status).toBe(200);
+    expect(await ledgerBalances()).toBe(0);
+  });
+});
+
+describe('security limits', () => {
+  it('stops anyone trying shop codes one after another', async () => {
+    for (let i = 0; i < 20; i++)
+      expect(
+        (await call('buyer', 'get', `/shop-checkout/lookup?code=${String(100000 + i)}`)).status,
+      ).toBe(404);
+    expect((await call('buyer', 'get', '/shop-checkout/lookup?code=123456')).status).toBe(429);
+  });
+  it('refuses trial features and demo money with live payment keys', async () => {
+    const { productionProblems, readEnv } = await import('../src/config/env.js');
+    const base = { ...readEnv(), NODE_ENV: 'production' as const };
+    const live = {
+      ...base,
+      PAYSTACK_SECRET_KEY: 'sk_live_example',
+      SANDBOX_TRIALS: true,
+      ALLOW_DEMO_FUNDING: true,
+    };
+    const problems = productionProblems(live as any);
+    expect(problems.some((p) => p.includes('SANDBOX_TRIALS'))).toBe(true);
+    expect(problems.some((p) => p.includes('ALLOW_DEMO_FUNDING'))).toBe(true);
+    const test = {
+      ...base,
+      PAYSTACK_SECRET_KEY: 'sk_test_example',
+      FLUTTERWAVE_SECRET_KEY: 'FLWSECK_TEST-x',
+      SANDBOX_TRIALS: true,
+    };
+    expect(productionProblems(test as any).some((p) => p.includes('SANDBOX_TRIALS'))).toBe(false);
+  });
+});
+
+describe('option photos and open to offers', () => {
+  it('links each option to one of the product’s own photos', async () => {
+    const l = await setup();
+    const photos = ['https://cdn.example.com/black.jpg', 'https://cdn.example.com/white.jpg'];
+    const r = await call('seller', 'patch', `/listings/${l}`, {
+      image_urls: photos,
+      variants: [
+        { name: 'Black', unit: 'kg', price_kobo: 100000, stock: 5, image_url: photos[0] },
+        { name: 'White', unit: 'kg', price_kobo: 120000, stock: 5, image_url: photos[1] },
+        {
+          name: 'Red',
+          unit: 'kg',
+          price_kobo: 120000,
+          stock: 5,
+          image_url: 'https://elsewhere.example.com/x.jpg',
+        },
+      ],
+    });
+    expect(r.status).toBe(200);
+    const byName = Object.fromEntries(
+      r.body.variants.filter((v: any) => v.active).map((v: any) => [v.name, v.image_url]),
+    );
+    expect(byName).toEqual({ Black: photos[0], White: photos[1], Red: null });
+  });
+
+  it('takes offers, counters, auto-accepts at the private lowest price and orders at the agreed price', async () => {
+    const l = await setup();
+    // Not open yet.
+    expect(
+      (await call('buyer', 'post', `/listings/${l}/offers`, { price_kobo: 80000 })).body.error.code,
+    ).toBe('OFFERS_CLOSED');
+    expect(
+      (
+        await call('seller', 'patch', `/listings/${l}`, {
+          offers_open: true,
+          offer_floor_kobo: 200000,
+        })
+      ).body.error.code,
+    ).toBe('FLOOR_ABOVE_PRICE');
+    const open = await call('seller', 'patch', `/listings/${l}`, {
+      offers_open: true,
+      offer_floor_kobo: 90000,
+    });
+    expect(open.status).toBe(200);
+    expect(open.body.offer_floor_kobo).toBe(90000);
+    // Buyers see it's negotiable, never the lowest price.
+    const seen = await call('buyer', 'get', `/listings/${l}`);
+    expect(seen.body.offers_open).toBe(true);
+    expect(JSON.stringify(seen.body)).not.toContain('90000');
+    const browse = await call('buyer', 'get', '/listings');
+    expect(JSON.stringify(browse.body)).not.toContain('offer_floor');
+    const mineList = await call('seller', 'get', '/listings?mine=true');
+    expect(mineList.body.find((x: any) => x.id === l).offer_floor_kobo).toBe(90000);
+
+    // Limits: below half, at asking, own product.
+    expect(
+      (await call('buyer', 'post', `/listings/${l}/offers`, { price_kobo: 40000 })).body.error.code,
+    ).toBe('OFFER_TOO_LOW');
+    expect(
+      (await call('buyer', 'post', `/listings/${l}/offers`, { price_kobo: 100000 })).body.error
+        .code,
+    ).toBe('OFFER_AT_ASKING');
+    expect(
+      (await call('seller', 'post', `/listings/${l}/offers`, { price_kobo: 80000 })).body.error
+        .code,
+    ).toBe('OWN_LISTING');
+
+    // Below the lowest price: the seller decides, and counters.
+    const o = await call('buyer', 'post', `/listings/${l}/offers`, {
+      price_kobo: 70000,
+      quantity: 2,
+    });
+    expect(o.status).toBe(200);
+    expect(o.body.status).toBe('PENDING');
+    expect(
+      (await call('buyer', 'post', `/listings/${l}/offers`, { price_kobo: 75000 })).body.error.code,
+    ).toBe('OFFER_OPEN');
+    // Can't order before agreement.
+    expect(
+      (await call('buyer', 'post', '/bookings', { listing_id: l, listing_offer_id: o.body.id }))
+        .body.error.code,
+    ).toBe('OFFER_NOT_AGREED');
+    expect(
+      (
+        await call('seller', 'post', `/listing-offers/${o.body.id}/respond`, {
+          action: 'counter',
+          price_kobo: 60000,
+        })
+      ).body.error.code,
+    ).toBe('INVALID_COUNTER');
+    expect(
+      (await call('buyer', 'post', `/listing-offers/${o.body.id}/respond`, { action: 'accept' }))
+        .body.error.code,
+    ).toBe('INVALID_TRANSITION');
+    const counter = await call('seller', 'post', `/listing-offers/${o.body.id}/respond`, {
+      action: 'counter',
+      price_kobo: 85000,
+    });
+    expect(counter.body.status).toBe('COUNTERED');
+    expect(
+      (await call('other', 'post', `/listing-offers/${o.body.id}/respond`, { action: 'accept' }))
+        .status,
+    ).toBe(404);
+    const agreed = await call('buyer', 'post', `/listing-offers/${o.body.id}/respond`, {
+      action: 'accept',
+    });
+    expect(agreed.body.status).toBe('ACCEPTED');
+    expect(agreed.body.agreed_kobo).toBe(85000);
+
+    // The order takes the agreed price and quantity, whatever the request says.
+    const b = await call('buyer', 'post', '/bookings', {
+      listing_id: l,
+      quantity: 7,
+      listing_offer_id: o.body.id,
+    });
+    expect(b.status).toBe(200);
+    expect(b.body.price_kobo).toBe(85000);
+    expect(b.body.quantity).toBe(2);
+    expect(b.body.total_kobo).toBe(170000);
+    const after = (await call('buyer', 'get', '/listing-offers')).body.find(
+      (x: any) => x.id === o.body.id,
+    );
+    expect(after.status).toBe('ORDERED');
+    expect(after.booking_id).toBe(b.body.id);
+    // Used once.
+    expect(
+      (await call('buyer', 'post', '/bookings', { listing_id: l, listing_offer_id: o.body.id }))
+        .body.error.code,
+    ).toBe('OFFER_NOT_AGREED');
+
+    // At or above the lowest price: accepted at once.
+    const auto = await call('other', 'post', `/listings/${l}/offers`, { price_kobo: 92000 });
+    expect(auto.body.status).toBe('ACCEPTED');
+    expect(auto.body.auto_accepted).toBe(true);
+    const seller = (await call('seller', 'get', '/listing-offers')).body;
+    expect(seller.map((x: any) => x.id).sort()).toEqual([o.body.id, auto.body.id].sort());
+
+    // Withdraw, then expiry.
+    expect(
+      (
+        await call('other', 'post', `/listing-offers/${auto.body.id}/respond`, {
+          action: 'withdraw',
+        })
+      ).body.status,
+    ).toBe('WITHDRAWN');
+    const late = await call('other', 'post', `/listings/${l}/offers`, { price_kobo: 80000 });
+    await db.query("UPDATE listing_offers SET expires_at=now()-interval '1 minute' WHERE id=$1", [
+      late.body.id,
+    ]);
+    expect(
+      (
+        await call('seller', 'post', `/listing-offers/${late.body.id}/respond`, {
+          action: 'accept',
+        })
+      ).body.error.code,
+    ).toBe('INVALID_TRANSITION');
+  });
+
+  it('keeps offers off products bought by amount', async () => {
+    await setup();
+    const l = (await db.query('SELECT id FROM listings LIMIT 1'))[0].id;
+    await db.query(
+      "UPDATE listings SET pricing_mode='flexible_amount',flex_min_kobo=10000,flex_max_kobo=100000,flex_step_kobo=5000 WHERE id=$1",
+      [l],
+    );
+    expect(
+      (await call('seller', 'patch', `/listings/${l}`, { offers_open: true })).body.error.code,
+    ).toBe('OFFERS_WITH_FLEXIBLE');
   });
 });

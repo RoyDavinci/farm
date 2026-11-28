@@ -32,9 +32,9 @@ export default function SignInCodesPage() {
     <section className="card">
       <Toolbar search={search} setSearch={setSearch} placeholder="Search by email or phone" />
       <p className="muted">
-        Someone didn’t get their code by email or text? Ask them to stay on the code screen, then tap{' '}
-        <b>Get a new code</b> and read it to them. The old code stops working. Codes expire
-        10 minutes after they started.
+        Someone didn’t get their code by email or text? Ask them to stay on the code screen, then
+        tap <b>Get a new code</b> and read it to them. The old code stops working. Codes expire 10
+        minutes after they started.
       </p>
       {!rows.length ? (
         <Empty

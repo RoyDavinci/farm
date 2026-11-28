@@ -1,4 +1,6 @@
+import RiderPerformance from '../RiderPerformance';
 import ParcelPanel from '../ParcelPanel';
+import RidePanel from '../RidePanel';
 import BackgroundTrackingControl from '../BackgroundTrackingControl';
 import { stopBackgroundTracking } from '../backgroundTracking';
 import ReturnJourneysPanel from '../ReturnJourneysPanel';
@@ -33,7 +35,7 @@ async function evidence() {
 }
 
 export default function DriveScreen() {
-  const { busy, run, setTab, settings } = useApp();
+  const { busy, run, setTab, settings, me } = useApp();
   const [driver, setDriver] = useState<any>(undefined),
     [jobs, setJobs] = useState<any>(null),
     [vehicles, setVehicles] = useState<any[]>([]),
@@ -193,6 +195,8 @@ export default function DriveScreen() {
         </Pressable>
       </View>
       <BackgroundTrackingControl online={online} />
+      <RiderPerformance />
+      {featureOn(settings, 'rides') && <RidePanel driverMode />}
       {featureOn(settings, 'parcels') && <ParcelPanel driverMode />}
       {active.map((d: any) => (
         <View key={d.id} style={s.orderCard}>
@@ -380,6 +384,14 @@ export default function DriveScreen() {
                   {d.away_km} km to {d.business_name} · {d.distance_km} km trip
                 </Text>
                 <Text style={s.small}>Drop-off around {d.dropoff_area}</Text>
+                {d.requested_driver_id === me?.id && (
+                  <Text style={s.bold}>
+                    The buyer chose you
+                    {d.requested_until
+                      ? ` · answer by ${new Date(d.requested_until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}`
+                      : ''}
+                  </Text>
+                )}
                 {!d.booking_paid && d.pay_on_delivery && (
                   <Text style={s.small}>
                     You pay the seller {money(Number(d.total_kobo))} at pickup (from your wallet);
@@ -398,6 +410,21 @@ export default function DriveScreen() {
                     }, 'Job accepted. Head to the seller and show your PIN.')
                   }
                 />
+                {d.requested_driver_id === me?.id && (
+                  <Button
+                    secondary
+                    title="I can’t take it"
+                    disabled={busy}
+                    onPress={() =>
+                      void run(async () => {
+                        await request('post', '/deliveries/{id}/{action}', {
+                          params: { id: d.id, action: 'decline' },
+                        });
+                        await load();
+                      }, 'Declined. We’ve offered it to other riders.')
+                    }
+                  />
+                )}
               </View>
             ))
           ) : (

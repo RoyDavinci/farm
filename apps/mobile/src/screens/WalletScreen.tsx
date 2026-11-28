@@ -11,6 +11,8 @@ import { request } from '../request';
 import { Badge, Button, Chip, Field, s } from '../ui';
 import { BalanceEye, masked, useBalanceHidden } from '../balanceVisibility';
 import { AhiaIdCard, InviteCard, PromoCodeCard, SendMoneyPanel } from '../Rewards';
+import VoucherCard from '../Vouchers';
+import { PayAtShop } from '../ShopCheckout';
 
 export interface WalletData {
   balance_kobo: number;
@@ -222,7 +224,9 @@ export default function WalletScreen({ wallet }: { wallet: WalletData }) {
           );
         })}
       <View style={{ gap: 16, marginVertical: 4 }}>
+        <PayAtShop />
         <AhiaIdCard />
+        <VoucherCard />
         <PromoCodeCard />
         <InviteCard />
       </View>

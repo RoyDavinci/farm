@@ -1,4 +1,6 @@
 import ParcelPanel from '../ParcelPanel';
+import RidePanel from '../RidePanel';
+import { featureOn } from '../features';
 import {
   money,
   statusLabel,
@@ -17,7 +19,42 @@ import RiderPicker, { PointFields } from '../RiderPicker';
 import { request } from '../request';
 import { Back, Badge, Button, Chip, Field, s } from '../ui';
 
-export default function RidersScreen() {
+/** Ahia Local: a ride, sending a package, or a rider who shops and brings it. */
+export default function RidersScreen({
+  initial = 'shop',
+}: {
+  initial?: 'ride' | 'parcel' | 'shop';
+}) {
+  const { settings } = useApp();
+  const [service, setService] = useState(initial);
+  const services = [
+    featureOn(settings, 'rides') && (['ride', 'Ride'] as const),
+    featureOn(settings, 'parcels') && (['parcel', 'Send a package'] as const),
+    ['shop', 'Buy it & bring it'] as const,
+  ].filter(Boolean) as (readonly ['ride' | 'parcel' | 'shop', string])[];
+  return (
+    <>
+      <Text style={s.eyebrow}>AHIA LOCAL</Text>
+      <View style={s.chipWrap}>
+        {services.map(([key, title]) => (
+          <Chip key={key} title={title} active={service === key} onPress={() => setService(key)} />
+        ))}
+      </View>
+      {service === 'ride' ? (
+        <>
+          <Text style={s.heading}>Get a ride</Text>
+          <RidePanel />
+        </>
+      ) : service === 'parcel' ? (
+        <ParcelPanel />
+      ) : (
+        <ShoppingRiders />
+      )}
+    </>
+  );
+}
+
+function ShoppingRiders() {
   const { me, busy, run } = useApp();
   const [rows, setRows] = useState<ShoppingRequest[]>([]),
     [selected, setSelected] = useState<ShoppingRequest | null>(null);
@@ -61,7 +98,6 @@ export default function RidersScreen() {
     );
   return (
     <>
-      <ParcelPanel />
       <Text style={s.eyebrow}>LOCAL RIDERS & SHOPPING</Text>
       <Text style={s.heading}>Buy it. Bring it.</Text>
       <Text style={s.subtitle}>

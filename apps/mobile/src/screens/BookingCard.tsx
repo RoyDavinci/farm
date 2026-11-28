@@ -1,3 +1,4 @@
+import { useOutlets } from '../Outlets';
 import { biometricKey, biometricOn } from '../biometric';
 import MarketNavigationPanel from '../MarketNavigationPanel';
 import { money, type Booking } from '@ahia/shared';
@@ -5,6 +6,9 @@ import { useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { useApp } from '../AppContext';
 import BookingSupport, { MessageButton } from '../BookingSupport';
+import CollectorPanel from '../CollectorPanel';
+import ShipmentPanel from '../ShipmentPanel';
+import { useVoucherBalance } from '../Vouchers';
 import CounterofferPanel from '../CounterofferPanel';
 import DeliveryPanel from '../DeliveryPanel';
 import DirectPay from '../DirectPay';
@@ -12,7 +16,7 @@ import { featureOn } from '../features';
 import { useI18n } from '../i18n';
 import { request } from '../request';
 import { ReviewForm } from '../TrustPanels';
-import { Badge, Button, Field, s } from '../ui';
+import { Badge, Button, Chip, Field, s } from '../ui';
 
 const actionMessages: Record<string, string> = {
   accept: 'Booking accepted. Stock is reserved for one week.',
@@ -24,6 +28,7 @@ const actionMessages: Record<string, string> = {
   cancel: 'Booking cancelled. Any held stock and payment have been returned.',
   pay: 'Paid. Share your code only when collecting.',
   pickup: 'Pickup confirmed. Thank you for growing your local market.',
+  collector: 'Collector updated.',
 };
 export default function BookingCard({
   booking: b,
@@ -35,6 +40,15 @@ export default function BookingCard({
   const { busy, run, refresh, openHistory, openListing, settings, me } = useApp();
   const wallet = featureOn(settings, 'wallet');
   const [code, setCode] = useState('');
+  // Flexible amount: what the buyer's amount gets them, confirmed by the seller before payment.
+  const [confirmQty, setConfirmQty] = useState('');
+  // Shops with outlets say which one fulfils the order when accepting.
+  const outlets = useOutlets(isSeller && b.status === 'REQUESTED');
+  const [outletId, setOutletId] = useState<string | null>(null);
+  const [prov, setProv] = useState({ open: false, serials: '', batch: '', source: '' });
+  const payable = !isSeller && ['ACCEPTED', 'READY_FOR_PICKUP'].includes(b.status) && !b.paid;
+  const voucherBalance = useVoucherBalance(payable && wallet);
+  const [useVoucher, setUseVoucher] = useState(true);
   const { t } = useI18n();
   async function bookingAction(_b: Booking, action: string, body: Record<string, unknown> = {}) {
     await run(async () => {
@@ -58,8 +72,98 @@ export default function BookingCard({
         {b.preorder ? ' · Pre-order' : ''}
       </Text>
       <Text style={s.muted}>
-        {b.quantity} {b.unit} · {isSeller ? b.buyer_name : b.business_name}
+        {b.requested_amount_kobo
+          ? `${money(b.requested_amount_kobo)} worth`
+          : `${b.quantity} ${b.unit}`}{' '}
+        · {isSeller ? b.buyer_name : b.business_name}
       </Text>
+      {!!b.requested_amount_kobo && b.confirmed_quantity && b.status !== 'COUNTERED' && (
+        <Text style={s.bold}>
+          {isSeller ? 'You confirmed' : 'Seller confirmed'}: {b.confirmed_quantity} for{' '}
+          {money(b.total_kobo)}
+        </Text>
+      )}
+      {isSeller && b.status === 'REQUESTED' && outlets.length > 0 && (
+        <View style={s.locationBox}>
+          <Text style={s.bold}>Which outlet fulfils this order?</Text>
+          <View style={s.chipWrap}>
+            {outlets.map((o) => (
+              <Chip
+                key={o.id}
+                title={`${o.name}${o.stock.find((x: any) => x.listing_id === b.listing_id) ? ` · ${o.stock.find((x: any) => x.listing_id === b.listing_id).quantity} left` : ''}`}
+                active={outletId === o.id}
+                onPress={() => setOutletId(o.id)}
+              />
+            ))}
+          </View>
+        </View>
+      )}
+      {!!b.prepare_on && ['ACCEPTED', 'READY_FOR_PICKUP'].includes(b.status) && (
+        <Text style={s.small}>
+          Prepared{' '}
+          {b.prepare_on === new Date(Date.now() + 3600000).toISOString().slice(0, 10)
+            ? 'today'
+            : `on ${new Date(b.prepare_on).toDateString()}`}
+        </Text>
+      )}
+      {isSeller && ['ACCEPTED', 'READY_FOR_PICKUP', 'COMPLETED'].includes(b.status) && (
+        <View>
+          <Pressable onPress={() => setProv({ ...prov, open: !prov.open })}>
+            <Text style={s.link}>Record serial numbers or batch</Text>
+          </Pressable>
+          {prov.open && (
+            <>
+              <Field
+                label="Serial numbers (one per line)"
+                value={prov.serials}
+                multiline
+                onChangeText={(v: string) => setProv({ ...prov, serials: v })}
+              />
+              <Field
+                label="Batch (optional)"
+                value={prov.batch}
+                onChangeText={(v: string) => setProv({ ...prov, batch: v })}
+              />
+              <Field
+                label="Where the stock came from (optional)"
+                value={prov.source}
+                onChangeText={(v: string) => setProv({ ...prov, source: v })}
+              />
+              <Button
+                secondary
+                title="Save"
+                disabled={busy || !(prov.serials.trim() || prov.batch.trim() || prov.source.trim())}
+                onPress={() =>
+                  void run(async () => {
+                    const r = await request('post', '/bookings/{id}/provenance', {
+                      params: { id: b.id },
+                      body: {
+                        serials: prov.serials
+                          .split('\n')
+                          .map((x) => x.trim())
+                          .filter(Boolean),
+                        ...(prov.batch.trim() ? { batch: prov.batch.trim() } : {}),
+                        ...(prov.source.trim() ? { source_note: prov.source.trim() } : {}),
+                      },
+                    });
+                    setProv({ open: false, serials: '', batch: '', source: '' });
+                    return r;
+                  }, 'Saved. Serials registered by the brand are marked sold.')
+                }
+              />
+            </>
+          )}
+        </View>
+      )}
+      {!!b.requested_amount_kobo && isSeller && b.status === 'REQUESTED' && (
+        <Field
+          label={`What does ${money(b.requested_amount_kobo)} get them?`}
+          value={confirmQty}
+          onChangeText={setConfirmQty}
+          placeholder="e.g. 3 heaps, about 1 kg, 2 bunches"
+          maxLength={100}
+        />
+      )}
       {!!(b as any).errand && (
         <Text style={s.small}>
           🛵 Deliver{' '}
@@ -113,6 +217,15 @@ export default function BookingCard({
           <Text style={s.pickupCode}>{b.pickup_code}</Text>
           <Text style={s.small}>{t('booking.codeHint')}</Text>
         </View>
+      )}
+      <ShipmentPanel booking={b} isSeller={isSeller} />
+      {b.pickup_available && (
+        <CollectorPanel
+          booking={b}
+          isSeller={isSeller}
+          busy={busy}
+          act={(action, body) => bookingAction(b, action, body)}
+        />
       )}
       {isSeller && (
         <View style={s.locationBox}>
@@ -173,9 +286,18 @@ export default function BookingCard({
           {isSeller && b.status === 'REQUESTED' && (
             <>
               <Button
-                title={t('booking.accept')}
-                disabled={busy}
-                onPress={() => void bookingAction(b, 'accept')}
+                title={b.requested_amount_kobo ? 'Confirm & accept' : t('booking.accept')}
+                disabled={
+                  busy ||
+                  (!!b.requested_amount_kobo && !confirmQty.trim()) ||
+                  (outlets.length > 0 && !outletId)
+                }
+                onPress={() =>
+                  void bookingAction(b, 'accept', {
+                    ...(b.requested_amount_kobo ? { confirmed_quantity: confirmQty.trim() } : {}),
+                    ...(outletId ? { outlet_id: outletId } : {}),
+                  })
+                }
               />
               <Button
                 secondary
@@ -202,20 +324,39 @@ export default function BookingCard({
             ['ACCEPTED', 'READY_FOR_PICKUP'].includes(b.status) &&
             !b.paid &&
             (wallet ? (
-              <Button
-                title={t('booking.pay', { amount: money(b.total_kobo) })}
-                disabled={busy}
-                onPress={() =>
-                  void (async () => {
-                    // With fingerprint payments on, paying from the wallet asks for it first.
-                    if (me?.id && (await biometricOn(me.id))) {
-                      const ok = await biometricKey(me.id, `Pay ${money(b.total_kobo)}`);
-                      if (!ok) return;
-                    }
-                    await bookingAction(b, 'pay');
-                  })()
-                }
-              />
+              <>
+                {voucherBalance > 0 && (
+                  <Chip
+                    title={`Use voucher balance (${money(Math.min(voucherBalance, b.total_kobo))})`}
+                    active={useVoucher}
+                    onPress={() => setUseVoucher(!useVoucher)}
+                  />
+                )}
+                <Button
+                  title={
+                    voucherBalance > 0 && useVoucher
+                      ? voucherBalance >= b.total_kobo
+                        ? `Pay ${money(b.total_kobo)} with voucher`
+                        : `Pay ${money(voucherBalance)} voucher + ${money(b.total_kobo - voucherBalance)} wallet`
+                      : t('booking.pay', { amount: money(b.total_kobo) })
+                  }
+                  disabled={busy}
+                  onPress={() =>
+                    void (async () => {
+                      // With fingerprint payments on, paying from the wallet asks for it first.
+                      if (me?.id && (await biometricOn(me.id))) {
+                        const ok = await biometricKey(me.id, `Pay ${money(b.total_kobo)}`);
+                        if (!ok) return;
+                      }
+                      await bookingAction(
+                        b,
+                        'pay',
+                        voucherBalance > 0 && useVoucher ? { use_voucher: true } : {},
+                      );
+                    })()
+                  }
+                />
+              </>
             ) : (
               <DirectPay
                 amountKobo={b.total_kobo}

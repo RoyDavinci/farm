@@ -75,6 +75,11 @@ export function createAccountService(deps: AppDeps) {
         seller_types: [...sellerTypes],
         units: [...productUnits],
         conditions: [...productConditions],
+        flexible_categories: (
+          await db.query(
+            'SELECT name FROM catalogue_categories WHERE active AND flexible_amount ORDER BY name',
+          )
+        ).map((r) => r.name),
         /** Categories with their own commission rate (basis points); others use commission_bps. */
         commission_rates: Object.fromEntries(
           (

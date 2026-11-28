@@ -21,6 +21,8 @@ const CartLine = z.object({
   total_kobo: kobo,
   available: z.boolean(),
   problem: z.string().nullable(),
+  amount_kobo: kobo.nullable(),
+  flexible: z.object({ min_kobo: kobo, max_kobo: kobo, step_kobo: kobo }).nullable(),
 });
 
 const Summary = z.object({
@@ -315,6 +317,14 @@ export const plannerResponses: Record<string, z.ZodType> = {
     budget_kobo: kobo.nullable(),
     rooms: z.number().int().nullable(),
     people: z.number().int().nullable(),
+    questions: z.array(
+      z.object({
+        id: z.enum(['template', 'people', 'budget']),
+        question: z.string(),
+        options: z.array(z.object({ key: z.string(), title: z.string() })).optional(),
+      }),
+    ),
+    source: z.enum(['rules', 'ai']),
   }),
   'planner.getDietProfile': z.object({
     profile: z.object({

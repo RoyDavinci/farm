@@ -79,6 +79,8 @@ export const Settings = z
       seller_types: z.array(z.string()),
       units: z.array(z.string()),
       conditions: z.array(z.string()),
+      /** Categories where sellers may offer a flexible purchase amount. */
+      flexible_categories: z.array(z.string()).optional(),
     }),
   })
   .meta({ id: 'Settings' });
@@ -95,6 +97,7 @@ export const ProductVariant = z
     active: z.boolean(),
     is_primary: z.boolean(),
     wholesale_tiers: z.array(z.object({ min_quantity: z.number().int(), price_kobo: kobo })),
+    image_url: z.string().nullish(),
   })
   .meta({ id: 'ProductVariant' });
 
@@ -113,6 +116,15 @@ export const Listing = z
     category: z.string(),
     unit: z.string(),
     price_kobo: kobo,
+    pricing_mode: z.enum(['fixed', 'flexible_amount']).optional(),
+    brand_id: z.string().nullish(),
+    brand_product_id: z.string().nullish(),
+    offers_open: z.boolean().optional(),
+    /** Only on the seller's own listings. */
+    offer_floor_kobo: z.number().nullish(),
+    flex_min_kobo: kobo.nullish(),
+    flex_max_kobo: kobo.nullish(),
+    flex_step_kobo: kobo.nullish(),
     stock: z.number().int(),
     status: z.enum(['ACTIVE', 'PAUSED']),
     image_url: z.string().nullable(),
@@ -176,6 +188,15 @@ export const Booking = z
     buyer_name: z.string(),
     pickup_address: z.string().optional(),
     pickup_code: z.string().optional(),
+    requested_amount_kobo: kobo.nullish(),
+    outlet_id: z.string().nullish(),
+    prepare_on: z.string().nullish(),
+    voucher_kobo: kobo.optional(),
+    confirmed_quantity: z.string().nullish(),
+    collector_name: z.string().nullish(),
+    collector_phone: z.string().optional(),
+    collector_code: z.string().optional(),
+    collected_by: z.enum(['BUYER', 'COLLECTOR']).nullish(),
     pickup_latitude: z.number().nullish(),
     pickup_longitude: z.number().nullish(),
     variant_id: z.string().nullish(),

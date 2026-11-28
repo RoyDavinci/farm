@@ -117,6 +117,10 @@ export function createDeliveryOperationsService({ db, config }: AppDeps) {
       "UPDATE parcel_jobs SET driver_latitude=$1,driver_longitude=$2,location_at=now() WHERE driver_id=$3 AND status IN ('ACCEPTED','PICKED_UP') AND NOT review_open",
       [p.latitude, p.longitude, u.id],
     );
+    await q.query(
+      "UPDATE rides SET driver_latitude=$1,driver_longitude=$2,location_at=now() WHERE driver_id=$3 AND status IN ('ACCEPTED','ARRIVED','IN_PROGRESS')",
+      [p.latitude, p.longitude, u.id],
+    );
     return { ok: true };
   }
   async function timeline(u: any, i: RequestInput) {

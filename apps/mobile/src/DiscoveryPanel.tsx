@@ -24,6 +24,21 @@ import { WantIt } from './Deals';
 import { GroupBuysPanel, GroupFinder, OffersPanel } from './Offers';
 import RequestForm from './RequestForm';
 import ErrandPanel from './Errand';
+
+/** A flexible-amount listing shows the seller's spend range instead of one price. */
+const priceLabel = (l: any) => {
+  if (l.pricing_mode === 'flexible_amount' && l.flex_min_kobo)
+    return `${money(l.flex_min_kobo)}–${money(l.flex_max_kobo)}`;
+  // Options at different prices: show the cheapest as "from".
+  const prices = (l.variants || [])
+    .filter((v: any) => v.active !== false)
+    .map((v: any) => Number(v.price_kobo));
+  const base =
+    prices.length > 1 && Math.min(...prices) !== Math.max(...prices)
+      ? `from ${money(Math.min(...prices))}`
+      : money(l.search_price || l.price_kobo);
+  return l.offers_open ? `${base} · negotiable` : base;
+};
 export default function DiscoveryPanel({
   onSelect,
   refreshVersion,
@@ -778,7 +793,7 @@ function DealCard({
           {l.title}
         </Text>
         <Text numberOfLines={1} style={s.dealPrice}>
-          {money(l.search_price || l.price_kobo)}
+          {priceLabel(l)}
           <Text style={s.dealUnit}>{unitLabel(l.unit)}</Text>
         </Text>
         <View style={s.dealFoot}>
@@ -842,7 +857,7 @@ function SponsoredCard({ listing: l, onPress }: { listing: Listing; onPress: () 
         <Text numberOfLines={2} style={s.sponsoredTitle}>
           {l.title}
         </Text>
-        <Text style={s.sponsoredAmount}>{money(l.search_price || l.price_kobo)}</Text>
+        <Text style={s.sponsoredAmount}>{priceLabel(l)}</Text>
       </View>
       <Text numberOfLines={1} style={s.sponsoredSeller}>
         {l.business_name}

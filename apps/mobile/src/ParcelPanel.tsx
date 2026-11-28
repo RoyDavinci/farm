@@ -7,7 +7,14 @@ import { request } from './request';
 import RiderPicker, { PointFields } from './RiderPicker';
 import { type Point } from './location';
 import { Button, Field, Chip, s } from './ui';
-export default function ParcelPanel({ driverMode = false }: { driverMode?: boolean }) {
+export default function ParcelPanel({
+  driverMode = false,
+  shopMode = false,
+}: {
+  driverMode?: boolean;
+  /** A shop sending something to its customer: asks for the customer's name and phone. */
+  shopMode?: boolean;
+}) {
   const { me, run, busy } = useApp();
   const [mapToken, setMapToken] = useState<string | null>(null);
   useEffect(() => {
@@ -32,10 +39,17 @@ export default function ParcelPanel({ driverMode = false }: { driverMode?: boole
       weight: '1',
       waiting: '0',
       lawful: false,
+      recipient_name: '',
+      recipient_phone: '',
     }),
     [pins, setPins] = useState<Record<string, string>>({}),
     [reports, setReports] = useState<Record<string, string>>({});
-  const load = () => request('get', '/parcels').then(setRows);
+  const [offers, setOffers] = useState<any[]>([]);
+  const load = () =>
+    Promise.all([
+      request('get', '/parcels').then(setRows),
+      driverMode ? request('get', '/parcels/offers').then(setOffers) : Promise.resolve(),
+    ]);
   useEffect(() => {
     void load().catch(() => {});
     void request('get', '/delivery/options')
@@ -65,7 +79,9 @@ export default function ParcelPanel({ driverMode = false }: { driverMode?: boole
             ? 'Close parcel delivery'
             : driverMode
               ? 'Parcel delivery invitations'
-              : 'Send a package without buying a product'
+              : shopMode
+                ? '🛵 Send a delivery to a customer'
+                : 'Send a package without buying a product'
         }
         onPress={() => {
           setOpen(!open);
@@ -80,7 +96,28 @@ export default function ParcelPanel({ driverMode = false }: { driverMode?: boole
           </Text>
           {!driverMode && (
             <>
-              <Text style={s.bold}>New parcel request</Text>
+              <Text style={s.bold}>
+                {shopMode ? 'Delivery to your customer' : 'New parcel request'}
+              </Text>
+              {shopMode && (
+                <>
+                  <Field
+                    label="Customer’s name"
+                    value={form.recipient_name}
+                    onChangeText={(v: string) => setForm({ ...form, recipient_name: v })}
+                  />
+                  <Field
+                    label="Customer’s phone"
+                    value={form.recipient_phone}
+                    keyboardType="phone-pad"
+                    onChangeText={(v: string) => setForm({ ...form, recipient_phone: v })}
+                  />
+                  <Text style={s.fine}>
+                    Give the customer the delivery PIN shown after booking. The fare is paid from
+                    your wallet.
+                  </Text>
+                </>
+              )}
               {(
                 [
                   'state',
@@ -197,6 +234,13 @@ export default function ParcelPanel({ driverMode = false }: { driverMode?: boole
                             driver_id: rider!.id,
                             expected_fare_kobo: quote.fare_kobo,
                             lawful_goods_confirmed: true,
+                            ...(shopMode
+                              ? {
+                                  for_shop: true,
+                                  recipient_name: form.recipient_name.trim(),
+                                  recipient_phone: form.recipient_phone.trim(),
+                                }
+                              : {}),
                           },
                         });
                         setQuote(null);
@@ -208,8 +252,53 @@ export default function ParcelPanel({ driverMode = false }: { driverMode?: boole
               )}
             </>
           )}
+          {driverMode &&
+            offers.map((o) => (
+              <View key={o.id} style={s.orderCard}>
+                <Text style={s.bold}>
+                  {o.chosen ? 'The sender chose you' : 'Parcel nearby'} · {o.description}
+                </Text>
+                <Text style={s.small}>
+                  {o.pickup_address} → {o.dropoff_address}
+                </Text>
+                <Text style={s.small}>
+                  You earn {money(Math.round((o.fare_kobo * (10000 - o.commission_bps)) / 10000))}
+                </Text>
+                <Button
+                  title="Take this parcel"
+                  disabled={busy}
+                  onPress={() =>
+                    void run(async () => {
+                      await request('post', '/parcels/{id}/action', {
+                        params: { id: o.id },
+                        body: { action: 'accept' },
+                      });
+                      await load();
+                    }, 'Parcel accepted.')
+                  }
+                />
+                {o.chosen && (
+                  <Button
+                    secondary
+                    title="I can’t take it"
+                    disabled={busy}
+                    onPress={() =>
+                      void run(async () => {
+                        await request('post', '/parcels/{id}/action', {
+                          params: { id: o.id },
+                          body: { action: 'decline' },
+                        });
+                        await load();
+                      }, 'Declined. We’ve offered it to other riders.')
+                    }
+                  />
+                )}
+              </View>
+            ))}
           {rows
-            .filter((p) => (driverMode ? p.driver_id === me.id : p.buyer_id === me.id))
+            .filter((p) =>
+              driverMode ? p.driver_id === me.id && p.status !== 'REQUESTED' : p.buyer_id === me.id,
+            )
             .map((p) => (
               <View key={p.id} style={s.orderCard}>
                 <Text style={s.bold}>

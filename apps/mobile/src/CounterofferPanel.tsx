@@ -15,15 +15,25 @@ export default function CounterofferPanel({
   const [open, setOpen] = useState(false),
     [quantity, setQuantity] = useState(String(b.offer_quantity || b.quantity)),
     [price, setPrice] = useState(String((b.offer_price_kobo || b.price_kobo) / 100)),
-    [note, setNote] = useState('');
+    [note, setNote] = useState(''),
+    [gets, setGets] = useState(b.confirmed_quantity || '');
+  // Flexible amount: the seller proposes a different spend and what it buys.
+  const flexible = !!b.requested_amount_kobo;
   return (
     <View style={s.box}>
       {b.status === 'COUNTERED' && (
         <>
           <Text style={s.bold}>Seller’s revised offer</Text>
-          <Text style={s.body}>
-            {b.offer_quantity} {b.unit} at {money(b.offer_price_kobo || 0)} each
-          </Text>
+          {flexible ? (
+            <Text style={s.body}>
+              {b.confirmed_quantity} for {money(b.offer_price_kobo || 0)} (you asked for{' '}
+              {money(b.requested_amount_kobo || 0)})
+            </Text>
+          ) : (
+            <Text style={s.body}>
+              {b.offer_quantity} {b.unit} at {money(b.offer_price_kobo || 0)} each
+            </Text>
+          )}
           <Text style={s.price}>
             Total {money((b.offer_quantity || 0) * (b.offer_price_kobo || 0))}
           </Text>
@@ -56,27 +66,52 @@ export default function CounterofferPanel({
                 ? 'Close offer editor'
                 : b.status === 'COUNTERED'
                   ? 'Revise this offer'
-                  : 'Propose a different quantity or price'}
+                  : flexible
+                    ? 'Propose a different amount'
+                    : 'Propose a different quantity or price'}
             </Text>
           </Pressable>
           {open && (
             <>
-              <TextInput
-                style={s.input}
-                accessibilityLabel="Counteroffer quantity"
-                keyboardType="number-pad"
-                value={quantity}
-                onChangeText={setQuantity}
-                placeholder="Quantity"
-              />
-              <TextInput
-                style={s.input}
-                accessibilityLabel="Counteroffer unit price"
-                keyboardType="decimal-pad"
-                value={price}
-                onChangeText={setPrice}
-                placeholder="Unit price ₦"
-              />
+              {flexible ? (
+                <>
+                  <TextInput
+                    style={s.input}
+                    accessibilityLabel="Amount the buyer would pay"
+                    keyboardType="number-pad"
+                    value={price}
+                    onChangeText={setPrice}
+                    placeholder="Amount ₦"
+                  />
+                  <TextInput
+                    style={s.input}
+                    accessibilityLabel="What that amount gets them"
+                    value={gets}
+                    onChangeText={setGets}
+                    placeholder="What it gets them, e.g. 4 heaps"
+                    maxLength={100}
+                  />
+                </>
+              ) : (
+                <>
+                  <TextInput
+                    style={s.input}
+                    accessibilityLabel="Counteroffer quantity"
+                    keyboardType="number-pad"
+                    value={quantity}
+                    onChangeText={setQuantity}
+                    placeholder="Quantity"
+                  />
+                  <TextInput
+                    style={s.input}
+                    accessibilityLabel="Counteroffer unit price"
+                    keyboardType="decimal-pad"
+                    value={price}
+                    onChangeText={setPrice}
+                    placeholder="Unit price ₦"
+                  />
+                </>
+              )}
               <TextInput
                 style={s.input}
                 accessibilityLabel="Counteroffer note"
@@ -86,14 +121,23 @@ export default function CounterofferPanel({
                 maxLength={500}
               />
               <Pressable
-                disabled={busy || note.trim().length < 3}
+                disabled={busy || note.trim().length < 3 || (flexible && !gets.trim())}
                 style={s.button}
                 onPress={() =>
-                  onAction('counter', {
-                    quantity: Number(quantity),
-                    price_kobo: Math.round(Number(price) * 100),
-                    note,
-                  })
+                  onAction(
+                    'counter',
+                    flexible
+                      ? {
+                          amount_kobo: Math.round(Number(price) * 100),
+                          confirmed_quantity: gets.trim(),
+                          note,
+                        }
+                      : {
+                          quantity: Number(quantity),
+                          price_kobo: Math.round(Number(price) * 100),
+                          note,
+                        },
+                  )
                 }
               >
                 <Text style={s.buttonText}>Send counteroffer</Text>

@@ -113,3 +113,31 @@ export async function upload<T = any>(path: string, field: string, file: File): 
     );
   return data;
 }
+
+/** Downloads a file the API sends as an attachment (for example a CSV report). */
+export async function download(path: string, fallbackName: string) {
+  let response = await fetch(`${base}${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (response.status === 401 && refresh) {
+    await renew();
+    response = await fetch(`${base}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+  }
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new ApiError(
+      data.error?.message || 'Download failed.',
+      data.error?.code || 'ERROR',
+      response.status,
+    );
+  }
+  const name =
+    /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') || '')?.[1] ||
+    fallbackName;
+  const url = URL.createObjectURL(await response.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

@@ -19,6 +19,7 @@ const KIND_LINK: Record<string, string> = {
   message: 'messages',
   shopping: 'riders',
   delivery: 'riders',
+  ride: 'local',
   payment: 'wallet',
   payout: 'wallet',
   group_buy: 'home:groups',

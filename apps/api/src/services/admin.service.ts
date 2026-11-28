@@ -143,6 +143,8 @@ export function createAdminService(deps: AppDeps) {
         status_radius_km: z.number().int().min(1).max(100).optional(),
         status_boost_hourly_kobo: z.number().int().min(0).max(10000000).optional(),
         status_max_active: z.number().int().min(1).max(30).optional(),
+        card_payment_max_kobo: z.number().int().min(10000).max(2000000000).optional(),
+        card_payment_max_verified_kobo: z.number().int().min(10000).max(2000000000).optional(),
       })
       .parse(input.body);
     ensure(
@@ -172,7 +174,11 @@ export function createAdminService(deps: AppDeps) {
       'UPDATE settings SET status_boost_hourly_kobo=COALESCE($1,status_boost_hourly_kobo) WHERE id=1 RETURNING status_boost_hourly_kobo',
       [d.status_boost_hourly_kobo ?? null],
     );
-    Object.assign(s, extra, localStatus, boostRate);
+    const [limits] = await q.query(
+      'UPDATE settings SET card_payment_max_kobo=COALESCE($1,card_payment_max_kobo),card_payment_max_verified_kobo=COALESCE($2,card_payment_max_verified_kobo) WHERE id=1 RETURNING card_payment_max_kobo,card_payment_max_verified_kobo',
+      [d.card_payment_max_kobo ?? null, d.card_payment_max_verified_kobo ?? null],
+    );
+    Object.assign(s, extra, localStatus, boostRate, limits);
     await audit(q, u.id, 'settings.update', '1', d);
     return s;
   }

@@ -16,6 +16,8 @@ const CACHE_TTL = 5 * 60 * 1000,
   DRAFT_TTL = 7 * 24 * 60 * 60 * 1000;
 const privateFields = new Set([
   'pickup_code',
+  'collector_code',
+  'collector_phone',
   'pickup_address',
   'pickup_address_snapshot',
   'pickup_latitude',

@@ -104,7 +104,7 @@ export function createMarketplaceService(deps: AppDeps) {
     const mine = query.mine === 'true';
     const args: any[] = mine ? [user.id] : [`%${query.q}%`, `%${query.city}%`, query.category];
     const rows = await db.query(
-      `SELECT l.*,(SELECT m.thumbnail_url FROM media m WHERE m.url=l.image_url) AS thumbnail_url,s.business_name,s.city,s.area,s.business_type FROM listings l JOIN sellers s ON s.user_id=l.seller_id WHERE ${mine ? 'l.seller_id=$1' : `s.status='APPROVED' AND EXISTS(SELECT 1 FROM users su WHERE su.id=s.user_id AND su.status='ACTIVE') AND l.status='ACTIVE' AND ${bookableSql('l')} AND (l.title ILIKE $1 OR l.category ILIKE $1 OR s.business_name ILIKE $1) AND s.city ILIKE $2 AND ($3='' OR l.category=$3)`} ORDER BY l.created_at DESC LIMIT 100`,
+      `SELECT l.*,(SELECT m.thumbnail_url FROM media m WHERE m.url=l.image_url) AS thumbnail_url,${mine ? '(SELECT f.floor_kobo FROM listing_offer_floors f WHERE f.listing_id=l.id) AS offer_floor_kobo,' : ''}s.business_name,s.city,s.area,s.business_type FROM listings l JOIN sellers s ON s.user_id=l.seller_id WHERE ${mine ? 'l.seller_id=$1' : `s.status='APPROVED' AND EXISTS(SELECT 1 FROM users su WHERE su.id=s.user_id AND su.status='ACTIVE') AND l.status='ACTIVE' AND ${bookableSql('l')} AND (l.title ILIKE $1 OR l.category ILIKE $1 OR s.business_name ILIKE $1) AND s.city ILIKE $2 AND ($3='' OR l.category=$3)`} ORDER BY l.created_at DESC LIMIT 100`,
       args,
     );
     return await attachVariants(db, rows, mine);
@@ -164,6 +164,8 @@ export function createMarketplaceService(deps: AppDeps) {
     l.image_url = images[0] || null;
     l.image_urls = images;
     l.variants = await saveVariants(q, l, d.variants);
+    Object.assign(l, await saveFlexible(q, l, d));
+    Object.assign(l, await saveOffers(q, l, d));
     requirePreorders(deps, d);
     await savePreorder(q, l.id, d);
     if (!opts.quiet) await announceNewListing(q, l);
@@ -253,11 +255,103 @@ export function createMarketplaceService(deps: AppDeps) {
         [merged.stock, merged.price_kobo, merged.unit, l.id],
       );
     }
+    Object.assign(updated, await saveFlexible(q, updated, d, l));
+    Object.assign(updated, await saveOffers(q, updated, d));
     requirePreorders(deps, d);
     await savePreorder(q, l.id, d);
     await notifyIfRestocked(q, l.id, wasAvailable);
     await audit(q, u.id, 'listing.update', l.id, d);
     return updated;
+  }
+  /**
+   * Fixed price stays the default. A flexible listing must be in a category an admin allows,
+   * with a minimum no higher than the maximum. Pending bookings keep the amount they asked for.
+   */
+  async function saveFlexible(
+    q: Query,
+    listing: any,
+    d: {
+      pricing_mode?: string;
+      flex_min_kobo?: number;
+      flex_max_kobo?: number;
+      flex_step_kobo?: number;
+    },
+    before?: any,
+  ) {
+    const mode = d.pricing_mode ?? before?.pricing_mode ?? 'fixed';
+    if (mode === 'fixed') {
+      if (before?.pricing_mode !== 'fixed' || d.pricing_mode)
+        await q.query(
+          "UPDATE listings SET pricing_mode='fixed',flex_min_kobo=NULL,flex_max_kobo=NULL,flex_step_kobo=NULL WHERE id=$1",
+          [listing.id],
+        );
+      return {
+        pricing_mode: 'fixed',
+        flex_min_kobo: null,
+        flex_max_kobo: null,
+        flex_step_kobo: null,
+      };
+    }
+    const [category] = await q.query(
+      'SELECT flexible_amount FROM catalogue_categories WHERE name=$1',
+      [listing.category],
+    );
+    ensure(
+      category?.flexible_amount,
+      400,
+      'FLEXIBLE_NOT_ALLOWED',
+      `${listing.category} uses fixed prices. Choose Fixed price for this item.`,
+    );
+    const min = d.flex_min_kobo ?? before?.flex_min_kobo,
+      max = d.flex_max_kobo ?? before?.flex_max_kobo,
+      step = d.flex_step_kobo ?? before?.flex_step_kobo ?? 5000;
+    ensure(
+      min && max && min <= max,
+      400,
+      'INVALID_AMOUNT_RANGE',
+      'Set the smallest and largest amount you accept, with the smallest first.',
+    );
+    await q.query(
+      "UPDATE listings SET pricing_mode='flexible_amount',flex_min_kobo=$1,flex_max_kobo=$2,flex_step_kobo=$3 WHERE id=$4",
+      [min, max, step, listing.id],
+    );
+    return { pricing_mode: mode, flex_min_kobo: min, flex_max_kobo: max, flex_step_kobo: step };
+  }
+  /** Open to offers, and the private lowest price (only ever returned to the seller). */
+  async function saveOffers(
+    q: Query,
+    listing: any,
+    d: { offers_open?: boolean; offer_floor_kobo?: number | null },
+  ) {
+    const open = d.offers_open ?? listing.offers_open ?? false;
+    if (open)
+      ensure(
+        listing.pricing_mode !== 'flexible_amount',
+        400,
+        'OFFERS_WITH_FLEXIBLE',
+        'Products bought by amount already let buyers choose what to spend.',
+      );
+    if (d.offers_open !== undefined)
+      await q.query('UPDATE listings SET offers_open=$1 WHERE id=$2', [open, listing.id]);
+    if (d.offer_floor_kobo === null || !open)
+      await q.query('DELETE FROM listing_offer_floors WHERE listing_id=$1', [listing.id]);
+    else if (d.offer_floor_kobo !== undefined) {
+      ensure(
+        d.offer_floor_kobo <= Number(listing.price_kobo),
+        400,
+        'FLOOR_ABOVE_PRICE',
+        'The lowest price you’d accept can’t be above your asking price.',
+      );
+      await q.query(
+        `INSERT INTO listing_offer_floors(listing_id,floor_kobo) VALUES($1,$2)
+         ON CONFLICT(listing_id) DO UPDATE SET floor_kobo=$2,updated_at=now()`,
+        [listing.id, d.offer_floor_kobo],
+      );
+    }
+    const [f] = await q.query('SELECT floor_kobo FROM listing_offer_floors WHERE listing_id=$1', [
+      listing.id,
+    ]);
+    return { offers_open: open, offer_floor_kobo: f ? Number(f.floor_kobo) : null };
   }
   return { applyAsSeller, listListings, createListing, updateListing };
 }

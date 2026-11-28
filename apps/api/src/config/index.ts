@@ -16,6 +16,7 @@ export const config = {
   features: readFeatures(process.env),
   publicWebUrl: env.PUBLIC_WEB_URL.replace(/\/$/, ''),
   voiceEnabled: env.VOICE_CALLS_ENABLED,
+  plannerAi: env.PLANNER_AI && !!process.env.ANTHROPIC_API_KEY,
   voiceStunUrl: env.VOICE_STUN_URL,
   voiceTurnUrl: env.VOICE_TURN_URL,
   voiceTurnSecret: env.VOICE_TURN_SECRET,
@@ -46,6 +47,8 @@ export const config = {
   payments: env.PAYMENTS_ENABLED,
   // Simulated money is never available in production, whatever the flag says.
   demo: !production && env.ALLOW_DEMO_FUNDING,
+  /** Features awaiting approval run here too (test server only); see SANDBOX_TRIALS. */
+  sandbox: env.SANDBOX_TRIALS,
   paystack: env.PAYSTACK_SECRET_KEY,
   flutterwave: env.FLUTTERWAVE_SECRET_KEY,
   flutterwaveWebhook: env.FLUTTERWAVE_WEBHOOK_SECRET,

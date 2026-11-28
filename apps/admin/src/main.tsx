@@ -1,5 +1,12 @@
 import RegionsPage from './pages/RegionsPage';
 import ParcelsPage from './pages/ParcelsPage';
+import RidesPage from './pages/RidesPage';
+import VouchersPage from './pages/VouchersPage';
+import ShopCheckoutPage from './pages/ShopCheckoutPage';
+import ShippingPage from './pages/ShippingPage';
+import BrandsPage from './pages/BrandsPage';
+import RiderIntegrityPage from './pages/RiderIntegrityPage';
+import NewFeaturesReport from './pages/NewFeaturesReport';
 import ReturnsPage from './pages/ReturnsPage';
 import AnalyticsPage from './pages/AnalyticsPage';
 import DeliveryOperationsPage from './pages/DeliveryOperationsPage';
@@ -27,10 +34,15 @@ import {
   BadgeCheck,
   ClipboardList,
   ShieldAlert,
+  UserX,
   ArrowLeftRight,
   ArrowUpRight,
   Banknote,
   Bike,
+  Navigation,
+  Gift,
+  QrCode,
+  Container,
   Boxes,
   Images,
   Ticket,
@@ -124,6 +136,12 @@ const pageArea: Record<Page, string> = {
   Returns: 'returns',
   Appeals: 'appeals',
   Parcels: 'parcels',
+  Rides: 'rides',
+  Vouchers: 'vouchers',
+  'Shop payments': 'shop-checkout',
+  Shipping: 'shipments',
+  Brands: 'brands',
+  'Rider integrity': 'rider-integrity',
   Regions: 'regions',
   Catalogue: 'catalogue',
   Policies: 'policies',
@@ -166,6 +184,11 @@ const pageArea: Record<Page, string> = {
 // Pages that belong to a switchable feature (see the API's config/features.ts).
 const pageFeature: Partial<Record<Page, keyof NonNullable<MarketSettings['features']>>> = {
   Parcels: 'parcels',
+  Rides: 'rides',
+  Vouchers: 'vouchers',
+  'Shop payments': 'shop_checkout',
+  Shipping: 'logistics',
+  Brands: 'brands',
   Shopping: 'shopping',
   'Local Status': 'local_status',
   'Status boosts': 'local_status',
@@ -183,6 +206,7 @@ const navGroups: { label: string; items: (readonly [Page, LucideIcon])[] }[] = [
       ['Listings', Package],
       ['Bookings', ShoppingBag],
       ['Catalogue', Tags],
+      ['Brands', BadgeCheck],
       ['Markets', MapPinned],
       ['Regions', Globe],
       ['Policies', FileText],
@@ -192,9 +216,12 @@ const navGroups: { label: string; items: (readonly [Page, LucideIcon])[] }[] = [
     label: 'Delivery',
     items: [
       ['Drivers', Bike],
+      ['Rider integrity', UserX],
       ['Deliveries', Truck],
       ['Delivery partners', Handshake],
       ['Parcels', Boxes],
+      ['Rides', Navigation],
+      ['Shipping', Container],
       ['Shopping', ShoppingCart],
       ['Returns', Undo2],
       ['Appeals', Scale],
@@ -208,6 +235,8 @@ const navGroups: { label: string; items: (readonly [Page, LucideIcon])[] }[] = [
       ['Revenue', ChartColumn],
       ['Growth', Sparkles],
       ['Payouts', Banknote],
+      ['Vouchers', Gift],
+      ['Shop payments', QrCode],
       ['Refunds', RotateCcw],
       ['Reconciliation', ArrowLeftRight],
       ['Ledger', Wallet],
@@ -536,6 +565,15 @@ function App() {
                       Returns: 'Arrange reviewed return transport and compensation.',
                       Appeals: 'Review challenges to dispute outcomes.',
                       Parcels: 'Monitor independent parcel delivery and support pauses.',
+                      Rides: 'Choose where passenger rides run and review reported rides.',
+                      Vouchers: 'Set voucher limits and rules, and follow every voucher.',
+                      'Shop payments': 'Follow payments made at the counter in physical shops.',
+                      Shipping:
+                        'Quote, book and track nationwide shipments with delivery companies.',
+                      Brands:
+                        'Verify brands, watch their authorised shops and act on fake listings.',
+                      'Rider integrity':
+                        'Review jobs riders cancelled, warnings, suspensions and appeals.',
                       Regions: 'Plan operating countries, currencies and pilot cities.',
                       Catalogue: 'Manage product categories and selling rules.',
                       Policies: 'Review operating policy proposals.',
@@ -606,9 +644,20 @@ function App() {
             {page === 'Catalogue' && <CataloguePage />}
             {page === 'Regions' && <RegionsPage />}
             {page === 'Parcels' && <ParcelsPage />}
+            {page === 'Rides' && <RidesPage />}
+            {page === 'Vouchers' && <VouchersPage />}
+            {page === 'Shop payments' && <ShopCheckoutPage />}
+            {page === 'Shipping' && <ShippingPage />}
+            {page === 'Brands' && <BrandsPage />}
+            {page === 'Rider integrity' && <RiderIntegrityPage />}
             {page === 'Returns' && <ReturnsPage />}
             {page === 'Appeals' && <ReturnsPage appeals />}
-            {page === 'Analytics' && <AnalyticsPage />}
+            {page === 'Analytics' && (
+              <>
+                <AnalyticsPage />
+                <NewFeaturesReport />
+              </>
+            )}
             {page === 'Regional fares' && <DeliveryOperationsPage mode="tariffs" />}
             {page === 'Delivery incidents' && <DeliveryOperationsPage mode="incidents" />}
             {page === 'Policies' && <PoliciesPage />}

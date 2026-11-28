@@ -80,6 +80,7 @@ function linkForKind(kind: string) {
     plan: 'planner',
     message: 'messages',
     shopping: 'riders',
+    ride: 'local',
     payment: 'wallet',
     payout: 'wallet',
     group_buy: 'home:groups',
@@ -138,6 +139,8 @@ function Main() {
     // Set when a notification opens a particular plan, or the Group buys panel on Home.
     [plannerFocus, setPlannerFocus] = useState<string | null>(null),
     [marketTool, setMarketTool] = useState<'' | 'groups'>(''),
+    // Which Ahia Local service a notification opens (rides go straight to the ride).
+    [localService, setLocalService] = useState<'ride' | 'parcel' | 'shop'>('shop'),
     // The order a notification opened; Orders shows it first, on its tab.
     [focusBooking, setFocusBooking] = useState<string | null>(null);
   const refreshUnread = useCallback(() => {
@@ -267,12 +270,16 @@ function Main() {
       void request('get', '/listings/{id}', { params: { id } })
         .then((l) => ctx.openListing(l as Listing))
         .catch(() => changeTab('Market'));
-    else if (where === 'home') {
+    else if (where === 'local') {
+      setLocalService('ride');
+      changeTab('Riders');
+    } else if (where === 'home') {
       setMarketTool(id === 'groups' ? 'groups' : '');
       changeTab('Market');
     } else {
       const tabs: Record<string, Tab> = {
         riders: 'Riders',
+        local: 'Riders',
         drive: 'Drive',
         wallet: 'Wallet',
         sell: 'Sell',
@@ -470,11 +477,12 @@ function Main() {
     );
   else if (tab === 'Wallet') screen = <WalletScreen wallet={wallet} />;
   else if (tab === 'Riders')
-    screen = featureOn(settings, 'shopping') ? (
-      <RidersScreen />
-    ) : (
-      <BookingsScreen outgoing={outgoing} />
-    );
+    screen =
+      featureOn(settings, 'shopping') || featureOn(settings, 'rides') ? (
+        <RidersScreen key={localService} initial={localService} />
+      ) : (
+        <BookingsScreen outgoing={outgoing} />
+      );
   else if (tab === 'Drive') screen = <DriveScreen />;
   else if (tab === 'Cart') screen = <CartScreen onChanged={refreshCart} />;
   else if (tab === 'Nearby') screen = <NearbySellersScreen />;
@@ -661,7 +669,7 @@ function Main() {
         <BottomNavigation
           tab={tab}
           onNavigate={changeTab}
-          hidden={featureOn(settings, 'shopping') ? [] : ['Riders']}
+          hidden={featureOn(settings, 'shopping') || featureOn(settings, 'rides') ? [] : ['Riders']}
           payments={!featureOn(settings, 'wallet')}
           badges={{ Inbox: unread.messages }}
         />

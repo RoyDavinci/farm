@@ -1,12 +1,14 @@
+import { BrandBadge } from '../Brands';
 import PublicSellerInfo from '../PublicSellerInfo';
 import { money, type Listing } from '@ahia/shared';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useApp } from '../AppContext';
 import { useI18n } from '../i18n';
 import { request } from '../request';
 import { WasPrice, WatchPrice } from '../Deals';
 import { GroupBuyForListing } from '../Offers';
+import { OfferOnListing } from '../ListingOffers';
 import { SellerTrust } from '../TrustPanels';
 import AllergenReport, { isFood } from '../AllergenReport';
 import { Back, Button, Chip, produceIcon, s } from '../ui';
@@ -62,18 +64,33 @@ export default function ListingDetail({
       ? [selected.image_url]
       : [];
   const qty = Number(quantity);
+  // Flexible purchase amount: the buyer chooses what to spend within the seller's range.
+  const flexible = selected.pricing_mode === 'flexible_amount' && !!selected.flex_min_kobo;
+  const lo = (selected.flex_min_kobo || 0) / 100,
+    hi = (selected.flex_max_kobo || 0) / 100,
+    step = Math.max(1, (selected.flex_step_kobo || 5000) / 100);
+  const [amount, setAmount] = useState(String(lo));
+  const naira = Number(amount);
+  const suggested = [...new Set([lo, 300, 400, 500, 600, 1000, 2000, 5000, hi])]
+    .filter((n) => n >= lo && n <= hi)
+    .sort((a, b) => a - b)
+    .slice(0, 7);
   // Why ordering is blocked, shown under the buttons instead of a silently greyed-out button.
   const blocked = own
     ? 'This is your own product. Buyers order it from their accounts.'
     : !available
       ? 'This is out of stock right now.'
-      : !quantity || !Number.isInteger(qty) || qty < 1
-        ? 'Enter how many you want.'
-        : qty < minimum
-          ? `The minimum order is ${minimum} ${unit}.`
-          : qty > limit
-            ? `Only ${limit} ${unit} available. Lower the quantity.`
-            : '';
+      : flexible
+        ? !Number.isFinite(naira) || naira < lo || naira > hi
+          ? `Choose an amount from ${money(lo * 100)} to ${money(hi * 100)}.`
+          : ''
+        : !quantity || !Number.isInteger(qty) || qty < 1
+          ? 'Enter how many you want.'
+          : qty < minimum
+            ? `The minimum order is ${minimum} ${unit}.`
+            : qty > limit
+              ? `Only ${limit} ${unit} available. Lower the quantity.`
+              : '';
   const [orderError, setOrderError] = useState('');
   const order = (fn: () => Promise<unknown>, message: string) =>
     void run(async () => {
@@ -93,7 +110,7 @@ export default function ListingDetail({
       </Text>
       {photos.length ? (
         <View style={{ gap: 6 }}>
-          <Gallery images={photos} title={selected.title} />
+          <Gallery images={photos} title={selected.title} focus={selectedVariant?.image_url} />
           {(selected as any).representative_photo && (
             <Text style={s.small}>
               Representative photo · the seller’s item may differ slightly
@@ -107,6 +124,7 @@ export default function ListingDetail({
         </View>
       )}
       <Text style={s.heading}>{selected.title}</Text>
+      <BrandBadge listingId={selected.id} own={own} />
       <Text style={s.small}>
         {selected.pickup_available ? 'Collection available' : 'Delivery only'}
         {selected.delivery_available ? ' · Rider delivery available' : ''}
@@ -218,75 +236,175 @@ export default function ListingDetail({
           />
         </View>
       )}
-      <Text style={s.label}>
-        {t('listing.quantity', { unit: selectedVariant?.unit || selected.unit })}
-      </Text>
-      <View style={styles.qtyRow}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Fewer"
-          style={styles.qtyButton}
-          onPress={() => setQuantity(String(Math.max(minimum, (Math.floor(qty) || minimum) - 1)))}
-        >
-          <Text style={styles.qtySign}>−</Text>
-        </Pressable>
-        <TextInput
-          accessibilityLabel="Quantity"
-          value={quantity}
-          onChangeText={(v) => setQuantity(v.replace(/[^0-9]/g, ''))}
-          keyboardType="number-pad"
-          style={styles.qtyInput}
-        />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="More"
-          style={styles.qtyButton}
-          onPress={() =>
-            setQuantity(String(Math.min(Math.max(limit, minimum), (Math.floor(qty) || 0) + 1)))
-          }
-        >
-          <Text style={styles.qtySign}>+</Text>
-        </Pressable>
-      </View>
-      <View style={s.rowBetween}>
-        <Text style={s.muted}>{t('listing.total')}</Text>
-        <Text style={s.price}>{money(selectedPrice * (Number(quantity) || 0))}</Text>
-      </View>
-      <Button
-        title={busy ? 'Requesting…' : t('listing.request')}
-        disabled={busy || !!blocked}
-        onPress={() =>
-          order(async () => {
-            await request('post', '/bookings', {
-              body: {
-                listing_id: selected.id,
-                variant_id: selectedVariant?.id,
-                quantity: Number(quantity),
-                ...(attributionToken ? { source_status_click_id: attributionToken } : {}),
-                ...(quote ? { request_offer_id: quote.id } : {}),
-              },
-            });
-            setTab('Bookings');
-          }, 'Request sent. The seller will confirm stock before reserving it.')
-        }
-      />
-      {!own && (
-        <Button
-          secondary
-          title="Add to cart"
-          disabled={busy || !!blocked}
-          onPress={() =>
-            order(async () => {
-              await request('post', '/cart', {
-                body: {
-                  listing_id: selected.id,
-                  variant_id: selectedVariant?.id,
-                  quantity: Number(quantity),
-                },
-              });
-            }, 'Added to your cart. Open the cart at the top to send all your requests at once.')
-          }
-        />
+      {flexible && (
+        <>
+          <View style={s.locationBox}>
+            <Text style={s.bold}>Buy as much as you want to spend</Text>
+            <Text style={s.small}>
+              This seller sells from {money(lo * 100)} to {money(hi * 100)} at a time. They’ll tell
+              you how much your amount gets you before you pay.
+            </Text>
+          </View>
+          <View style={s.chipWrap}>
+            {suggested.map((n) => (
+              <Chip
+                key={n}
+                title={money(n * 100)}
+                active={naira === n}
+                onPress={() => setAmount(String(n))}
+              />
+            ))}
+          </View>
+          <View style={styles.qtyRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Spend less"
+              style={styles.qtyButton}
+              onPress={() => setAmount(String(Math.max(lo, (naira || lo) - step)))}
+            >
+              <Text style={styles.qtySign}>−</Text>
+            </Pressable>
+            <TextInput
+              accessibilityLabel="Amount in naira"
+              value={amount}
+              onChangeText={(v) => setAmount(v.replace(/[^0-9]/g, ''))}
+              keyboardType="number-pad"
+              style={styles.qtyInput}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Spend more"
+              style={styles.qtyButton}
+              onPress={() => setAmount(String(Math.min(hi, (naira || 0) + step)))}
+            >
+              <Text style={styles.qtySign}>+</Text>
+            </Pressable>
+          </View>
+          <View style={s.rowBetween}>
+            <Text style={s.muted}>You want to spend</Text>
+            <Text style={s.price}>{money((naira || 0) * 100)}</Text>
+          </View>
+          <Button
+            title={busy ? 'Requesting…' : `Ask for ${money((naira || 0) * 100)} worth`}
+            disabled={busy || !!blocked}
+            onPress={() =>
+              order(async () => {
+                await request('post', '/bookings', {
+                  body: {
+                    listing_id: selected.id,
+                    variant_id: selectedVariant?.id,
+                    amount_kobo: Math.round(naira * 100),
+                    ...(attributionToken ? { source_status_click_id: attributionToken } : {}),
+                  },
+                });
+                setTab('Bookings');
+              }, 'Request sent. The seller will tell you how much you get before you pay.')
+            }
+          />
+          {!own && (
+            <Button
+              secondary
+              title="Add to cart"
+              disabled={busy || !!blocked}
+              onPress={() =>
+                order(async () => {
+                  await request('post', '/cart', {
+                    body: {
+                      listing_id: selected.id,
+                      variant_id: selectedVariant?.id,
+                      amount_kobo: Math.round(naira * 100),
+                    },
+                  });
+                }, 'Added to your cart.')
+              }
+            />
+          )}
+        </>
+      )}
+      {!flexible && (
+        <>
+          <Text style={s.label}>
+            {t('listing.quantity', { unit: selectedVariant?.unit || selected.unit })}
+          </Text>
+          <View style={styles.qtyRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Fewer"
+              style={styles.qtyButton}
+              onPress={() =>
+                setQuantity(String(Math.max(minimum, (Math.floor(qty) || minimum) - 1)))
+              }
+            >
+              <Text style={styles.qtySign}>−</Text>
+            </Pressable>
+            <TextInput
+              accessibilityLabel="Quantity"
+              value={quantity}
+              onChangeText={(v) => setQuantity(v.replace(/[^0-9]/g, ''))}
+              keyboardType="number-pad"
+              style={styles.qtyInput}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="More"
+              style={styles.qtyButton}
+              onPress={() =>
+                setQuantity(String(Math.min(Math.max(limit, minimum), (Math.floor(qty) || 0) + 1)))
+              }
+            >
+              <Text style={styles.qtySign}>+</Text>
+            </Pressable>
+          </View>
+          <View style={s.rowBetween}>
+            <Text style={s.muted}>{t('listing.total')}</Text>
+            <Text style={s.price}>{money(selectedPrice * (Number(quantity) || 0))}</Text>
+          </View>
+          <Button
+            title={busy ? 'Requesting…' : t('listing.request')}
+            disabled={busy || !!blocked}
+            onPress={() =>
+              order(async () => {
+                await request('post', '/bookings', {
+                  body: {
+                    listing_id: selected.id,
+                    variant_id: selectedVariant?.id,
+                    quantity: Number(quantity),
+                    ...(attributionToken ? { source_status_click_id: attributionToken } : {}),
+                    ...(quote ? { request_offer_id: quote.id } : {}),
+                  },
+                });
+                setTab('Bookings');
+              }, 'Request sent. The seller will confirm stock before reserving it.')
+            }
+          />
+          {!own && (
+            <Button
+              secondary
+              title="Add to cart"
+              disabled={busy || !!blocked}
+              onPress={() =>
+                order(async () => {
+                  await request('post', '/cart', {
+                    body: {
+                      listing_id: selected.id,
+                      variant_id: selectedVariant?.id,
+                      quantity: Number(quantity),
+                    },
+                  });
+                }, 'Added to your cart. Open the cart at the top to send all your requests at once.')
+              }
+            />
+          )}
+          {!own && selected.offers_open && !quote && (
+            <OfferOnListing
+              listingId={selected.id}
+              variantId={selectedVariant?.id}
+              quantity={Math.max(minimum, Math.floor(qty) || minimum)}
+              askingKobo={selectedPrice}
+              onOrdered={() => setTab('Bookings')}
+            />
+          )}
+        </>
       )}
       {!!(blocked || orderError) && (
         <Text accessibilityRole="alert" style={styles.blocked}>
@@ -360,7 +478,16 @@ const styles = StyleSheet.create({
  * The product's photos: one large photo (the main one first), swiped or picked from the
  * thumbnails underneath, with a "2 / 6" counter. Arrows help on a computer.
  */
-function Gallery({ images, title }: { images: string[]; title: string }) {
+function Gallery({
+  images,
+  title,
+  focus,
+}: {
+  images: string[];
+  title: string;
+  /** A photo to show now (the chosen option's). */
+  focus?: string | null;
+}) {
   const [index, setIndex] = useState(0),
     [width, setWidth] = useState(0);
   const pager = useRef<{ scrollTo: (o: { x: number; animated: boolean }) => void } | null>(null);
@@ -369,6 +496,10 @@ function Gallery({ images, title }: { images: string[]; title: string }) {
     setIndex(next);
     pager.current?.scrollTo({ x: next * width, animated: true });
   };
+  useEffect(() => {
+    const i = focus ? images.indexOf(focus) : -1;
+    if (i >= 0 && width > 0) go(i);
+  }, [focus, width]);
   const many = images.length > 1;
   return (
     <View style={{ gap: 10 }}>

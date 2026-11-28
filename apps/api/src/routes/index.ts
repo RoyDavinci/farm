@@ -12,6 +12,16 @@ import { growthRoutes } from './growth.routes.js';
 import { partnerRoutes } from './partner.routes.js';
 import { partnerApiRoutes } from './partner-api.routes.js';
 import { parcelRoutes, adminParcelRoutes } from './parcels.routes.js';
+import { rideRoutes, adminRideRoutes } from './rides.routes.js';
+import { voucherRoutes, adminVoucherRoutes } from './vouchers.routes.js';
+import { offerRoutes } from './offers.routes.js';
+import { shopCheckoutRoutes, adminShopCheckoutRoutes } from './shop-checkout.routes.js';
+import { logisticsRoutes, adminLogisticsRoutes } from './logistics.routes.js';
+import { brandRoutes, adminBrandRoutes } from './brands.routes.js';
+import { brandOperationsRoutes } from './brand-operations.routes.js';
+import { riderIntegrityRoutes, adminRiderIntegrityRoutes } from './rider-integrity.routes.js';
+import { adminPrivacyRoutes } from './privacy.routes.js';
+import { adminExportRoutes } from './exports.routes.js';
 import {
   returnsOperationsRoutes,
   adminReturnsOperationsRoutes,
@@ -102,8 +112,16 @@ export function apiRoutes(
   r.use(verificationRoutes(deps));
   r.use(promotionRoutes(deps));
   r.use(deliveryOperationsRoutes(deps));
+  r.use(riderIntegrityRoutes(deps));
   r.use(deliveryRoutes(deps));
   r.use(parcelRoutes(deps));
+  r.use(rideRoutes(deps));
+  r.use(voucherRoutes(deps));
+  r.use(offerRoutes(deps));
+  r.use(shopCheckoutRoutes(deps));
+  r.use(logisticsRoutes(deps));
+  r.use(brandRoutes(deps));
+  r.use(brandOperationsRoutes(deps));
   r.use(shoppingRoutes(deps));
   r.use(localStatusRoutes(deps));
   r.use(statusBoostRoutes(deps));
@@ -132,6 +150,14 @@ export function apiRoutes(
   r.use('/admin', adminDiscoveryOperationsRoutes(deps));
   r.use('/admin', adminReturnsOperationsRoutes(deps));
   r.use('/admin', adminParcelRoutes(deps));
+  r.use('/admin', adminRideRoutes(deps));
+  r.use('/admin', adminVoucherRoutes(deps));
+  r.use('/admin', adminShopCheckoutRoutes(deps));
+  r.use('/admin', adminLogisticsRoutes(deps));
+  r.use('/admin', adminBrandRoutes(deps));
+  r.use('/admin', adminRiderIntegrityRoutes(deps));
+  r.use('/admin', adminPrivacyRoutes(deps));
+  r.use('/admin', adminExportRoutes(deps));
   r.use('/admin', adminRegionRoutes(deps));
   r.use('/admin', staffRoutes(deps));
   r.use('/admin', adminPromotionRoutes(deps));

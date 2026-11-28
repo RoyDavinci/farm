@@ -1,3 +1,5 @@
+import { normalPhone } from '../lib/sms.js';
+import { openParcel, responseSeconds } from './offer-timeouts.service.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Query } from '../database/client.js';
@@ -32,9 +34,17 @@ export const parcelInput = parcelQuoteInput.extend({
   description: z.string().trim().min(10).max(1000),
   pickup_address: z.string().trim().min(8).max(500),
   dropoff_address: z.string().trim().min(8).max(500),
-  driver_id: z.uuid(),
+  driver_id: z.string().min(1).max(64),
   expected_fare_kobo: z.number().int().positive(),
   lawful_goods_confirmed: z.literal(true),
+  // A shop sending something to its customer (not a marketplace order).
+  for_shop: z.boolean().default(false),
+  recipient_name: z.string().trim().min(2).max(100).optional(),
+  recipient_phone: z
+    .string()
+    .transform(normalPhone)
+    .pipe(z.string().regex(/^\+[1-9]\d{7,14}$/, 'Enter a phone number like 08031234567.'))
+    .optional(),
 });
 export function createParcelsService(deps: AppDeps) {
   const { db, config } = deps,
@@ -72,6 +82,7 @@ export function createParcelsService(deps: AppDeps) {
       driver_latitude,
       driver_longitude,
       location_at,
+      declined_by,
       ...safe
     } = r;
     if (u.id === r.buyer_id && ['REQUESTED', 'ACCEPTED', 'PICKED_UP'].includes(r.status)) {
@@ -90,19 +101,31 @@ export function createParcelsService(deps: AppDeps) {
   async function mine(u: any) {
     return (
       await db.query(
-        'SELECT p.*,u.name AS driver_name FROM parcel_jobs p JOIN users u ON u.id=p.driver_id WHERE buyer_id=$1 OR driver_id=$1 ORDER BY created_at DESC LIMIT 100',
+        'SELECT p.*,u.name AS driver_name FROM parcel_jobs p LEFT JOIN users u ON u.id=p.driver_id WHERE buyer_id=$1 OR driver_id=$1 ORDER BY created_at DESC LIMIT 100',
         [u.id],
       )
     ).map((r) => view(r, u));
   }
   async function create(q: Query, u: any, i: RequestInput) {
     ensure(
-      config.demo,
+      config.demo || config.sandbox,
       409,
       'PARCEL_PILOT_REQUIRED',
       'Independent parcel delivery is available for simulation review before the operating pilot is approved.',
     );
     const d = parcelInput.parse(i.body);
+    if (d.for_shop) {
+      const [shop] = await q.query("SELECT 1 FROM sellers WHERE user_id=$1 AND status='APPROVED'", [
+        u.id,
+      ]);
+      ensure(shop, 403, 'SELLER_NOT_APPROVED', 'Only approved shops can send shop deliveries.');
+      ensure(
+        d.recipient_name && d.recipient_phone,
+        400,
+        'RECIPIENT_REQUIRED',
+        "Add the customer's name and phone number.",
+      );
+    }
     const price = await quote(u, i, q);
     ensure(
       price.fare_kobo === d.expected_fare_kobo,
@@ -135,7 +158,7 @@ export function createParcelsService(deps: AppDeps) {
       { account: 'parcel_escrow', owner: id, amount: price.fare_kobo },
     ]);
     await q.query(
-      'INSERT INTO parcel_jobs(id,buyer_id,driver_id,vehicle_type,description,pickup_address,pickup_latitude,pickup_longitude,dropoff_address,dropoff_latitude,dropoff_longitude,fare_kobo,commission_bps,distance_km,pricing,pickup_pin,delivery_pin) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)',
+      "INSERT INTO parcel_jobs(id,buyer_id,driver_id,vehicle_type,description,pickup_address,pickup_latitude,pickup_longitude,dropoff_address,dropoff_latitude,dropoff_longitude,fare_kobo,commission_bps,distance_km,pricing,pickup_pin,delivery_pin,requested_until) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,now()+($18::int*interval '1 second'))",
       [
         id,
         u.id,
@@ -154,9 +177,15 @@ export function createParcelsService(deps: AppDeps) {
         JSON.stringify(price.pricing),
         String(randomInt(100000, 1000000)),
         String(randomInt(100000, 1000000)),
+        (await responseSeconds(q)).seconds,
       ],
     );
-    await audit(q, u.id, 'parcel.request', id);
+    if (d.for_shop)
+      await q.query(
+        'UPDATE parcel_jobs SET merchant_id=$1,recipient_name=$2,recipient_phone=$3 WHERE id=$4',
+        [u.id, d.recipient_name, d.recipient_phone, id],
+      );
+    await audit(q, u.id, 'parcel.request', id, { for_shop: d.for_shop });
     await notify(
       q,
       d.driver_id,
@@ -169,14 +198,14 @@ export function createParcelsService(deps: AppDeps) {
   }
   async function action(q: Query, u: any, i: RequestInput) {
     ensure(
-      config.demo,
+      config.demo || config.sandbox,
       409,
       'PARCEL_PILOT_REQUIRED',
       'Parcel actions remain in development simulation until the pilot is approved.',
     );
     const d = z
       .object({
-        action: z.enum(['accept', 'pickup', 'deliver', 'cancel', 'report']),
+        action: z.enum(['accept', 'decline', 'pickup', 'deliver', 'cancel', 'report']),
         pin: z
           .string()
           .regex(/^\d{6}$/)
@@ -185,12 +214,34 @@ export function createParcelsService(deps: AppDeps) {
       })
       .parse(i.body);
     const [p] = await q.query('SELECT * FROM parcel_jobs WHERE id=$1 FOR UPDATE', [i.params.id]);
+    // A parcel still waiting for a rider is open to the chosen rider, or after the answer time,
+    // to any rider nearby.
+    const waiting = p?.status === 'REQUESTED';
+    const chosenWindow =
+      waiting && p.driver_id && p.requested_until && new Date(p.requested_until) > new Date();
+    const openToMe =
+      waiting &&
+      d.action === 'accept' &&
+      u.id !== p.buyer_id &&
+      !p.declined_by.includes(u.id) &&
+      (!p.driver_id || p.driver_id === u.id || !chosenWindow);
     ensure(
-      p && [p.buyer_id, p.driver_id].includes(u.id),
+      p && ([p.buyer_id, p.driver_id].includes(u.id) || openToMe),
       404,
       'NOT_FOUND',
       'Parcel job not found.',
     );
+    if (d.action === 'decline') {
+      ensure(
+        waiting && p.driver_id === u.id,
+        409,
+        'INVALID_TRANSITION',
+        'This parcel isn’t waiting for your answer.',
+      );
+      await openParcel(q, p, 'declined');
+      await audit(q, u.id, 'parcel.decline', p.id);
+      return { ok: true };
+    }
     if (d.action === 'report') {
       ensure(d.reason && d.reason.length >= 10, 400, 'REASON_REQUIRED', 'Describe the issue.');
       await q.query(
@@ -222,7 +273,7 @@ export function createParcelsService(deps: AppDeps) {
         p.id,
       ]);
     } else {
-      ensure(u.id === p.driver_id, 403, 'FORBIDDEN', 'Assigned parcel rider only.');
+      ensure(u.id === p.driver_id || openToMe, 403, 'FORBIDDEN', 'Assigned parcel rider only.');
       const [driver] = await q.query(
         "SELECT * FROM drivers WHERE user_id=$1 AND status='APPROVED'",
         [u.id],
@@ -236,10 +287,18 @@ export function createParcelsService(deps: AppDeps) {
           'INVALID_TRANSITION',
           'This parcel is no longer awaiting acceptance.',
         );
+        ensure(
+          driver.vehicle_type === p.vehicle_type,
+          409,
+          'INVALID_VEHICLE',
+          'This parcel needs a different vehicle.',
+        );
         await riderFree(q, u.id);
-        await q.query("UPDATE parcel_jobs SET status='ACCEPTED',updated_at=now() WHERE id=$1", [
-          p.id,
-        ]);
+        await q.query(
+          "UPDATE parcel_jobs SET status='ACCEPTED',driver_id=$2,requested_until=NULL,updated_at=now() WHERE id=$1",
+          [p.id, u.id],
+        );
+        p.driver_id = u.id;
       } else {
         ensure(
           p.status === (d.action === 'pickup' ? 'ACCEPTED' : 'PICKED_UP'),
@@ -289,6 +348,29 @@ export function createParcelsService(deps: AppDeps) {
     );
     return { ok: true };
   }
+  /** Parcels a rider may take: offered to them, or open to riders near the pickup. */
+  async function offers(u: any) {
+    const [driver] = await db.query(
+      "SELECT * FROM drivers WHERE user_id=$1 AND status='APPROVED' AND online",
+      [u.id],
+    );
+    if (!driver || driver.latitude == null) return [];
+    const { radius } = await responseSeconds(db);
+    const rows = await db.query(
+      `SELECT p.*,NULL AS driver_name FROM parcel_jobs p WHERE p.status='REQUESTED' AND NOT p.review_open AND p.vehicle_type=$2
+         AND p.buyer_id<>$1 AND NOT ($1=ANY(p.declined_by))
+         AND (p.driver_id=$1 OR p.driver_id IS NULL OR p.requested_until<=now()) ORDER BY p.created_at LIMIT 50`,
+      [u.id, driver.vehicle_type],
+    );
+    return rows
+      .filter(
+        (p) =>
+          p.driver_id === u.id ||
+          haversineKm(driver.latitude, driver.longitude, p.pickup_latitude, p.pickup_longitude) <=
+            radius,
+      )
+      .map((p) => ({ ...view(p, u), chosen: p.driver_id === u.id }));
+  }
   async function list() {
     return (await db.query('SELECT * FROM parcel_jobs ORDER BY created_at DESC LIMIT 200')).map(
       ({ pickup_pin, delivery_pin, pin_failures, pin_locked_until, ...r }) => r,
@@ -308,5 +390,5 @@ export function createParcelsService(deps: AppDeps) {
       await notify(q, uid, 'delivery', 'Parcel support review', d.resolution);
     return { ok: true };
   }
-  return { quote, mine, create, action, list, review };
+  return { quote, mine, offers, create, action, list, review };
 }

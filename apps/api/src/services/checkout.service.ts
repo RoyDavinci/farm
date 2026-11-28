@@ -21,6 +21,18 @@ export const checkoutInput = z.discriminatedUnion('purpose', [
     expected_fare_kobo: z.number().int().positive(),
   }),
   z.object({
+    purpose: z.literal('shop_checkout'),
+    provider: z.enum(['paystack', 'flutterwave']),
+    /** A shop bill (from scanning the cashier's QR or the buyer's accepted request). */
+    bill_id: z.uuid(),
+  }),
+  z.object({
+    purpose: z.literal('voucher'),
+    provider: z.enum(['paystack', 'flutterwave']),
+    /** A voucher bought by card (status PENDING_PAYMENT). */
+    voucher_id: z.uuid(),
+  }),
+  z.object({
     purpose: z.literal('subscription'),
     provider: z.enum(['paystack', 'flutterwave']),
     /** A seller plan or membership waiting for card payment (from POST /me/subscriptions). */
@@ -42,6 +54,42 @@ export function createCheckoutService(deps: AppDeps) {
     const identity = readIdempotency(input);
     const d = checkoutInput.parse(input.body);
     ensure(c.payments, 503, 'PAYMENTS_DISABLED', 'Online payments are not enabled.');
+    if (d.purpose === 'shop_checkout') {
+      // Paying at the counter by card: the bill gets a little longer so the payment can finish.
+      const [bill] = await db.query(
+        "UPDATE shop_checkouts SET expires_at=GREATEST(expires_at,now()+interval '15 minutes'),updated_at=now() WHERE id=$1 AND status='OPEN' AND expires_at>now() AND seller_id<>$2 AND (buyer_id IS NULL OR buyer_id=$2) RETURNING total_kobo",
+        [d.bill_id, user.id],
+      );
+      ensure(
+        bill,
+        404,
+        'BILL_NOT_FOUND',
+        'This bill can’t be paid now. Ask the cashier for a new one.',
+      );
+      const total = Number(bill.total_kobo);
+      ensure(total >= 10000, 400, 'AMOUNT_OUT_OF_RANGE', 'Card payments start at ₦100.');
+      return startFunding(db, c, user, identity, {
+        provider: d.provider,
+        amount_kobo: total,
+        purpose: 'shop_checkout',
+        target_id: d.bill_id,
+      });
+    }
+    if (d.purpose === 'voucher') {
+      const [v] = await db.query(
+        "SELECT amount_kobo,fee_kobo FROM vouchers WHERE id=$1 AND sender_id=$2 AND status='PENDING_PAYMENT'",
+        [d.voucher_id, user.id],
+      );
+      ensure(v, 404, 'NOT_FOUND', 'No voucher is waiting for payment.');
+      const total = Number(v.amount_kobo) + Number(v.fee_kobo);
+      ensure(total >= 10000, 400, 'AMOUNT_OUT_OF_RANGE', 'Card payments start at ₦100.');
+      return startFunding(db, c, user, identity, {
+        provider: d.provider,
+        amount_kobo: total,
+        purpose: 'voucher',
+        target_id: d.voucher_id,
+      });
+    }
     if (d.purpose === 'subscription') {
       const [sub] = await db.query(
         "SELECT s.id,s.fee_kobo FROM subscriptions s WHERE s.id=$1 AND s.user_id=$2 AND s.status='PENDING_PAYMENT' AND s.payment_method='card'",
@@ -49,12 +97,7 @@ export function createCheckoutService(deps: AppDeps) {
       );
       ensure(sub, 404, 'NOT_FOUND', 'No plan is waiting for card payment.');
       const fee = Number(sub.fee_kobo);
-      ensure(
-        fee >= 10000 && fee <= 10000000,
-        400,
-        'AMOUNT_OUT_OF_RANGE',
-        'Online payments must be between ₦100 and ₦100,000.',
-      );
+      ensure(fee >= 10000, 400, 'AMOUNT_OUT_OF_RANGE', 'Online payments start at ₦100.');
       return startFunding(db, c, user, identity, {
         provider: d.provider,
         amount_kobo: fee,
@@ -93,12 +136,7 @@ export function createCheckoutService(deps: AppDeps) {
       );
       amount = quote.fare_kobo;
     }
-    ensure(
-      amount >= 10000 && amount <= 10000000,
-      400,
-      'AMOUNT_OUT_OF_RANGE',
-      'Online payments must be between ₦100 and ₦100,000.',
-    );
+    ensure(amount >= 10000, 400, 'AMOUNT_OUT_OF_RANGE', 'Online payments start at ₦100.');
     return startFunding(db, c, user, identity, {
       provider: d.provider,
       amount_kobo: amount,

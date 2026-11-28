@@ -2,6 +2,16 @@ import { refundResponses } from './refunds.js';
 import { regionResponses } from './regions.js';
 import { voiceResponses } from './voice.js';
 import { parcelResponses } from './parcels.js';
+import { rideResponses } from './rides.js';
+import { voucherResponses } from './vouchers.js';
+import { offerResponses } from './offers.js';
+import { shopCheckoutResponses } from './shop-checkout.js';
+import { logisticsResponses } from './logistics.js';
+import { brandResponses } from './brands.js';
+import { brandOperationsResponses } from './brand-operations.js';
+import { riderIntegrityResponses } from './rider-integrity.js';
+import { privacyResponses } from './privacy.js';
+import { exportResponses } from './exports.js';
 import { returnsOperationsResponses } from './returns-operations.js';
 import { discoveryOperationsResponses } from './discovery-operations.js';
 import { deliveryOperationsResponses } from './delivery-operations.js';
@@ -34,6 +44,16 @@ export const responses: Record<string, z.ZodType> = {
   ...regionResponses,
   ...voiceResponses,
   ...parcelResponses,
+  ...rideResponses,
+  ...voucherResponses,
+  ...offerResponses,
+  ...shopCheckoutResponses,
+  ...logisticsResponses,
+  ...brandResponses,
+  ...brandOperationsResponses,
+  ...riderIntegrityResponses,
+  ...privacyResponses,
+  ...exportResponses,
   ...returnsOperationsResponses,
   ...discoveryOperationsResponses,
   ...deliveryOperationsResponses,
@@ -52,6 +72,7 @@ export const responses: Record<string, z.ZodType> = {
   ...coreResponses,
 };
 export const nonJsonOperations = new Set([
+  'exports.download',
   'media.servePhoto',
   'shopping.receipt',
   'support.downloadEvidence',

@@ -1,3 +1,4 @@
+import { MAX_PRICE_KOBO } from '../lib/limits.js';
 import { z } from 'zod';
 import { productUnits, productConditions, sellerTypes } from '../config/marketplace.js';
 import { variantSchema } from '../services/catalog.service.js';
@@ -22,7 +23,7 @@ export const listingSchema = z.object({
   description: z.string().trim().min(5).max(2000),
   category: z.string().trim().min(2).max(50),
   unit: z.enum(productUnits),
-  price_kobo: z.number().int().min(100).max(100000000),
+  price_kobo: z.number().int().min(100).max(MAX_PRICE_KOBO),
   condition: z.enum(productConditions).default('NEW'),
   stock: z.number().int().min(0).max(100000),
   status: z.enum(['ACTIVE', 'PAUSED']).default('ACTIVE'),
@@ -32,4 +33,13 @@ export const listingSchema = z.object({
   // Pre-orders: buyers may book up to preorder_capacity units before the harvest date.
   available_from: z.iso.datetime({ offset: true }).nullable().optional(),
   preorder_capacity: z.number().int().min(0).max(100000).optional(),
+  // Flexible purchase amount: the buyer chooses what to spend between these limits.
+  pricing_mode: z.enum(['fixed', 'flexible_amount']).optional(),
+  flex_min_kobo: z.number().int().min(100).max(MAX_PRICE_KOBO).optional(),
+  flex_max_kobo: z.number().int().min(100).max(MAX_PRICE_KOBO).optional(),
+  flex_step_kobo: z.number().int().min(100).max(10000000).optional(),
+  // Buyers may make offers below the asking price; offers at or above the private lowest price
+  // are accepted automatically (null removes it).
+  offers_open: z.boolean().optional(),
+  offer_floor_kobo: z.number().int().min(100).max(MAX_PRICE_KOBO).nullable().optional(),
 });
