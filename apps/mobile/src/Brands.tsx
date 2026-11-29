@@ -124,7 +124,41 @@ export function BrandBadge({ listingId, own }: { listingId: string; own: boolean
             <Text style={s.link}>Report a fake or misleading listing</Text>
           </Pressable>
         ))}
+      {badge && <BrandBranches brandId={badge.brand_id} brandName={badge.brand_name} />}
     </>
+  );
+}
+
+/** Buyer: every branch of a brand (a supermarket chain, say), to find the nearest one. */
+function BrandBranches({ brandId, brandName }: { brandId: string; brandName: string }) {
+  const { openSeller } = useApp();
+  const [rows, setRows] = useState<any[] | null>(null);
+  if (!rows)
+    return (
+      <Pressable
+        onPress={() =>
+          void request('get', '/brands/{id}/branches', { params: { id: brandId } })
+            .then((r) => setRows(r.branches))
+            .catch(() => setRows([]))
+        }
+      >
+        <Text style={s.link}>Find a {brandName} branch</Text>
+      </Pressable>
+    );
+  return (
+    <View style={s.locationBox}>
+      <Text style={s.bold}>
+        {brandName} on Ahia · {rows.length} {rows.length === 1 ? 'shop' : 'branches'}
+      </Text>
+      {rows.map((r) => (
+        <Pressable key={r.seller_id} onPress={() => openSeller(r.seller_id)}>
+          <Text style={s.small}>
+            {r.branch_name || r.business_name} · {[r.area, r.city].filter(Boolean).join(', ')}
+            {r.kind === 'OFFICIAL_STORE' ? ' · official' : ''} ›
+          </Text>
+        </Pressable>
+      ))}
+    </View>
   );
 }
 
@@ -172,9 +206,13 @@ function BrandTools({ brand }: { brand: any }) {
           {t.missing_provenance} completed orders have no serial or batch recorded.
         </Text>
       )}
-      {dash.by_seller.slice(0, 5).map((r: any) => (
-        <Text key={r.business_name} style={s.fine}>
-          {r.business_name}: {r.orders} orders, {money(r.sales_kobo)}
+      <Text style={s.bold}>Branches ({dash.by_seller.length})</Text>
+      {dash.by_seller.map((r: any) => (
+        <Text key={r.seller_id || r.business_name} style={s.fine}>
+          {r.branch_name || r.business_name}
+          {r.city ? ` (${r.city})` : ''}: {r.listings ?? 0} products, {r.open_orders ?? 0} open
+          orders, {money(r.sales_30d_kobo ?? 0)} in 30 days, {money(r.sales_kobo)} in all
+          {r.current === false ? ' · not active' : ''}
         </Text>
       ))}
       <Text style={s.bold}>Products</Text>
@@ -324,7 +362,13 @@ export function BrandOwnerPanel() {
   }, [load, settings]);
   if (!featureOn(settings, 'brands')) return null;
   const g = (id: string) =>
-    grant[id] || { kind: 'AUTHORISED_SELLER', ahia: '', products: 'All products', ends: '' };
+    grant[id] || {
+      kind: 'AUTHORISED_SELLER',
+      ahia: '',
+      branch: '',
+      products: 'All products',
+      ends: '',
+    };
   const csv = (v: string) =>
     v
       .split(',')
@@ -349,7 +393,7 @@ export function BrandOwnerPanel() {
               {b.authorisations.map((a: any) => (
                 <View key={a.id} style={s.rowBetween}>
                   <Text style={[s.small, { flex: 1 }]}>
-                    {a.business_name} ·{' '}
+                    {a.branch_name ? `${a.branch_name} (${a.business_name})` : a.business_name} ·{' '}
                     {a.kind === 'OFFICIAL_STORE' ? 'official store' : 'authorised seller'} · until{' '}
                     {new Date(a.ends_at).toLocaleDateString()} ·{' '}
                     {a.current ? 'active' : a.status.toLowerCase()}
@@ -404,6 +448,13 @@ export function BrandOwnerPanel() {
                 }
               />
               <Field
+                label="Branch name (optional, for chains: e.g. Ikeja)"
+                value={g(b.id).branch}
+                onChangeText={(v: string) =>
+                  setGrant({ ...grant, [b.id]: { ...g(b.id), branch: v } })
+                }
+              />
+              <Field
                 label="Which products"
                 value={g(b.id).products}
                 onChangeText={(v: string) =>
@@ -433,6 +484,9 @@ export function BrandOwnerPanel() {
                       body: {
                         ahia_id: g(b.id).ahia.trim(),
                         kind: g(b.id).kind,
+                        ...(g(b.id).branch.trim().length >= 2
+                          ? { branch_name: g(b.id).branch.trim() }
+                          : {}),
                         products: g(b.id).products,
                         ends_at: g(b.id).ends,
                       },

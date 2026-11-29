@@ -19,6 +19,7 @@ export function createBrandsController(deps: AppDeps) {
     mine: read((u) => service.mine(u)),
     myAuthorisations: read((u) => service.myAuthorisations(u)),
     badge: read(service.badge),
+    branches: read(service.branches),
     adminList: read(() => service.adminList()),
     apply: write(service.apply),
     authorise: write(service.authorise),

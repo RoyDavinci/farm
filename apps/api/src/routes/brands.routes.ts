@@ -11,6 +11,7 @@ export function brandRoutes(deps: AppDeps) {
   r.post('/brands/:id/authorisations', c.authorise);
   r.post('/brand-authorisations/:id/status', c.changeAuthorisation);
   r.get('/listings/:id/badge', c.badge);
+  r.get('/brands/:id/branches', c.branches);
   r.put('/listings/:id/brand', c.setListingBrand);
   return r;
 }

@@ -9,3 +9,10 @@ export function offerRoutes(deps: AppDeps) {
   r.post('/listing-offers/:id/respond', c.respond);
   return r;
 }
+export function adminOfferRoutes(deps: AppDeps) {
+  const r = Router(),
+    c = createOffersController(deps);
+  r.get('/listing-offers', c.adminList);
+  r.post('/listing-offers/:id/close', c.adminClose);
+  return r;
+}

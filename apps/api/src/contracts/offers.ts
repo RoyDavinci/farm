@@ -35,4 +35,15 @@ export const offerResponses = {
   'offers.mine': z.array(offer),
   'offers.make': offer,
   'offers.respond': offer,
+  'offers.adminList': z.object({
+    offers: z.array(offer),
+    last_30_days: z.object({
+      offers: z.number(),
+      agreed: z.number(),
+      ordered: z.number(),
+      auto_accepted: z.number(),
+      avg_agreed_pct: z.number(),
+    }),
+  }),
+  'offers.adminClose': offer,
 };

@@ -4,6 +4,7 @@ const badge = z
     kind: z.enum(['OFFICIAL_STORE', 'AUTHORISED_SELLER']),
     brand_id: z.string(),
     brand_name: z.string(),
+    branch_name: z.string().nullish(),
     label: z.string(),
     explanation: z.string(),
   })
@@ -38,6 +39,20 @@ export const brandResponses: Record<string, z.ZodType> = {
       ends_at: z.string(),
     }),
   ),
+  'brands.branches': z.object({
+    brand: z.object({ id: z.string(), name: z.string() }),
+    branches: z.array(
+      z.object({
+        seller_id: z.string(),
+        business_name: z.string(),
+        branch_name: z.string().nullable(),
+        kind: z.enum(['OFFICIAL_STORE', 'AUTHORISED_SELLER']),
+        city: z.string().nullable(),
+        area: z.string().nullable(),
+        state: z.string().nullable(),
+      }),
+    ),
+  }),
   'brands.badge': z.object({
     badge,
     product: z

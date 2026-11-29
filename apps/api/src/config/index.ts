@@ -49,6 +49,7 @@ export const config = {
   demo: !production && env.ALLOW_DEMO_FUNDING,
   /** Features awaiting approval run here too (test server only); see SANDBOX_TRIALS. */
   sandbox: env.SANDBOX_TRIALS,
+  staffMfa: env.STAFF_MFA ? env.STAFF_MFA === 'required' : production,
   paystack: env.PAYSTACK_SECRET_KEY,
   flutterwave: env.FLUTTERWAVE_SECRET_KEY,
   flutterwaveWebhook: env.FLUTTERWAVE_WEBHOOK_SECRET,

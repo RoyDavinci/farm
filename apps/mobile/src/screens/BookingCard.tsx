@@ -77,6 +77,12 @@ export default function BookingCard({
           : `${b.quantity} ${b.unit}`}{' '}
         · {isSeller ? b.buyer_name : b.business_name}
       </Text>
+      {!!b.listing_offer_id && (
+        <Text style={s.small}>
+          Price agreed by offer: {money(b.price_kobo)} each
+          {b.offer_asking_kobo ? ` (asking ${money(b.offer_asking_kobo)})` : ''}
+        </Text>
+      )}
       {!!b.requested_amount_kobo && b.confirmed_quantity && b.status !== 'COUNTERED' && (
         <Text style={s.bold}>
           {isSeller ? 'You confirmed' : 'Seller confirmed'}: {b.confirmed_quantity} for{' '}

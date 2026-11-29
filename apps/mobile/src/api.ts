@@ -357,12 +357,16 @@ export async function api<T = any>(
   if (method === 'GET' && cacheable(path)) await remember(path, d, scope);
   return d;
 }
-export async function uploadPhoto(asset: {
-  uri: string;
-  mimeType?: string | null;
-  fileName?: string | null;
-  file?: File;
-}) {
+export async function uploadPhoto(
+  asset: {
+    uri: string;
+    mimeType?: string | null;
+    fileName?: string | null;
+    file?: File;
+  },
+  /** Proof photos (deliveries, claims) are stored privately and shown through signed links. */
+  opts: { evidence?: boolean } = {},
+) {
   const form = new FormData();
   if (Platform.OS === 'web') {
     const file = asset.file || (await (await fetch(asset.uri)).blob());
@@ -373,7 +377,10 @@ export async function uploadPhoto(asset: {
       name: asset.fileName || 'produce.jpg',
       type: asset.mimeType || 'image/jpeg',
     } as any);
-  const res = await authenticatedFetch('/media', { method: 'POST', body: form });
+  const res = await authenticatedFetch(opts.evidence ? '/media?purpose=evidence' : '/media', {
+    method: 'POST',
+    body: form,
+  });
   const d = await res.json();
   if (!res.ok) throw new Error(d.error?.message || 'Photo upload failed.');
   return d as { id: string; url: string; thumbnail_url: string };

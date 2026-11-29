@@ -94,5 +94,12 @@ export function createPublicMediaController(deps: AppDeps) {
     if ('url' in photo && photo.url) return res.redirect(photo.url);
     res.send((photo as { buffer: Buffer }).buffer);
   };
-  return { servePhoto };
+  const servePrivatePhoto: RequestHandler = async (req, res) => {
+    const photo = await service.findPrivatePhoto(String(req.params.file), req.query);
+    res.setHeader('Cache-Control', 'private,no-store');
+    if ('url' in photo && photo.url) return res.redirect(photo.url);
+    res.type(photo.mimeType);
+    res.send((photo as { buffer: Buffer }).buffer);
+  };
+  return { servePhoto, servePrivatePhoto };
 }

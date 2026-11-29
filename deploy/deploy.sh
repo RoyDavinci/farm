@@ -5,6 +5,12 @@
 set -euo pipefail
 cd "${0:A:h}/.."
 source deploy/aws-test.env
+# Backups are encrypted with this passphrase. Made once and kept only in deploy/.env.test (git-ignored):
+# keep a copy in your password manager, or the backups can't be read.
+if ! grep -q '^BACKUP_PASSPHRASE=' deploy/.env.test; then
+  echo "BACKUP_PASSPHRASE=$(openssl rand -hex 32)" >> deploy/.env.test
+  echo '▸ Created BACKUP_PASSPHRASE in deploy/.env.test. Save a copy in your password manager.'
+fi
 # DOMAIN (aws-test.env) is the main address; the sslip.io names keep working for older app builds.
 SSLIP="${PUBLIC_IP//./-}.sslip.io"
 HOST_SUFFIX="${DOMAIN:-$SSLIP}"
@@ -65,7 +71,7 @@ echo "▸ Uploading configuration and sites"
   echo "ROOT_HOST=$ROOT_HOST"
   echo "WWW_HOSTS=$WWW_HOSTS"
   echo "ANDROID_APK_URL=${ANDROID_APK_URL:-/#faq}"
-  grep -E '^POSTGRES_PASSWORD=' deploy/.env.test
+  grep -E '^(POSTGRES_PASSWORD|BACKUP_PASSPHRASE)=' deploy/.env.test
 } > $BUILD/.env
 chmod 600 $BUILD/api.env $BUILD/.env
 cp deploy/compose.yaml deploy/Caddyfile $BUILD/
@@ -79,7 +85,7 @@ COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs -C $BUILD -czf - compose.ya
   cd /opt/zuru && mkdir -p sites && find sites -mindepth 1 -delete && cp -a next/sites/. sites/ && cat next/Caddyfile > Caddyfile && mv next/compose.yaml next/turnserver.conf next/api.env next/.env . && rm -rf next && chmod 600 api.env .env && chmod 644 turnserver.conf'
 
 echo "▸ Starting release $RELEASE"
-"${SSH[@]}" 'cd /opt/zuru && docker compose up -d --remove-orphans --wait api worker caddy coturn && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null
+"${SSH[@]}" 'cd /opt/zuru && docker compose up -d --remove-orphans --wait api worker caddy coturn backup && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null
   docker image ls zuru-api --format "{{.Tag}}" | sort -r | tail -n +4 | xargs -r -I{} docker image rm zuru-api:{} >/dev/null 2>&1 || true
   docker builder prune -f --filter until=168h >/dev/null 2>&1 || true'
 

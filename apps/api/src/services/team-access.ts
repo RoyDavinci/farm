@@ -13,7 +13,7 @@ const ownerOnly = [
   /^\/admin(\/|$)/,
   /^\/payouts(\/|$)/,
   /^\/wallet(\/|$)/,
-  /^\/me\/(sessions|subscriptions|blocks|teams)(\/|$)/,
+  /^\/me\/(sessions|subscriptions|blocks|teams|staff-mfa)(\/|$)/,
   /^\/me$/, // profile edits (reading /me is allowed below)
   /^\/sellers\/me\/(team|api-keys|webhooks|integrations|verification|featured|promotions)(\/|$)/,
   /^\/listings\/[^/]+\/promote$/,

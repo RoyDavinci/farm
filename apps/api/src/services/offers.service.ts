@@ -245,7 +245,45 @@ export function createOffersService(deps: AppDeps) {
     await audit(q, u.id, `offer.${d.action}`, o.id, { price_kobo: d.price_kobo });
     return view((await q.query(`${withNames} WHERE o.id=$1`, [o.id]))[0]);
   }
-  return { make, mine, respond };
+  /** Staff: recent offers across the marketplace, with how many were agreed and ordered. */
+  async function adminList(_u: any, i: RequestInput) {
+    const { status } = z
+      .object({
+        status: z
+          .enum(['PENDING', 'COUNTERED', 'ACCEPTED', 'DECLINED', 'WITHDRAWN', 'EXPIRED', 'ORDERED'])
+          .optional(),
+      })
+      .parse(i.query);
+    await expireOffers(db);
+    const rows = await db.query(
+      `${withNames} WHERE ($1::text IS NULL OR o.status=$1) ORDER BY o.updated_at DESC LIMIT 300`,
+      [status ?? null],
+    );
+    const [totals] = await db.query(
+      `SELECT COUNT(*)::int AS offers,COUNT(*) FILTER (WHERE status IN ('ACCEPTED','ORDERED'))::int AS agreed,
+         COUNT(*) FILTER (WHERE status='ORDERED')::int AS ordered,COUNT(*) FILTER (WHERE auto_accepted)::int AS auto_accepted,
+         COALESCE(ROUND(AVG(100.0*agreed_kobo/asking_kobo) FILTER (WHERE agreed_kobo IS NOT NULL)),0)::int AS avg_agreed_pct
+       FROM listing_offers WHERE created_at>now()-interval '30 days'`,
+    );
+    return { offers: rows.map(view), last_30_days: totals };
+  }
+  /** Staff: close an open offer (abuse, a mistaken price), telling both sides why. */
+  async function adminClose(q: Query, u: any, i: RequestInput) {
+    const { reason } = z.object({ reason: z.string().trim().min(5).max(300) }).parse(i.body);
+    const [o] = await q.query(`${withNames} WHERE o.id=$1 FOR UPDATE OF o`, [i.params.id]);
+    ensure(o, 404, 'NOT_FOUND', 'Offer not found.');
+    ensure(OPEN.includes(o.status), 409, 'INVALID_TRANSITION', 'This offer is already closed.');
+    await q.query("UPDATE listing_offers SET status='DECLINED',updated_at=now() WHERE id=$1", [
+      o.id,
+    ]);
+    for (const who of [o.buyer_id, o.seller_id])
+      await notify(q, who, 'request', 'Offer closed by Ahia', `${o.title}: ${reason}`, {
+        link: who === o.seller_id ? 'sell' : `listing:${o.listing_id}`,
+      });
+    await audit(q, u.id, 'offer.admin_close', o.id, { reason });
+    return view((await q.query(`${withNames} WHERE o.id=$1`, [o.id]))[0]);
+  }
+  return { make, mine, respond, adminList, adminClose };
 }
 
 /**

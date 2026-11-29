@@ -8,6 +8,7 @@ import { createMutate } from './middleware/idempotency.js';
 import { createLimiters } from './middleware/rate-limit.js';
 import { requestLogger } from './middleware/request-logger.js';
 import { requireStaff } from './middleware/require-staff.js';
+import { signPrivateMediaInResponses } from './lib/private-media.js';
 import { applySecurity, corsPolicy } from './middleware/security.js';
 import { healthRoutes } from './routes/health.routes.js';
 import { apiRoutes, publicFileRoutes } from './routes/index.js';
@@ -46,9 +47,14 @@ export function createApp(db: Database, config: Config, redis?: RedisClient | nu
   );
   const limiters = createLimiters(config, redis);
   app.use('/v1', limiters.api);
+  app.use('/v1', signPrivateMediaInResponses(config));
   app.use(
     '/v1',
-    apiRoutes(deps, { authenticate: authenticate(db), requireStaff, authLimiter: limiters.auth }),
+    apiRoutes(deps, {
+      authenticate: authenticate(db),
+      requireStaff: requireStaff(config),
+      authLimiter: limiters.auth,
+    }),
   );
 
   app.use(notFound);

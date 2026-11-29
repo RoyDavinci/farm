@@ -482,6 +482,7 @@ model Market {
 }
 
 model Media {
+  private          Boolean  @default(false)
   media_type       String   @default("IMAGE")
   duration_seconds Float?
   id               String   @id
@@ -801,6 +802,7 @@ model Seller {
 }
 
 model Session {
+  mfa_at             DateTime? @db.Timestamptz(6)
   token_hash         String    @id
   user_id            String
   expires_at         DateTime  @db.Timestamptz(6)
@@ -883,6 +885,9 @@ model UserBlock {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model User {
+  totp_secret_enc                                     String?
+  totp_enabled_at                                     DateTime?              @db.Timestamptz(6)
+  totp_last_step                                      BigInt?
   /// Short public ID ("AH-48213957"): for transfers and as the referral code.
   ahia_id                                             String                 @unique(map: "users_ahia_id_key") @default(dbgenerated("new_ahia_id()"))
   referred_by                                         String?
@@ -1732,6 +1737,7 @@ model Brand {
 }
 
 model BrandAuthorisation {
+  branch_name String?
   id          String   @id
   brand_id    String
   seller_id   String

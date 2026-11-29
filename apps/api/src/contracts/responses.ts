@@ -189,6 +189,9 @@ export const Booking = z
     pickup_address: z.string().optional(),
     pickup_code: z.string().optional(),
     requested_amount_kobo: kobo.nullish(),
+    /** Ordered at a price agreed through Make an offer, and the asking price then. */
+    listing_offer_id: z.string().nullish(),
+    offer_asking_kobo: kobo.nullish(),
     outlet_id: z.string().nullish(),
     prepare_on: z.string().nullish(),
     voucher_kobo: kobo.optional(),

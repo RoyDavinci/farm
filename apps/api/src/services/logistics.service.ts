@@ -1,6 +1,7 @@
 import { MAX_PRICE_KOBO } from '../lib/limits.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { plainMediaUrl } from '../lib/private-media.js';
 import type { Query } from '../database/client.js';
 import type { AppDeps } from '../types/deps.js';
 import type { RequestInput } from '../lib/http.js';
@@ -433,7 +434,7 @@ export function createLogisticsService(deps: AppDeps) {
         evidence_kind: z.enum(EVIDENCE).optional(),
         evidence_note: z.string().trim().max(500).optional(),
         // A photo staff uploaded (POST /media) for this step: the courier's pickup or delivery photo.
-        evidence_url: z.url().max(2000).optional(),
+        evidence_url: z.url().max(2000).transform(plainMediaUrl).optional(),
       })
       .parse(i.body);
     const [s] = await q.query(
@@ -534,7 +535,7 @@ export function createLogisticsService(deps: AppDeps) {
         kind: z.enum(['LOST', 'DAMAGED', 'LATE', 'OTHER']),
         details: z.string().trim().min(10).max(2000),
         amount_kobo: z.number().int().min(100),
-        photo_url: z.url().max(2000).optional(),
+        photo_url: z.url().max(2000).transform(plainMediaUrl).optional(),
       })
       .parse(i.body);
     const s = await party(q, i.params.id, u, true);

@@ -15,6 +15,37 @@ services:
       interval: 5s
       retries: 20
 
+  # Nightly database backup, encrypted (AES-256) with BACKUP_PASSPHRASE, kept 14 days on the
+  # server in the backups volume. Restore drill: deploy/restore-check.sh.
+  backup:
+    image: postgres:17
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      PGHOST: postgres
+      PGUSER: zuru
+      PGDATABASE: zuru
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:?}
+    volumes: [backups:/backups]
+    entrypoint: ['/bin/bash', '-c']
+    command:
+      - |
+        set -uo pipefail
+        umask 077
+        while true; do
+          f=/backups/ahia-$$(date -u +%Y%m%dT%H%M%SZ).dump.enc
+          if pg_dump --format=custom --no-owner | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_PASSPHRASE -out "$$f.part"; then
+            mv "$$f.part" "$$f" && echo "backup ok $$f $$(stat -c %s "$$f") bytes"
+          else
+            echo "backup FAILED" >&2
+          fi
+          find /backups -name '*.part' -delete
+          find /backups -name 'ahia-*.dump.enc' -mtime +14 -delete
+          sleep 86400
+        done
+
   redis:
     image: redis:7-alpine
     restart: unless-stopped
@@ -84,6 +115,7 @@ services:
     depends_on: [api]
 
 volumes:
+  backups:
   pgdata:
   redisdata:
   uploads:

@@ -4,6 +4,8 @@ import sharp from 'sharp';
 import { AppError, ensure } from '../lib/errors.js';
 import type { RequestInput } from '../lib/http.js';
 import { storage } from '../lib/storage.js';
+import { guessLimit, recordGuess } from '../lib/guess-limit.js';
+import { privateMediaPrefix, validPrivateLink } from '../lib/private-media.js';
 import type { AppDeps } from '../types/deps.js';
 
 const WHITE = { r: 255, g: 255, b: 255, alpha: 1 };
@@ -32,13 +34,17 @@ export function createMediaService(deps: AppDeps) {
   const store = storage(c);
   async function uploadPhoto(user: any, input: RequestInput) {
     const uid = user.id;
+    // Evidence photos (proof of delivery, shipping proof, claims) can come from riders, buyers and
+    // staff. They are kept privately and shown only through short-lived signed links.
+    const evidence = String(input.query?.purpose) === 'evidence';
+    if (evidence) await guessLimit(db, uid, 'evidence_photo', 60, 24 * 60);
     const [seller] = await db.query(
       "SELECT user_id FROM sellers WHERE user_id=$1 AND status='APPROVED'",
       [uid],
     );
     const [staff] = await db.query('SELECT 1 FROM users WHERE id=$1 AND admin', [uid]);
     ensure(
-      seller || staff,
+      evidence || seller || staff,
       403,
       'SELLER_NOT_APPROVED',
       'Approved sellers can upload product photos.',
@@ -69,7 +75,7 @@ export function createMediaService(deps: AppDeps) {
     const key = randomUUID();
     // "Clean" (staff photo library): turn it upright, trim empty borders, centre it on a white
     // square and sharpen a little, so shared product photos look alike.
-    const clean = staff && String(input.query?.clean) === 'true';
+    const clean = !evidence && staff && String(input.query?.clean) === 'true';
     const full = clean
       ? await cleanPhoto(input.file.buffer)
       : await sharp(input.file.buffer, { limitInputPixels: 40000000 })
@@ -83,27 +89,43 @@ export function createMediaService(deps: AppDeps) {
       .toBuffer();
     const filename = `${key}.webp`,
       thumbnail = `${key}-thumb.webp`;
-    const storageKey = `listings/${uid}/${filename}`,
-      thumbnailKey = `listings/${uid}/${thumbnail}`;
-    await store.put(storageKey, full, 'image/webp');
+    const folder = evidence ? 'evidence' : 'listings';
+    const storageKey = `${folder}/${uid}/${filename}`,
+      thumbnailKey = `${folder}/${uid}/${thumbnail}`;
+    await store.put(storageKey, full, 'image/webp', evidence);
     try {
-      await store.put(thumbnailKey, thumb, 'image/webp');
+      await store.put(thumbnailKey, thumb, 'image/webp', evidence);
     } catch (e) {
-      await store.remove(storageKey).catch(() => {});
+      await store.remove(storageKey, evidence).catch(() => {});
       throw e;
     }
-    const root = c.publicApiUrl.replace(/\/$/, '');
-    const url = `${root}/media/${filename}`,
-      thumbnail_url = `${root}/media/${thumbnail}`;
+    const root = evidence
+      ? privateMediaPrefix(c).replace(/\/$/, '')
+      : `${c.publicApiUrl.replace(/\/$/, '')}/media`;
+    const url = `${root}/${filename}`,
+      thumbnail_url = `${root}/${thumbnail}`;
     try {
       await db.query(
-        'INSERT INTO media(id,owner_id,url,thumbnail_url,storage_provider,storage_key,thumbnail_key) VALUES($1,$2,$3,$4,$5,$6,$7)',
-        [key, uid, url, thumbnail_url, store.provider(), storageKey, thumbnailKey],
+        'INSERT INTO media(id,owner_id,url,thumbnail_url,storage_provider,storage_key,thumbnail_key,private) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
+        [
+          key,
+          uid,
+          url,
+          thumbnail_url,
+          store.provider(evidence),
+          storageKey,
+          thumbnailKey,
+          evidence,
+        ],
       );
     } catch (e) {
-      await Promise.allSettled([store.remove(storageKey), store.remove(thumbnailKey)]);
+      await Promise.allSettled([
+        store.remove(storageKey, evidence),
+        store.remove(thumbnailKey, evidence),
+      ]);
       throw e;
     }
+    if (evidence) await recordGuess(db, uid, 'evidence_photo');
     return { id: key, url, thumbnail_url };
   }
   return { uploadPhoto };
@@ -118,7 +140,8 @@ export function createPublicMediaService(deps: AppDeps) {
     const match = /^([a-f0-9-]{36})(-thumb)?\.(webp|mp4)$/.exec(file);
     ensure(match, 404, 'NOT_FOUND', 'Photo not found.');
     const media = await db.prisma.media.findUnique({ where: { id: match[1] } });
-    ensure(media, 404, 'NOT_FOUND', 'Photo not found.');
+    // Private evidence photos never open from the public address.
+    ensure(media && !media.private, 404, 'NOT_FOUND', 'Photo not found.');
     ensure(
       match[2] ? match[3] === 'webp' : match[3] === (media.media_type === 'VIDEO' ? 'mp4' : 'webp'),
       404,
@@ -133,5 +156,20 @@ export function createPublicMediaService(deps: AppDeps) {
       return { path: resolve(c.uploadDir, 'public', key), mimeType };
     return { ...(await store.read(key, media.storage_provider)), mimeType };
   }
-  return { findPhoto };
+  /** A private evidence photo, from a link the API signed for someone allowed to see it. */
+  async function findPrivatePhoto(file: string, query: any) {
+    const match = /^([a-f0-9-]{36})(-thumb)?\.webp$/.exec(file);
+    ensure(match, 404, 'NOT_FOUND', 'Photo not found.');
+    ensure(
+      validPrivateLink(c, file, Number(query?.expires), String(query?.sig || '')),
+      403,
+      'LINK_EXPIRED',
+      'This photo link has expired. Open it again from the app.',
+    );
+    const media = await db.prisma.media.findUnique({ where: { id: match[1] } });
+    ensure(media && media.private, 404, 'NOT_FOUND', 'Photo not found.');
+    const key = (match[2] ? media.thumbnail_key : media.storage_key)!;
+    return { ...(await store.read(key, media.storage_provider, true)), mimeType: 'image/webp' };
+  }
+  return { findPhoto, findPrivatePhoto };
 }

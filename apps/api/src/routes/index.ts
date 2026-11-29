@@ -14,7 +14,8 @@ import { partnerApiRoutes } from './partner-api.routes.js';
 import { parcelRoutes, adminParcelRoutes } from './parcels.routes.js';
 import { rideRoutes, adminRideRoutes } from './rides.routes.js';
 import { voucherRoutes, adminVoucherRoutes } from './vouchers.routes.js';
-import { offerRoutes } from './offers.routes.js';
+import { offerRoutes, adminOfferRoutes } from './offers.routes.js';
+import { staffMfaRoutes, adminStaffMfaRoutes } from './staff-mfa.routes.js';
 import { shopCheckoutRoutes, adminShopCheckoutRoutes } from './shop-checkout.routes.js';
 import { logisticsRoutes, adminLogisticsRoutes } from './logistics.routes.js';
 import { brandRoutes, adminBrandRoutes } from './brands.routes.js';
@@ -118,6 +119,7 @@ export function apiRoutes(
   r.use(rideRoutes(deps));
   r.use(voucherRoutes(deps));
   r.use(offerRoutes(deps));
+  r.use(staffMfaRoutes(deps));
   r.use(shopCheckoutRoutes(deps));
   r.use(logisticsRoutes(deps));
   r.use(brandRoutes(deps));
@@ -152,6 +154,8 @@ export function apiRoutes(
   r.use('/admin', adminParcelRoutes(deps));
   r.use('/admin', adminRideRoutes(deps));
   r.use('/admin', adminVoucherRoutes(deps));
+  r.use('/admin', adminStaffMfaRoutes(deps));
+  r.use('/admin', adminOfferRoutes(deps));
   r.use('/admin', adminShopCheckoutRoutes(deps));
   r.use('/admin', adminLogisticsRoutes(deps));
   r.use('/admin', adminBrandRoutes(deps));

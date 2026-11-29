@@ -16,6 +16,7 @@ export function mediaRoutes(deps: AppDeps) {
 export function publicMediaRoutes(deps: AppDeps) {
   const r = Router();
   const c = createPublicMediaController(deps);
+  r.get('/private/:file', c.servePrivatePhoto);
   r.get('/:file', c.servePhoto);
   return r;
 }

@@ -20,6 +20,7 @@ import { deliverPartnerWebhooks } from '../src/services/partner.service.js';
 import { clearMarketCache, plannerReminders } from '../src/services/planner-wizard.service.js';
 import { pickPhoto, refreshFulfilment } from '../src/services/catalogue-products.service.js';
 import { dealsSweep } from '../src/services/deals.service.js';
+import { currentStep, totpCode } from '../src/lib/totp.js';
 /**
  * Every JSON response is recorded and checked against the published response schemas by the
  * last test. With CONTRACT_CAPTURE=<file> the recordings are also written out (to derive schemas).
@@ -6756,6 +6757,72 @@ describe('Ahia Official brand stores', () => {
     ).toBe(200);
     return b.body.id as string;
   }
+  it('lists a chain’s branches for buyers and gives head office per-branch figures', async () => {
+    const listing = await setup();
+    await db.query("UPDATE sellers SET state='Lagos' WHERE user_id='seller'");
+    // A second branch: its own shop account with its own manager, stock and payouts.
+    expect(
+      (
+        await call('buyer', 'post', '/sellers', {
+          business_name: 'Shop Ikeja',
+          business_type: 'home_based',
+          city: 'Lagos',
+          area: 'Ikeja',
+          address: 'PRIVATE 1 Allen Avenue',
+        })
+      ).status,
+    ).toBe(200);
+    await call('admin', 'post', '/admin/sellers/buyer/review', {
+      status: 'APPROVED',
+      reason: 'Identity and collection location checked',
+    });
+    await db.query("UPDATE sellers SET state='Lagos' WHERE user_id='buyer'");
+    const brand = await approvedBrand();
+    const ids = Object.fromEntries(
+      (await db.query("SELECT id,ahia_id FROM users WHERE id IN ('seller','buyer')")).map((r) => [
+        r.id,
+        r.ahia_id,
+      ]),
+    );
+    for (const [who, branch] of [
+      ['seller', 'Ikorodu'],
+      ['buyer', 'Ikeja'],
+    ])
+      expect(
+        (
+          await call('other', 'post', `/brands/${brand}/authorisations`, {
+            ahia_id: ids[who],
+            kind: 'OFFICIAL_STORE',
+            branch_name: branch,
+            ends_at: '2099-01-01',
+          })
+        ).status,
+      ).toBe(200);
+    // One current authorisation per shop.
+    expect(
+      (
+        await call('other', 'post', `/brands/${brand}/authorisations`, {
+          ahia_id: ids.seller,
+          kind: 'OFFICIAL_STORE',
+          ends_at: '2099-01-01',
+        })
+      ).body.error.code,
+    ).toBe('ALREADY_AUTHORISED');
+    const set = await call('seller', 'put', `/listings/${listing}/brand`, { brand_id: brand });
+    expect(set.body.badge.label).toBe('Official Indomie store · Ikorodu');
+    const list = await call('other', 'get', `/brands/${brand}/branches`);
+    expect(list.status).toBe(200);
+    expect(list.body.branches.map((b: any) => [b.branch_name, b.area])).toEqual([
+      ['Ikeja', 'Ikeja'],
+      ['Ikorodu', 'Ikorodu'],
+    ]);
+    // Private addresses never appear.
+    expect(JSON.stringify(list.body)).not.toContain('PRIVATE');
+    const dash = await call('other', 'get', `/brands/${brand}/dashboard`);
+    expect(dash.body.by_seller.map((r: any) => r.branch_name).sort()).toEqual(['Ikeja', 'Ikorodu']);
+    expect(dash.body.by_seller.find((r: any) => r.branch_name === 'Ikorodu').listings).toBe(1);
+  });
+
   it('shows a badge only while an in-scope authorisation is current', async () => {
     const listing = await setup();
     await db.query("UPDATE sellers SET state='Lagos' WHERE user_id='seller'");
@@ -7830,5 +7897,102 @@ describe('option photos and open to offers', () => {
     expect(
       (await call('seller', 'patch', `/listings/${l}`, { offers_open: true })).body.error.code,
     ).toBe('OFFERS_WITH_FLEXIBLE');
+  });
+});
+
+describe('staff sign-in protection and private evidence photos', () => {
+  it('asks staff for an authenticator code before the admin console opens', async () => {
+    const strict = createApp(db, { ...c, staffMfa: true });
+    const as = (method: 'get' | 'post', path: string, body?: any) => {
+      const r = request(strict)
+        [method](`/v1${path}`)
+        .set('Authorization', 'Bearer token-admin')
+        .set('Idempotency-Key', randomUUID());
+      return body === undefined ? r : r.send(body);
+    };
+    expect((await as('get', '/admin/overview')).body.error.code).toBe('STAFF_MFA_SETUP');
+    expect((await as('get', '/me/staff-mfa')).body).toMatchObject({
+      required: true,
+      enrolled: false,
+      verified: false,
+    });
+    // Not for customers.
+    expect((await call('buyer', 'post', '/me/staff-mfa/setup')).status).toBe(403);
+    const setup = await as('post', '/me/staff-mfa/setup');
+    expect(setup.body.otpauth_url).toContain(`secret=${setup.body.secret}`);
+    const [stored] = await db.query('SELECT totp_secret_enc FROM users WHERE id=$1', ['admin']);
+    expect(stored.totp_secret_enc).not.toContain(setup.body.secret);
+    expect((await as('post', '/me/staff-mfa/confirm', { code: '000000' })).body.error.code).toBe(
+      'INVALID_MFA_CODE',
+    );
+    const now = currentStep();
+    const code = totpCode(setup.body.secret, now);
+    expect((await as('post', '/me/staff-mfa/confirm', { code })).status).toBe(200);
+    expect((await as('get', '/admin/overview')).status).toBe(200);
+    // A code works once.
+    await db.query('UPDATE sessions SET mfa_at=NULL WHERE user_id=$1', ['admin']);
+    expect((await as('get', '/admin/overview')).body.error.code).toBe('STAFF_MFA_REQUIRED');
+    expect((await as('post', '/me/staff-mfa/verify', { code })).body.error.code).toBe(
+      'INVALID_MFA_CODE',
+    );
+    expect(
+      (await as('post', '/me/staff-mfa/verify', { code: totpCode(setup.body.secret, now + 1) }))
+        .status,
+    ).toBe(200);
+    expect((await as('get', '/admin/overview')).status).toBe(200);
+    // After 12 hours, again.
+    await db.query("UPDATE sessions SET mfa_at=now()-interval '13 hours' WHERE user_id=$1", [
+      'admin',
+    ]);
+    expect((await as('get', '/admin/overview')).body.error.code).toBe('STAFF_MFA_REQUIRED');
+    // Five wrong codes in 15 minutes pause tries (two misses above already count).
+    for (let i = 0; i < 2; i++) await as('post', '/me/staff-mfa/verify', { code: '111111' });
+    expect((await as('post', '/me/staff-mfa/verify', { code: '111111' })).body.error.code).toBe(
+      'INVALID_MFA_CODE',
+    );
+    expect((await as('post', '/me/staff-mfa/verify', { code: '111111' })).body.error.code).toBe(
+      'TOO_MANY_ATTEMPTS',
+    );
+    // An owner can reset it (lost phone).
+    await db.query('UPDATE sessions SET mfa_at=now() WHERE user_id=$1', ['admin']);
+    expect((await as('post', '/admin/staff/admin/mfa-reset')).status).toBe(200);
+    expect((await as('get', '/me/staff-mfa')).body.enrolled).toBe(false);
+  });
+
+  it('keeps evidence photos private and shows them through short-lived signed links', async () => {
+    const png = await sharp({ create: { width: 40, height: 40, channels: 3, background: '#a33' } })
+      .png()
+      .toBuffer();
+    // A buyer (not a seller) can upload proof, but not product photos.
+    const product = await request(app)
+      .post('/v1/media')
+      .set('Authorization', 'Bearer token-buyer')
+      .attach('image', png, { filename: 'p.png', contentType: 'image/png' });
+    expect(product.status).toBe(403);
+    const up = await request(app)
+      .post('/v1/media?purpose=evidence')
+      .set('Authorization', 'Bearer token-buyer')
+      .attach('image', png, { filename: 'p.png', contentType: 'image/png' });
+    expect(up.status).toBe(201);
+    // The response itself carries a signed link; the record keeps the plain address.
+    expect(up.body.url).toMatch(
+      /\/media\/private\/[a-f0-9-]{36}\.webp\?expires=\d+&sig=[a-f0-9]{64}$/,
+    );
+    const [m] = await db.query('SELECT url,private FROM media WHERE id=$1', [up.body.id]);
+    expect(m.private).toBe(true);
+    expect(m.url).not.toContain('?');
+    const path = (u: string) => new URL(u).pathname + new URL(u).search;
+    expect((await request(app).get(path(up.body.url))).status).toBe(200);
+    // Without the signature, from the public address, or tampered: nothing.
+    expect((await request(app).get(path(m.url))).status).toBe(403);
+    expect((await request(app).get(new URL(m.url).pathname.replace('/private', ''))).status).toBe(
+      404,
+    );
+    expect(
+      (await request(app).get(path(up.body.url).replace(/sig=[a-f0-9]+/, `sig=${'0'.repeat(64)}`)))
+        .status,
+    ).toBe(403);
+    const old = path(up.body.url).replace(/expires=\d+/, `expires=${Date.now() - 1000}`);
+    expect((await request(app).get(old)).status).toBe(403);
   });
 });

@@ -13,5 +13,10 @@ export function createOffersController(deps: AppDeps) {
     deps.mutate(req, res, (q, u) => service.make(q, u, requestInput(req)));
   const respond: RequestHandler = (req, res) =>
     deps.mutate(req, res, (q, u) => service.respond(q, u, requestInput(req)));
-  return { mine, make, respond };
+  const adminList: RequestHandler = async (req, res) => {
+    res.json(await service.adminList(res.locals.user, requestInput(req)));
+  };
+  const adminClose: RequestHandler = (req, res) =>
+    deps.mutate(req, res, (q, u) => service.adminClose(q, u, requestInput(req)));
+  return { mine, make, respond, adminList, adminClose };
 }

@@ -18,6 +18,7 @@ export const permissions: Record<string, StaffRole[]> = {
   parcels: ['operations', 'support'],
   rides: ['operations', 'support'],
   vouchers: ['finance', 'support'],
+  'listing-offers': ['operations', 'support'],
   'shop-checkout': ['finance', 'support'],
   shipments: ['operations', 'support'],
   brands: ['operations', 'support'],
@@ -90,7 +91,14 @@ export function createStaffService(deps: AppDeps) {
     return await db.prisma.user.findMany({
       where: { admin: true },
       orderBy: { name: 'asc' },
-      select: { id: true, name: true, email: true, staff_role: true, status: true },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        staff_role: true,
+        status: true,
+        totp_enabled_at: true,
+      },
     });
   }
   async function setStaffRole(q: Query, u: any, input: RequestInput) {

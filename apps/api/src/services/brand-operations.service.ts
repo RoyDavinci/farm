@@ -438,11 +438,21 @@ export function createBrandOperationsService(deps: AppDeps) {
        ${branded}`,
       [b.id],
     );
+    // Every branch (authorised shop), including ones with no orders yet, with its last 30 days.
     const bySeller = await db.query(
-      `SELECT s.business_name,COUNT(*)::int AS orders,COUNT(*) FILTER (WHERE bk.status='COMPLETED')::int AS completed,
-         COALESCE(SUM(bk.total_kobo) FILTER (WHERE bk.status='COMPLETED'),0)::bigint AS sales_kobo
-       FROM bookings bk JOIN listings l ON l.id=bk.listing_id JOIN sellers s ON s.user_id=bk.seller_id
-       WHERE l.brand_id=$1 GROUP BY s.business_name ORDER BY 2 DESC LIMIT 50`,
+      `SELECT s.user_id AS seller_id,s.business_name,a.branch_name,a.kind,s.city,s.area,
+         (a.status='ACTIVE' AND a.starts_at<=current_date AND a.ends_at>=current_date) AS current,
+         (SELECT COUNT(*)::int FROM listings l WHERE l.brand_id=$1 AND l.seller_id=s.user_id AND l.status='ACTIVE') AS listings,
+         COUNT(bk.id)::int AS orders,COUNT(bk.id) FILTER (WHERE bk.status='COMPLETED')::int AS completed,
+         COUNT(bk.id) FILTER (WHERE bk.status IN ('REQUESTED','ACCEPTED','READY_FOR_PICKUP'))::int AS open_orders,
+         COALESCE(SUM(bk.total_kobo) FILTER (WHERE bk.status='COMPLETED'),0)::bigint AS sales_kobo,
+         COALESCE(SUM(bk.total_kobo) FILTER (WHERE bk.status='COMPLETED' AND bk.created_at>now()-interval '30 days'),0)::bigint AS sales_30d_kobo
+       FROM (SELECT DISTINCT ON (seller_id) * FROM brand_authorisations WHERE brand_id=$1 AND status<>'REVOKED' ORDER BY seller_id,created_at DESC) a
+       JOIN sellers s ON s.user_id=a.seller_id
+       LEFT JOIN listings l ON l.brand_id=$1 AND l.seller_id=a.seller_id
+       LEFT JOIN bookings bk ON bk.listing_id=l.id
+       GROUP BY s.user_id,s.business_name,a.branch_name,a.kind,s.city,s.area,a.status,a.starts_at,a.ends_at
+       ORDER BY sales_kobo DESC,s.business_name LIMIT 500`,
       [b.id],
     );
     const byOutlet = await db.query(
@@ -482,7 +492,11 @@ export function createBrandOperationsService(deps: AppDeps) {
           ? Math.round((totals.completed / totals.accepted) * 100)
           : null,
       },
-      by_seller: bySeller.map((r) => ({ ...r, sales_kobo: Number(r.sales_kobo) })),
+      by_seller: bySeller.map((r) => ({
+        ...r,
+        sales_kobo: Number(r.sales_kobo),
+        sales_30d_kobo: Number(r.sales_30d_kobo),
+      })),
       by_outlet: byOutlet,
       shipping: n(shipping),
       recent: recent.map((r) => ({ ...r, total_kobo: Number(r.total_kobo) })),

@@ -440,7 +440,11 @@ export default function ShippingPage() {
                           const file = e.target.files?.[0];
                           if (!file) return;
                           void action(async () => {
-                            const up = await upload<{ url: string }>('/media', 'image', file);
+                            const up = await upload<{ url: string }>(
+                              '/media?purpose=evidence',
+                              'image',
+                              file,
+                            );
                             setMove((mv) => ({
                               ...mv,
                               [s.id]: { ...mv[s.id], evidence_url: up.url },

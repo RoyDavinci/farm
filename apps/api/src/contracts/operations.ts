@@ -1157,6 +1157,7 @@ export const operationResponses: Record<string, z.ZodType> = {
       name: z.string(),
       staff_role: z.string(),
       status: z.string(),
+      totp_enabled_at: z.string().nullish(),
     }),
   ),
   'staff.setStaffRole': z.looseObject({

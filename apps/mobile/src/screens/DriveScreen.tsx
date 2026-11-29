@@ -29,7 +29,7 @@ const earnings = (d: any) => Math.round((Number(d.fare_kobo) * (10000 - d.commis
 async function evidence() {
   const shot = await snap(false);
   if (!shot) throw new Error('Take a photo of the goods to continue.');
-  const photo = await uploadPhoto(shot);
+  const photo = await uploadPhoto(shot, { evidence: true });
   const here = await currentPosition();
   return { photo_url: photo.url, latitude: here.latitude, longitude: here.longitude };
 }

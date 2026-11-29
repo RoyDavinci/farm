@@ -100,6 +100,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/media/private/{file}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['media.servePrivatePhoto'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/admin/ads': {
     parameters: {
       query?: never;
@@ -846,6 +862,38 @@ export interface paths {
     get: operations['admin.listLedger'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/listing-offers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['offers.adminList'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/listing-offers/{id}/close': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['offers.adminClose'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1956,6 +2004,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/admin/staff/{userId}/mfa-reset': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['staff-mfa.reset'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/admin/status-boosts': {
     parameters: {
       query?: never;
@@ -2766,6 +2830,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['brands.authorise'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/brands/{id}/branches': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['brands.branches'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -4367,6 +4447,70 @@ export interface paths {
     put?: never;
     post?: never;
     delete: operations['account.revokeSession'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/me/staff-mfa': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['staff-mfa.status'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/me/staff-mfa/confirm': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['staff-mfa.confirm'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/me/staff-mfa/setup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['staff-mfa.setup'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/me/staff-mfa/verify': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['staff-mfa.verify'];
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -6979,6 +7123,8 @@ export interface components {
       pickup_address?: string;
       pickup_code?: string;
       requested_amount_kobo?: number | null;
+      listing_offer_id?: string | null;
+      offer_asking_kobo?: number | null;
       outlet_id?: string | null;
       prepare_on?: string | null;
       voucher_kobo?: number;
@@ -7432,6 +7578,29 @@ export interface operations {
     };
   };
   'media.servePhoto': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        file: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'media.servePrivatePhoto': {
     parameters: {
       query?: never;
       header?: never;
@@ -9317,6 +9486,129 @@ export interface operations {
           } & {
             [key: string]: unknown;
           })[];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'offers.adminList': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            offers: {
+              id: string;
+              listing_id: string;
+              variant_id: string;
+              buyer_id: string;
+              seller_id: string;
+              title: string;
+              variant_name?: string | null;
+              unit?: string | null;
+              buyer_name?: string | null;
+              business_name?: string | null;
+              quantity: number;
+              asking_kobo: number;
+              price_kobo: number;
+              counter_kobo: number | null;
+              agreed_kobo: number | null;
+              note?: string | null;
+              /** @enum {string} */
+              status:
+                | 'PENDING'
+                | 'COUNTERED'
+                | 'ACCEPTED'
+                | 'DECLINED'
+                | 'WITHDRAWN'
+                | 'EXPIRED'
+                | 'ORDERED';
+              auto_accepted: boolean;
+              booking_id?: string | null;
+              expires_at: string;
+              created_at: string;
+              updated_at: string;
+            }[];
+            last_30_days: {
+              offers: number;
+              agreed: number;
+              ordered: number;
+              auto_accepted: number;
+              avg_agreed_pct: number;
+            };
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'offers.adminClose': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            listing_id: string;
+            variant_id: string;
+            buyer_id: string;
+            seller_id: string;
+            title: string;
+            variant_name?: string | null;
+            unit?: string | null;
+            buyer_name?: string | null;
+            business_name?: string | null;
+            quantity: number;
+            asking_kobo: number;
+            price_kobo: number;
+            counter_kobo: number | null;
+            agreed_kobo: number | null;
+            note?: string | null;
+            /** @enum {string} */
+            status:
+              | 'PENDING'
+              | 'COUNTERED'
+              | 'ACCEPTED'
+              | 'DECLINED'
+              | 'WITHDRAWN'
+              | 'EXPIRED'
+              | 'ORDERED';
+            auto_accepted: boolean;
+            booking_id?: string | null;
+            expires_at: string;
+            created_at: string;
+            updated_at: string;
+          };
         };
       };
       default: components['responses']['Error'];
@@ -12493,6 +12785,7 @@ export interface operations {
             name: string;
             staff_role: string;
             status: string;
+            totp_enabled_at?: string | null;
           } & {
             [key: string]: unknown;
           })[];
@@ -12532,6 +12825,39 @@ export interface operations {
             status: string;
           } & {
             [key: string]: unknown;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'staff-mfa.reset': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path: {
+        userId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
           };
         };
       };
@@ -14638,6 +14964,44 @@ export interface operations {
         content: {
           'application/json': {
             id: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'brands.branches': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            brand: {
+              id: string;
+              name: string;
+            };
+            branches: {
+              seller_id: string;
+              business_name: string;
+              branch_name: string | null;
+              /** @enum {string} */
+              kind: 'OFFICIAL_STORE' | 'AUTHORISED_SELLER';
+              city: string | null;
+              area: string | null;
+              state: string | null;
+            }[];
           };
         };
       };
@@ -17751,6 +18115,7 @@ export interface operations {
               kind: 'OFFICIAL_STORE' | 'AUTHORISED_SELLER';
               brand_id: string;
               brand_name: string;
+              branch_name?: string | null;
               label: string;
               explanation: string;
             } | null;
@@ -17801,6 +18166,7 @@ export interface operations {
               kind: 'OFFICIAL_STORE' | 'AUTHORISED_SELLER';
               brand_id: string;
               brand_name: string;
+              branch_name?: string | null;
               label: string;
               explanation: string;
             } | null;
@@ -19253,6 +19619,128 @@ export interface operations {
             ok: boolean;
           } & {
             [key: string]: unknown;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'staff-mfa.status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            required: boolean;
+            enrolled: boolean;
+            verified: boolean;
+            verified_until: string | null;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'staff-mfa.confirm': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+            verified_until: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'staff-mfa.setup': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            secret: string;
+            otpauth_url: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'staff-mfa.verify': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+            verified_until: string;
           };
         };
       };

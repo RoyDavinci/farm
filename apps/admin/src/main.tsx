@@ -2,6 +2,7 @@ import RegionsPage from './pages/RegionsPage';
 import ParcelsPage from './pages/ParcelsPage';
 import RidesPage from './pages/RidesPage';
 import VouchersPage from './pages/VouchersPage';
+import OffersPage from './pages/OffersPage';
 import ShopCheckoutPage from './pages/ShopCheckoutPage';
 import ShippingPage from './pages/ShippingPage';
 import BrandsPage from './pages/BrandsPage';
@@ -85,8 +86,9 @@ import {
 import React, { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AdminContext, type AdminState, type Page } from './AdminContext';
-import { onSessionExpired, request, saveToken } from './api';
+import { onSessionExpired, onStaffMfaNeeded, request, saveToken } from './api';
 import AuthPanel from './AuthPanel';
+import StaffMfaPanel from './StaffMfaPanel';
 import CommercePanel from './CommercePanel';
 import OperationsPanel from './OperationsPanel';
 import AuditPage from './pages/AuditPage';
@@ -149,6 +151,7 @@ const pageArea: Record<Page, string> = {
   Sellers: 'sellers',
   Bookings: 'bookings',
   Listings: 'listings',
+  Offers: 'listing-offers',
   Ledger: 'ledger',
   'Audit log': 'audit',
   Settings: 'settings',
@@ -204,6 +207,7 @@ const navGroups: { label: string; items: (readonly [Page, LucideIcon])[] }[] = [
     items: [
       ['Sellers', Store],
       ['Listings', Package],
+      ['Offers', Handshake],
       ['Bookings', ShoppingBag],
       ['Catalogue', Tags],
       ['Brands', BadgeCheck],
@@ -292,6 +296,18 @@ function App() {
     [settings, setSettings] = useState<MarketSettings | null>(null),
     [search, setSearch] = useState('');
   const [staffAreas, setStaffAreas] = useState<string[] | null>(null);
+  // Staff sign-in protection: null while checking, then whether this session passed it.
+  const [mfa, setMfa] = useState<{ ok: boolean; enrolled: boolean } | null>(null);
+  const checkMfa = useCallback(() => {
+    request('get', '/me/staff-mfa')
+      .then((m) => setMfa({ ok: !m.required || m.verified, enrolled: m.enrolled }))
+      .catch(() => setMfa({ ok: true, enrolled: true }));
+  }, []);
+  useEffect(() => onStaffMfaNeeded(checkMfa), [checkMfa]);
+  useEffect(() => {
+    if (user) checkMfa();
+    else setMfa(null);
+  }, [user, checkMfa]);
   const [review, setReview] = useState<Seller | null>(null),
     [timeline, setTimeline] = useState<{
       booking: Booking;
@@ -350,11 +366,11 @@ function App() {
     }
   }, []);
   useEffect(() => {
-    if (!user) return;
+    if (!user || !mfa?.ok) return;
     void load();
     const timer = setInterval(() => void load(), 30000);
     return () => clearInterval(timer);
-  }, [user, load]);
+  }, [user, mfa?.ok, load]);
   async function action(fn: () => Promise<unknown>, message: string) {
     setBusy(true);
     setError('');
@@ -396,6 +412,8 @@ function App() {
         <AuthPanel onSignedIn={setUser} />
       </div>
     );
+  if (!mfa) return <div className="initial">Opening Ahia…</div>;
+  if (!mfa.ok) return <StaffMfaPanel enrolled={mfa.enrolled} onDone={checkMfa} />;
   const pending = sellers.filter((s) => s.status === 'PENDING');
   function go(p: Page) {
     setPage(p);
@@ -526,6 +544,7 @@ function App() {
                       Sellers: 'Meet your sellers. Verify their details. Help them get started.',
                       Bookings: 'Follow every request from reservation to confirmed pickup.',
                       Listings: 'Keep the marketplace fresh, accurate and ready to shop.',
+                      Offers: 'Follow offers buyers make and close any that are abusive.',
                       Ledger: 'An auditable record of wallet funds, held payments and earnings.',
                       'Audit log':
                         'Every sensitive operation, with a reason and a responsible person.',
@@ -646,6 +665,7 @@ function App() {
             {page === 'Parcels' && <ParcelsPage />}
             {page === 'Rides' && <RidesPage />}
             {page === 'Vouchers' && <VouchersPage />}
+            {page === 'Offers' && <OffersPage />}
             {page === 'Shop payments' && <ShopCheckoutPage />}
             {page === 'Shipping' && <ShippingPage />}
             {page === 'Brands' && <BrandsPage />}

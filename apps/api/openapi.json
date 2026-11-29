@@ -268,6 +268,36 @@
         }
       }
     },
+    "/media/private/{file}": {
+      "get": {
+        "operationId": "media.servePrivatePhoto",
+        "tags": [
+          "media"
+        ],
+        "parameters": [
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/admin/ads": {
       "get": {
         "operationId": "revenue.adminAds",
@@ -4489,6 +4519,359 @@
           },
           "default": {
             "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/admin/listing-offers": {
+      "get": {
+        "operationId": "offers.adminList",
+        "tags": [
+          "offers"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "offers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "listing_id": {
+                            "type": "string"
+                          },
+                          "variant_id": {
+                            "type": "string"
+                          },
+                          "buyer_id": {
+                            "type": "string"
+                          },
+                          "seller_id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "variant_name": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "unit": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "buyer_name": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "business_name": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "quantity": {
+                            "type": "number"
+                          },
+                          "asking_kobo": {
+                            "type": "number"
+                          },
+                          "price_kobo": {
+                            "type": "number"
+                          },
+                          "counter_kobo": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "agreed_kobo": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "note": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "PENDING",
+                              "COUNTERED",
+                              "ACCEPTED",
+                              "DECLINED",
+                              "WITHDRAWN",
+                              "EXPIRED",
+                              "ORDERED"
+                            ]
+                          },
+                          "auto_accepted": {
+                            "type": "boolean"
+                          },
+                          "booking_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "expires_at": {
+                            "type": "string"
+                          },
+                          "created_at": {
+                            "type": "string"
+                          },
+                          "updated_at": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "listing_id",
+                          "variant_id",
+                          "buyer_id",
+                          "seller_id",
+                          "title",
+                          "quantity",
+                          "asking_kobo",
+                          "price_kobo",
+                          "counter_kobo",
+                          "agreed_kobo",
+                          "status",
+                          "auto_accepted",
+                          "expires_at",
+                          "created_at",
+                          "updated_at"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "last_30_days": {
+                      "type": "object",
+                      "properties": {
+                        "offers": {
+                          "type": "number"
+                        },
+                        "agreed": {
+                          "type": "number"
+                        },
+                        "ordered": {
+                          "type": "number"
+                        },
+                        "auto_accepted": {
+                          "type": "number"
+                        },
+                        "avg_agreed_pct": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "offers",
+                        "agreed",
+                        "ordered",
+                        "auto_accepted",
+                        "avg_agreed_pct"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "offers",
+                    "last_30_days"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/admin/listing-offers/{id}/close": {
+      "post": {
+        "operationId": "offers.adminClose",
+        "tags": [
+          "offers"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "listing_id": {
+                      "type": "string"
+                    },
+                    "variant_id": {
+                      "type": "string"
+                    },
+                    "buyer_id": {
+                      "type": "string"
+                    },
+                    "seller_id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "variant_name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "unit": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "buyer_name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "business_name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "quantity": {
+                      "type": "number"
+                    },
+                    "asking_kobo": {
+                      "type": "number"
+                    },
+                    "price_kobo": {
+                      "type": "number"
+                    },
+                    "counter_kobo": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "agreed_kobo": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "note": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "PENDING",
+                        "COUNTERED",
+                        "ACCEPTED",
+                        "DECLINED",
+                        "WITHDRAWN",
+                        "EXPIRED",
+                        "ORDERED"
+                      ]
+                    },
+                    "auto_accepted": {
+                      "type": "boolean"
+                    },
+                    "booking_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "expires_at": {
+                      "type": "string"
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "listing_id",
+                    "variant_id",
+                    "buyer_id",
+                    "seller_id",
+                    "title",
+                    "quantity",
+                    "asking_kobo",
+                    "price_kobo",
+                    "counter_kobo",
+                    "agreed_kobo",
+                    "status",
+                    "auto_accepted",
+                    "expires_at",
+                    "created_at",
+                    "updated_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
           }
         }
       }
@@ -12181,6 +12564,12 @@
                       },
                       "status": {
                         "type": "string"
+                      },
+                      "totp_enabled_at": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
                       }
                     },
                     "required": [
@@ -12247,6 +12636,63 @@
                     "status"
                   ],
                   "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/staff/{userId}/mfa-reset": {
+      "post": {
+        "operationId": "staff-mfa.reset",
+        "tags": [
+          "staff-mfa"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -16734,6 +17180,118 @@
                 "additionalProperties": true
               }
             }
+          }
+        }
+      }
+    },
+    "/v1/brands/{id}/branches": {
+      "get": {
+        "operationId": "brands.branches",
+        "tags": [
+          "brands"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "brand": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "branches": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "seller_id": {
+                            "type": "string"
+                          },
+                          "business_name": {
+                            "type": "string"
+                          },
+                          "branch_name": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "OFFICIAL_STORE",
+                              "AUTHORISED_SELLER"
+                            ]
+                          },
+                          "city": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "area": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "state": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "seller_id",
+                          "business_name",
+                          "branch_name",
+                          "kind",
+                          "city",
+                          "area",
+                          "state"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "brand",
+                    "branches"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
           }
         }
       }
@@ -24345,6 +24903,12 @@
                             "brand_name": {
                               "type": "string"
                             },
+                            "branch_name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
                             "label": {
                               "type": "string"
                             },
@@ -24487,6 +25051,12 @@
                             },
                             "brand_name": {
                               "type": "string"
+                            },
+                            "branch_name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             },
                             "label": {
                               "type": "string"
@@ -27638,6 +28208,213 @@
           },
           "default": {
             "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/me/staff-mfa": {
+      "get": {
+        "operationId": "staff-mfa.status",
+        "tags": [
+          "staff-mfa"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "required": {
+                      "type": "boolean"
+                    },
+                    "enrolled": {
+                      "type": "boolean"
+                    },
+                    "verified": {
+                      "type": "boolean"
+                    },
+                    "verified_until": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "required",
+                    "enrolled",
+                    "verified",
+                    "verified_until"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/me/staff-mfa/confirm": {
+      "post": {
+        "operationId": "staff-mfa.confirm",
+        "tags": [
+          "staff-mfa"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "verified_until": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "verified_until"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/staff-mfa/setup": {
+      "post": {
+        "operationId": "staff-mfa.setup",
+        "tags": [
+          "staff-mfa"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "secret": {
+                      "type": "string"
+                    },
+                    "otpauth_url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "secret",
+                    "otpauth_url"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/staff-mfa/verify": {
+      "post": {
+        "operationId": "staff-mfa.verify",
+        "tags": [
+          "staff-mfa"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "verified_until": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "verified_until"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
           }
         }
       }
@@ -45477,6 +46254,24 @@
             "type": "string"
           },
           "requested_amount_kobo": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "listing_offer_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "offer_asking_kobo": {
             "anyOf": [
               {
                 "type": "integer",

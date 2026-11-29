@@ -40,6 +40,7 @@ export default function StaffPage() {
               <tr>
                 <th>Staff member</th>
                 <th>Role</th>
+                <th>Authenticator</th>
                 <th />
               </tr>
             </thead>
@@ -53,6 +54,30 @@ export default function StaffPage() {
                   <td>
                     <Badge status={u.status === 'ACTIVE' ? 'ACTIVE' : u.status} />{' '}
                     {statusLabel(u.staff_role || 'none')}
+                  </td>
+                  <td>
+                    {u.totp_enabled_at ? 'Set up' : 'Not set up yet'}
+                    {u.totp_enabled_at && (
+                      <button
+                        className="text-button"
+                        disabled={busy}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `Reset ${u.name}'s authenticator? They set it up again at their next sign-in.`,
+                            )
+                          )
+                            void action(async () => {
+                              await request('post', '/admin/staff/{userId}/mfa-reset', {
+                                params: { userId: u.id },
+                              });
+                              await load();
+                            }, 'Authenticator reset.');
+                        }}
+                      >
+                        Reset
+                      </button>
+                    )}
                   </td>
                   <td>
                     <button

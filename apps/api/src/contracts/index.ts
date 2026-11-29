@@ -5,6 +5,7 @@ import { parcelResponses } from './parcels.js';
 import { rideResponses } from './rides.js';
 import { voucherResponses } from './vouchers.js';
 import { offerResponses } from './offers.js';
+import { staffMfaResponses } from './staff-mfa.js';
 import { shopCheckoutResponses } from './shop-checkout.js';
 import { logisticsResponses } from './logistics.js';
 import { brandResponses } from './brands.js';
@@ -47,6 +48,7 @@ export const responses: Record<string, z.ZodType> = {
   ...rideResponses,
   ...voucherResponses,
   ...offerResponses,
+  ...staffMfaResponses,
   ...shopCheckoutResponses,
   ...logisticsResponses,
   ...brandResponses,
@@ -74,6 +76,7 @@ export const responses: Record<string, z.ZodType> = {
 export const nonJsonOperations = new Set([
   'exports.download',
   'media.servePhoto',
+  'media.servePrivatePhoto',
   'shopping.receipt',
   'support.downloadEvidence',
   'support.downloadSignedEvidence',

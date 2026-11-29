@@ -29,6 +29,7 @@ import { requirePhotoVerification } from './verification.service.js';
 import { event } from './booking.service.js';
 import { notify } from './communications.service.js';
 import { ledger, lockedBalance } from './ledger.service.js';
+import { plainMediaUrl } from '../lib/private-media.js';
 
 import { createRouting, haversineKm } from './routing.service.js';
 export { haversineKm, ROAD_FACTOR } from './routing.service.js';
@@ -140,14 +141,14 @@ async function promoteTripStop(q: Query, lead: any) {
 /** Business logic for deliveries requests. HTTP-free: callers pass plain input. */
 /** A photo the rider just took (uploaded to /media) and where they were. */
 const evidenceInput = z.object({
-  photo_url: z.string().url().max(500),
+  photo_url: z.string().url().max(500).transform(plainMediaUrl),
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
 });
 async function ownPhoto(q: Query, userId: string, url: string) {
   const [m] = await q.query(
     "SELECT 1 FROM media WHERE url=$1 AND owner_id=$2 AND created_at>now()-interval '2 hours'",
-    [url, userId],
+    [plainMediaUrl(url), userId],
   );
   ensure(m, 400, 'PHOTO_REQUIRED', 'Take a photo of the goods first.');
 }

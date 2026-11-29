@@ -31,6 +31,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      # Shipped dependencies: no unreviewed high or critical security advisories.
+      - run: npm run audit:deps
       # Tests are optional: they run and report on every push, but failures don't fail the build.
       - name: Tests (optional)
         run: npm test

@@ -4,6 +4,11 @@ const base =
   import.meta.env.VITE_API_URL ||
   (import.meta.env.VITE_API_HOST ? `https://${import.meta.env.VITE_API_HOST}/v1` : '/v1');
 let expiredHandler: () => void = () => {};
+let mfaHandler = () => {};
+/** Called when the server asks for the staff authenticator code (new session, or after 12 hours). */
+export function onStaffMfaNeeded(handler: () => void) {
+  mfaHandler = handler;
+}
 export function onSessionExpired(handler: () => void) {
   expiredHandler = handler;
   return () => {
@@ -83,6 +88,7 @@ export async function api<T = any>(
     expiredHandler();
   }
   const data = await response.json();
+  if (response.status === 403 && /^STAFF_MFA_/.test(data.error?.code || '')) mfaHandler();
   if (!response.ok)
     throw new ApiError(
       data.error?.message || 'Request failed.',

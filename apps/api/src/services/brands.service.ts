@@ -23,7 +23,7 @@ const inScope = (scope: string[], value: string | null | undefined) =>
 /** The badge a listing earns right now, with what it means, or null. */
 export async function listingBadge(q: Query | Database, listingId: string) {
   const [row] = await q.query(
-    `SELECT l.category,l.brand_id,b.name AS brand_name,s.state,a.kind,a.categories,a.territories,a.products,a.ends_at
+    `SELECT l.category,l.brand_id,b.name AS brand_name,s.state,a.kind,a.branch_name,a.categories,a.territories,a.products,a.ends_at
      FROM listings l JOIN sellers s ON s.user_id=l.seller_id
      JOIN brands b ON b.id=l.brand_id AND b.status='APPROVED'
      JOIN brand_authorisations a ON a.brand_id=b.id AND a.seller_id=l.seller_id AND a.status='ACTIVE'
@@ -42,10 +42,11 @@ export async function listingBadge(q: Query | Database, listingId: string) {
     kind: row.kind as 'OFFICIAL_STORE' | 'AUTHORISED_SELLER',
     brand_id: row.brand_id,
     brand_name: row.brand_name,
+    branch_name: (row.branch_name as string | null) ?? null,
     label:
-      row.kind === 'OFFICIAL_STORE'
+      (row.kind === 'OFFICIAL_STORE'
         ? `Official ${row.brand_name} store`
-        : `Authorised ${row.brand_name} seller`,
+        : `Authorised ${row.brand_name} seller`) + (row.branch_name ? ` · ${row.branch_name}` : ''),
     explanation:
       row.kind === 'OFFICIAL_STORE'
         ? `Ahia checked that ${row.brand_name} runs or appointed this store (until ${until}). It doesn't mean Ahia inspected each item.`
@@ -154,6 +155,8 @@ export function createBrandsService(deps: AppDeps) {
       .object({
         ahia_id: z.string().trim().min(4).max(20),
         kind: z.enum(['OFFICIAL_STORE', 'AUTHORISED_SELLER']),
+        /** For chains: which branch this shop is, e.g. "Ikeja" or "Jendol Ikeja". */
+        branch_name: z.string().trim().min(2).max(80).optional(),
         products: z.string().trim().min(2).max(300).default('All products'),
         categories: list(30),
         territories: list(40),
@@ -193,10 +196,20 @@ export function createBrandsService(deps: AppDeps) {
       [d.ahia_id.toUpperCase().replace(/^AH-?/, 'AH-')],
     );
     ensure(seller, 404, 'SHOP_NOT_FOUND', 'No approved shop has that Ahia ID.');
+    const [already] = await q.query(
+      "SELECT 1 FROM brand_authorisations WHERE brand_id=$1 AND seller_id=$2 AND status='ACTIVE' AND ends_at>=current_date",
+      [b.id, seller.user_id],
+    );
+    ensure(
+      !already,
+      409,
+      'ALREADY_AUTHORISED',
+      `${seller.business_name} is already authorised. Revoke it first to change the terms.`,
+    );
     const id = randomUUID();
     await q.query(
-      `INSERT INTO brand_authorisations(id,brand_id,seller_id,kind,products,categories,territories,channels,ends_at,granted_by)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      `INSERT INTO brand_authorisations(id,brand_id,seller_id,kind,products,categories,territories,channels,ends_at,granted_by,branch_name)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
       [
         id,
         b.id,
@@ -208,6 +221,7 @@ export function createBrandsService(deps: AppDeps) {
         JSON.stringify(d.channels),
         d.ends_at,
         u.id,
+        d.branch_name || null,
       ],
     );
     await audit(q, u.id, 'brand.authorise', id, {
@@ -305,6 +319,31 @@ export function createBrandsService(deps: AppDeps) {
       [i.params.id],
     );
     return { badge: await listingBadge(db, i.params.id), product: product || null };
+  }
+
+  /**
+   * A brand's branches: every shop it currently runs or authorises, so buyers can find the
+   * nearest one (for chains like a supermarket with many branches).
+   */
+  async function branches(_u: any, i: RequestInput) {
+    const [b] = await db.query("SELECT id,name FROM brands WHERE id=$1 AND status='APPROVED'", [
+      i.params.id,
+    ]);
+    ensure(b, 404, 'NOT_FOUND', 'Brand not found.');
+    const rows = await db.query(
+      `SELECT DISTINCT ON (s.user_id) s.user_id AS seller_id,s.business_name,a.branch_name,a.kind,s.city,s.area,s.state
+       FROM brand_authorisations a JOIN sellers s ON s.user_id=a.seller_id AND s.status='APPROVED'
+       JOIN users su ON su.id=s.user_id AND su.status='ACTIVE'
+       WHERE a.brand_id=$1 AND a.status='ACTIVE' AND a.starts_at<=current_date AND a.ends_at>=current_date
+       ORDER BY s.user_id,(a.kind='OFFICIAL_STORE') DESC`,
+      [b.id],
+    );
+    rows.sort((x, y) =>
+      `${x.state}${x.city}${x.branch_name || x.business_name}`.localeCompare(
+        `${y.state}${y.city}${y.branch_name || y.business_name}`,
+      ),
+    );
+    return { brand: b, branches: rows };
   }
 
   // ---- Reports ----
@@ -429,6 +468,7 @@ export function createBrandsService(deps: AppDeps) {
     myAuthorisations,
     setListingBrand,
     badge,
+    branches,
     report,
     adminList,
     review,

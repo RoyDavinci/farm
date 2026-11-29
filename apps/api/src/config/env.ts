@@ -68,6 +68,8 @@ export const envSchema = z.object({
   PAYOUT_PROVIDER: str(),
   // Email & one-time codes
   OTP_SECRET: str(),
+  // Staff (admin) sign-in needs an authenticator-app code too. On by default in production.
+  STAFF_MFA: z.enum(['required', 'off', '']).optional(),
   MAIL_MODE: z.enum(['smtp', 'file', '']).optional(),
   MAIL_FROM: str(),
   SMTP_HOST: str(),

@@ -36,6 +36,12 @@ export function authenticate(db: Database): RequestHandler {
     });
     ensure(session, 401, 'SESSION_EXPIRED', 'Your session has expired. Please sign in.');
     const member = publicUser(session.user);
+    // For the staff sign-in check (middleware/require-staff.ts).
+    res.locals.session = {
+      id: session.id,
+      mfa_at: (session as any).mfa_at as Date | null,
+      mfa_enrolled: !!(session.user as any).totp_enabled_at,
+    };
     // The app sends a per-install id; it links accounts that share a phone (fraud checks).
     const deviceId = String(req.headers['x-device-id'] || '');
     if (/^[A-Za-z0-9-]{8,64}$/.test(deviceId))
