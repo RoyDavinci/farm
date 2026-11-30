@@ -200,7 +200,7 @@ export default function VoucherCard() {
             </Text>
             <Badge status={v.status} />
           </View>
-          {v.code && <Text style={s.pickupCode}>{v.code}</Text>}
+          {!!v.code && <Text style={s.pickupCode}>{v.code}</Text>}
           {v.status === 'PENDING_PAYMENT' && (
             <>
               <Text style={s.small}>

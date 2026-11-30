@@ -38,7 +38,7 @@ export default function DeliveryProgressPanel({
   return (
     <View style={s.locationBox}>
       <Text style={s.bold}>Delivery progress</Text>
-      {error && <Text style={s.fine}>{error}</Text>}
+      {!!error && <Text style={s.fine}>{error}</Text>}
       {data && (
         <>
           <Text style={s.body}>{data.stage.toLowerCase().replaceAll('_', ' ')}</Text>

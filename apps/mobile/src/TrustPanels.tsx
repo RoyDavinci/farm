@@ -57,7 +57,7 @@ export function SellerTrust({ sellerId }: { sellerId: string }) {
           ))}
         </>
       )}
-      {error && <Text style={s.error}>{error}</Text>}
+      {!!error && <Text style={s.error}>{error}</Text>}
     </View>
   );
 }
@@ -128,7 +128,7 @@ export function ReviewForm({ bookingId }: { bookingId: string }) {
           </Pressable>
         </>
       )}
-      {error && <Text style={s.error}>{error}</Text>}
+      {!!error && <Text style={s.error}>{error}</Text>}
     </View>
   );
 }

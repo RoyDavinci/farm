@@ -478,7 +478,7 @@ export default function DiscoveryPanel({
         ))}
       </View>
 
-      {error && (
+      {!!error && (
         <Text accessibilityRole="alert" style={s.error}>
           {error}
         </Text>

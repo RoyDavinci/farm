@@ -608,7 +608,7 @@ function Section({
           {n !== undefined && <Text style={f.step}>{n}</Text>}
           <Text style={f.title}>{title}</Text>
         </View>
-        {hint && <Text style={s.fine}>{hint}</Text>}
+        {!!hint && <Text style={s.fine}>{hint}</Text>}
       </View>
       {children}
     </View>

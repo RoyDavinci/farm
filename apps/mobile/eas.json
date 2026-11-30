@@ -27,8 +27,8 @@
     "production": {
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://api.example.com/v1",
-        "EXPO_PUBLIC_WEB_URL": "https://example.com"
+        "EXPO_PUBLIC_API_URL": "https://api.ahiamarketplace.com/v1",
+        "EXPO_PUBLIC_WEB_URL": "https://app.ahiamarketplace.com"
       },
       "environment": "production"
     }

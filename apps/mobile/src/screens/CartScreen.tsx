@@ -157,7 +157,7 @@ export default function CartScreen({ onChanged }: { onChanged: () => void }) {
           <Text style={styles.total}>{money(cart.total_kobo)}</Text>
         </View>
         <Text style={styles.notice}>{cart.notice}</Text>
-        {blocked && (
+        {!!blocked && (
           <Text style={styles.problem}>
             Fix or remove the items marked above before sending your requests.
           </Text>

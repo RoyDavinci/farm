@@ -50,7 +50,7 @@ export default function AccountPanel({
   }
   return (
     <View style={{ gap: 18 }}>
-      {error && (
+      {!!error && (
         <Text accessibilityRole="alert" style={s.error}>
           {error}
         </Text>

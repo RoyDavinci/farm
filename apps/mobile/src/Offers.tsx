@@ -282,7 +282,7 @@ export function GroupCard({ g, onChanged }: { g: any; onChanged: () => void }) {
       {g.joined && (
         <GroupChat groupId={g.id} canSend={['OPEN', 'ORDERED', 'DONE'].includes(g.status)} />
       )}
-      {g.note && <Text style={s.small}>“{g.note}”</Text>}
+      {!!g.note && <Text style={s.small}>“{g.note}”</Text>}
       {g.is_creator && g.status === 'ORDERED' && (
         <Text style={s.small}>
           You collect for the group{g.pickup_code ? ` · pickup code ${g.pickup_code}` : ''}.

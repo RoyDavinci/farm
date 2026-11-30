@@ -12,11 +12,17 @@ import {
   remember,
   setOffline,
 } from './offline';
-export const API_URL =
+const configuredApi =
   process.env.EXPO_PUBLIC_API_URL ||
   // On Render the API's hostname arrives as EXPO_PUBLIC_API_HOST (inlined at build time).
   (process.env.EXPO_PUBLIC_API_HOST ? `https://${process.env.EXPO_PUBLIC_API_HOST}/v1` : '') ||
-  (Platform.OS === 'android' ? 'http://10.0.2.2:4000/v1' : 'http://localhost:4000/v1');
+  'http://localhost:4000/v1';
+// In the Android emulator "localhost" is the emulator itself; the computer running the API is
+// 10.0.2.2. A real phone needs the computer's network address or the test server instead.
+export const API_URL =
+  Platform.OS === 'android'
+    ? configuredApi.replace(/\/\/(localhost|127\.0\.0\.1)(?=[:/]|$)/, '//10.0.2.2')
+    : configuredApi;
 let expiredHandler: () => void = () => {};
 export function onSessionExpired(handler: () => void) {
   expiredHandler = handler;

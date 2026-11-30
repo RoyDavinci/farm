@@ -90,7 +90,7 @@ export default function CommunityScreen({
     <View style={s.container}>
       <Text style={s.eyebrow}>KEEP YOUR MARKET CLOSE</Text>
       <Text style={s.heading}>Your inbox</Text>
-      {error && (
+      {!!error && (
         <Text accessibilityRole="alert" style={s.error}>
           {error}
         </Text>

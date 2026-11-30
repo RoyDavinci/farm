@@ -69,7 +69,7 @@ export default function ProfileDetailsPanel({ subject }: { subject: 'seller' | '
             Address or driver-detail changes require review. Badges reflect accepted evidence, not
             simply filled fields.
           </Text>
-          {error && <Text style={s.fine}>{error}</Text>}
+          {!!error && <Text style={s.fine}>{error}</Text>}
           <View style={s.chipWrap}>
             {Object.entries(badges).map(([key, verified]) => (
               <Chip

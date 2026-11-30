@@ -480,7 +480,7 @@ function BulkRequests({ isSeller }: { isSeller: boolean }) {
           </Text>
         </Pressable>
       ))}
-      {detail && (
+      {!!detail && (
         <View style={styles.result}>
           <Text style={styles.value}>Quotes for {detail.title}</Text>
           {!detail.quotes.length && <Text style={styles.meta}>No quotes yet.</Text>}

@@ -92,7 +92,7 @@ export default function BookingSupport({
           </Pressable>
         )}
       </View>
-      {error && (
+      {!!error && (
         <Text accessibilityRole="alert" style={s.error}>
           {error}
         </Text>

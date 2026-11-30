@@ -43,7 +43,7 @@ export function LocationPicker({ value, onChange }: { value: Pin; onChange: (v: 
         Use your collection point, not a buyer’s location. Public discovery shows an approximate
         area; accepted bookings receive this exact pin.
       </Text>
-      {error && <Text style={s.error}>{error}</Text>}
+      {!!error && <Text style={s.error}>{error}</Text>}
       <View style={s.row}>
         <Pressable disabled={busy} onPress={() => void locate()}>
           <Text style={s.link}>{busy ? 'Locating…' : 'Use my current location'}</Text>
@@ -210,7 +210,7 @@ export function SellerLocationPanel({
             onChangeText={setReason}
             placeholder="Reason for this location change"
           />
-          {error && <Text style={s.error}>{error}</Text>}
+          {!!error && <Text style={s.error}>{error}</Text>}
           <Pressable
             disabled={
               busy ||

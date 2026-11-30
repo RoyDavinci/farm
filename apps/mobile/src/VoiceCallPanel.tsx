@@ -236,7 +236,7 @@ export default function VoiceCallPanel({
         {config.notice} Microphone access begins only after you start or accept. Leaving the app
         ends audio.
       </Text>
-      {error && <Text style={s.fine}>{error}</Text>}
+      {!!error && <Text style={s.fine}>{error}</Text>}
       {!call ? (
         <Button secondary title="Start voice call" disabled={busy} onPress={() => void start()} />
       ) : (

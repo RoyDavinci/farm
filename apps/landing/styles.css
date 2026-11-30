@@ -1299,7 +1299,136 @@ p {
 }
 
 /* ---------- Responsive ---------- */
+
+/* ---------- Market ways and More than shopping: capability cards ---------- */
+.ways {
+  padding: 110px 0 60px;
+}
+.one-app {
+  padding: 100px 0;
+  background: var(--green-mist);
+}
+.cap-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+}
+.cap {
+  padding: 28px 26px;
+  border-radius: var(--radius);
+  background: #fff;
+  border: 1px solid var(--line);
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s;
+}
+.cap:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 22px 40px -26px rgba(12, 58, 37, 0.45);
+}
+.ways .cap {
+  background: var(--green-mist);
+}
+.cap-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: #fff;
+  font-size: 26px;
+  margin-bottom: 18px;
+  box-shadow: 0 8px 18px -10px rgba(12, 58, 37, 0.4);
+}
+.cap h3 {
+  margin-bottom: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.cap p {
+  color: var(--muted);
+  font-size: 15.5px;
+}
+.tag {
+  font-family: var(--body);
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #7a4d00;
+  background: var(--amber-soft);
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+
+/* ---------- Ahia Official ---------- */
+.official {
+  padding: 40px 0 100px;
+}
+.official-card {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: 50px;
+  align-items: center;
+  padding: 50px;
+  border-radius: 28px;
+  background:
+    radial-gradient(500px 260px at 100% 0%, rgba(245, 165, 36, 0.22), transparent 60%),
+    var(--amber-soft);
+  border: 1px solid #f3dcae;
+}
+.official-card .ticks {
+  margin: 0;
+}
+
+/* ---------- Safety ---------- */
+.safety {
+  background:
+    radial-gradient(800px 400px at 15% 0%, rgba(46, 160, 104, 0.28), transparent 60%),
+    var(--green-deep);
+  color: #fff;
+  padding: 100px 0;
+}
+.safety h2 {
+  color: #fff;
+}
+.safety .sub {
+  color: rgba(228, 243, 234, 0.8);
+}
+.safe-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+.safe {
+  padding: 26px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.safe h4 {
+  color: #fff;
+  font-size: 1.15rem;
+  margin-bottom: 8px;
+}
+.safe p {
+  color: rgba(228, 243, 234, 0.78);
+  font-size: 15px;
+}
+
 @media (max-width: 1040px) {
+  .cap-grid,
+  .safe-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .official-card {
+    grid-template-columns: 1fr;
+    gap: 28px;
+    padding: 36px;
+  }
   .nav-links {
     display: none;
   }
@@ -1363,6 +1492,18 @@ p {
   }
 }
 @media (max-width: 560px) {
+  .cap-grid,
+  .safe-grid {
+    grid-template-columns: 1fr;
+  }
+  .official-card {
+    padding: 26px 20px;
+  }
+  .ways,
+  .one-app,
+  .safety {
+    padding: 70px 0;
+  }
   body {
     font-size: 16px;
   }

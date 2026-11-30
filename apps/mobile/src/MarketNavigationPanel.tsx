@@ -36,7 +36,7 @@ export default function MarketNavigationPanel({ bookingId }: { bookingId: string
           }
         }}
       />
-      {error && <Text style={s.fine}>{error}</Text>}
+      {!!error && <Text style={s.fine}>{error}</Text>}
       {map && (
         <>
           <Text style={s.bold}>{map.market.name}</Text>
