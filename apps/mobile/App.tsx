@@ -24,6 +24,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { KeyboardScroll } from './src/KeyboardScroll';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   actAsSeller,
@@ -592,7 +593,7 @@ function Main() {
             </Pressable>
           </View>
         </View>
-        <ScrollView
+        <KeyboardScroll
           ref={scrollRef as any}
           onScroll={(e) => {
             scrollY.current = e.nativeEvent.contentOffset.y;
@@ -643,7 +644,7 @@ function Main() {
             {screen}
           </FadeIn>
           <Text style={s.bottomNote}>{t('footer.note')}</Text>
-        </ScrollView>
+        </KeyboardScroll>
         <Modal
           visible={!!popup}
           transparent

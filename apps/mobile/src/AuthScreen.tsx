@@ -11,6 +11,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { KeyboardScroll } from './KeyboardScroll';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { deviceToken, rememberDevice, saveSession } from './api';
 import { request } from './request';
@@ -147,332 +148,325 @@ export default function AuthScreen({ onSignedIn }: { onSignedIn: (user: any) => 
   }
   return (
     <SafeAreaView style={s.safe}>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-          <Brand size={34} />
-          <View style={s.hero}>
-            <Text style={s.eyebrow}>BUY, SELL & DELIVER ACROSS NIGERIA</Text>
-            <Text style={s.heading}>
-              {challenge
-                ? challenge.channel === 'sms'
-                  ? 'Check your messages.'
-                  : 'Check your inbox.'
-                : mode === 'reset'
-                  ? 'A fresh start.'
-                  : 'Find it.\nBuy it nearby.'}
-            </Text>
-            <Text style={s.body}>
-              {challenge
-                ? `Enter the six-digit code ${challenge.channel === 'sms' ? 'texted' : 'sent'} to ${challenge.email}. It expires in 10 minutes.`
-                : mode === 'reset'
-                  ? 'We’ll email you a code to reset your password.'
-                  : 'Buy and sell locally. Sign in with your email or phone number.'}
-            </Text>
+      <KeyboardScroll style={{ flex: 1 }} contentContainerStyle={s.content}>
+        <Brand size={34} />
+        <View style={s.hero}>
+          <Text style={s.eyebrow}>BUY, SELL & DELIVER ACROSS NIGERIA</Text>
+          <Text style={s.heading}>
+            {challenge
+              ? challenge.channel === 'sms'
+                ? 'Check your messages.'
+                : 'Check your inbox.'
+              : mode === 'reset'
+                ? 'A fresh start.'
+                : 'Find it.\nBuy it nearby.'}
+          </Text>
+          <Text style={s.body}>
+            {challenge
+              ? `Enter the six-digit code ${challenge.channel === 'sms' ? 'texted' : 'sent'} to ${challenge.email}. It expires in 10 minutes.`
+              : mode === 'reset'
+                ? 'We’ll email you a code to reset your password.'
+                : 'Buy and sell locally. Sign in with your email or phone number.'}
+          </Text>
+        </View>
+        {error ? (
+          <View accessibilityRole="alert" style={s.error}>
+            <Text style={s.errorText}>{error}</Text>
           </View>
-          {error ? (
-            <View accessibilityRole="alert" style={s.error}>
-              <Text style={s.errorText}>{error}</Text>
-            </View>
-          ) : null}
-          {notice ? (
-            <Text accessibilityRole="alert" style={s.notice}>
-              {notice}
-            </Text>
-          ) : null}
-          {challenge ? (
-            <>
-              {challenge.delivery === 'development_file' && (
-                <Text style={s.hint}>
-                  {challenge.channel === 'sms'
-                    ? 'Development mode: the text is saved as a file in apps/api/.data/ahia/sms.'
-                    : 'Development mode: the email is saved as an .eml file in apps/api/.data/ahia/mail. SMTP delivery is not configured yet.'}
-                </Text>
-              )}
-              {field(
-                challenge.channel === 'sms'
-                  ? 'Code from the text message'
-                  : 'Email verification code',
-                code,
-                setCode,
-                {
-                  keyboardType: 'number-pad',
-                  maxLength: 6,
-                  textContentType: 'oneTimeCode',
-                  autoComplete: 'one-time-code',
-                  placeholder: '123456',
-                },
-              )}
-              {mode === 'reset' &&
-                field('New password', newPassword, setNewPassword, {
-                  secureTextEntry: true,
-                  placeholder: 'At least 10 characters',
-                  autoComplete: 'new-password',
-                })}
-              {mode === 'reset' &&
-                field('Confirm new password', passwordAgain, setPasswordAgain, {
-                  secureTextEntry: true,
-                  placeholder: 'Type it again',
-                  autoComplete: 'new-password',
-                })}
-              <Pressable
-                style={[s.button, busy && { opacity: 0.5 }]}
-                disabled={busy || !/^\d{6}$/.test(code)}
-                onPress={() =>
-                  void run(async () => {
-                    if (mode === 'reset' && newPassword !== passwordAgain)
-                      throw new Error('The two passwords don’t match.');
-                    const d = await request('post', '/auth/otp/verify', {
-                      body: {
-                        challenge_id: challenge.challenge_id,
-                        code,
-                        ...(mode === 'reset' ? { new_password: newPassword } : {}),
-                      },
-                    });
-                    if ('password_reset' in d) {
-                      switchMode('login');
-                      setNotice('Password reset. Sign in with your new password.');
-                      return;
-                    }
-                    if (d.device_token)
-                      await rememberDevice(loginId(challenge.email), d.device_token);
-                    await saveSession(d);
-                    await onSignedIn(d.user);
-                  })
-                }
-              >
-                <Text style={s.buttonText}>
-                  {busy
-                    ? 'Verifying…'
-                    : mode === 'reset'
-                      ? 'Reset password'
-                      : 'Verify and continue →'}
-                </Text>
-              </Pressable>
-              <Pressable
-                disabled={busy || seconds > 0}
-                onPress={() =>
-                  void run(async () => {
-                    await request('post', '/auth/otp/resend', {
-                      body: { challenge_id: challenge.challenge_id },
-                    });
-                    setResendAt(Date.now() + 60000);
-                    setCode('');
-                    setNotice('A new code has been sent.');
-                  })
-                }
-              >
-                <Text style={s.link}>
-                  {seconds ? `Resend available in ${seconds}s` : 'Send another code'}
-                </Text>
-              </Pressable>
-              <Pressable
-                disabled={busy}
-                onPress={() => {
-                  setChallenge(null);
+        ) : null}
+        {notice ? (
+          <Text accessibilityRole="alert" style={s.notice}>
+            {notice}
+          </Text>
+        ) : null}
+        {challenge ? (
+          <>
+            {challenge.delivery === 'development_file' && (
+              <Text style={s.hint}>
+                {challenge.channel === 'sms'
+                  ? 'Development mode: the text is saved as a file in apps/api/.data/ahia/sms.'
+                  : 'Development mode: the email is saved as an .eml file in apps/api/.data/ahia/mail. SMTP delivery is not configured yet.'}
+              </Text>
+            )}
+            {field(
+              challenge.channel === 'sms'
+                ? 'Code from the text message'
+                : 'Email verification code',
+              code,
+              setCode,
+              {
+                keyboardType: 'number-pad',
+                maxLength: 6,
+                textContentType: 'oneTimeCode',
+                autoComplete: 'one-time-code',
+                placeholder: '123456',
+              },
+            )}
+            {mode === 'reset' &&
+              field('New password', newPassword, setNewPassword, {
+                secureTextEntry: true,
+                placeholder: 'At least 10 characters',
+                autoComplete: 'new-password',
+              })}
+            {mode === 'reset' &&
+              field('Confirm new password', passwordAgain, setPasswordAgain, {
+                secureTextEntry: true,
+                placeholder: 'Type it again',
+                autoComplete: 'new-password',
+              })}
+            <Pressable
+              style={[s.button, busy && { opacity: 0.5 }]}
+              disabled={busy || !/^\d{6}$/.test(code)}
+              onPress={() =>
+                void run(async () => {
+                  if (mode === 'reset' && newPassword !== passwordAgain)
+                    throw new Error('The two passwords don’t match.');
+                  const d = await request('post', '/auth/otp/verify', {
+                    body: {
+                      challenge_id: challenge.challenge_id,
+                      code,
+                      ...(mode === 'reset' ? { new_password: newPassword } : {}),
+                    },
+                  });
+                  if ('password_reset' in d) {
+                    switchMode('login');
+                    setNotice('Password reset. Sign in with your new password.');
+                    return;
+                  }
+                  if (d.device_token)
+                    await rememberDevice(loginId(challenge.email), d.device_token);
+                  await saveSession(d);
+                  await onSignedIn(d.user);
+                })
+              }
+            >
+              <Text style={s.buttonText}>
+                {busy
+                  ? 'Verifying…'
+                  : mode === 'reset'
+                    ? 'Reset password'
+                    : 'Verify and continue →'}
+              </Text>
+            </Pressable>
+            <Pressable
+              disabled={busy || seconds > 0}
+              onPress={() =>
+                void run(async () => {
+                  await request('post', '/auth/otp/resend', {
+                    body: { challenge_id: challenge.challenge_id },
+                  });
+                  setResendAt(Date.now() + 60000);
                   setCode('');
-                  setError('');
-                }}
-              >
-                <Text style={s.link}>← Start again</Text>
-              </Pressable>
-            </>
-          ) : (
-            <>
-              {mode !== 'reset' && (
-                <View style={s.tabs}>
-                  {(['login', 'register'] as const).map((m) => (
-                    <Pressable
-                      key={m}
-                      disabled={busy}
-                      style={[s.tab, mode === m && s.active]}
-                      onPress={() => switchMode(m)}
-                    >
-                      <Text style={s.label}>
-                        {m === 'login' ? 'Welcome back' : 'Create account'}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-              )}
-              {mode === 'login' && fingerprint && (
-                <>
+                  setNotice('A new code has been sent.');
+                })
+              }
+            >
+              <Text style={s.link}>
+                {seconds ? `Resend available in ${seconds}s` : 'Send another code'}
+              </Text>
+            </Pressable>
+            <Pressable
+              disabled={busy}
+              onPress={() => {
+                setChallenge(null);
+                setCode('');
+                setError('');
+              }}
+            >
+              <Text style={s.link}>← Start again</Text>
+            </Pressable>
+          </>
+        ) : (
+          <>
+            {mode !== 'reset' && (
+              <View style={s.tabs}>
+                {(['login', 'register'] as const).map((m) => (
                   <Pressable
-                    accessibilityRole="button"
-                    style={[s.button, busy && { opacity: 0.5 }]}
+                    key={m}
                     disabled={busy}
-                    onPress={() =>
-                      void run(async () => {
-                        const d = await fingerprintSignIn();
-                        if (!d) return;
-                        await saveSession(d);
-                        await onSignedIn(d.user);
-                      }).finally(() =>
-                        savedFingerprintLogin().then((v) =>
-                          setFingerprint(v ? { name: v.name } : null),
-                        ),
-                      )
-                    }
+                    style={[s.tab, mode === m && s.active]}
+                    onPress={() => switchMode(m)}
                   >
-                    <Text style={s.buttonText}>👆 Sign in as {fingerprint.name}</Text>
+                    <Text style={s.label}>{m === 'login' ? 'Welcome back' : 'Create account'}</Text>
                   </Pressable>
-                  <Text style={[s.pinNote, { textAlign: 'center' }]}>
-                    or use your email or phone and password
-                  </Text>
-                </>
-              )}
-              {mode === 'register' && (
-                <>
-                  {field('Your name', form.name, (v) => setForm({ ...form, name: v }), {
-                    autoComplete: 'name',
-                  })}
-                  {field('Phone number', form.phone, (v) => setForm({ ...form, phone: v }), {
-                    keyboardType: 'phone-pad',
-                    autoComplete: 'tel',
-                    placeholder: 'e.g. 0803 123 4567',
-                  })}
-                </>
-              )}
-              {field(
-                mode === 'register' ? 'Email (optional)' : 'Email or phone number',
-                form.email,
-                (v) => setForm({ ...form, email: v }),
-                {
-                  autoCapitalize: 'none',
-                  keyboardType: mode === 'register' ? 'email-address' : 'default',
-                  autoComplete: mode === 'register' ? 'email' : 'username',
-                  placeholder:
-                    mode === 'register' ? 'No email? Leave it empty' : 'you@email.com or 0803…',
-                },
-              )}
-              {mode === 'register' && !form.email.trim() && (
-                <Text style={s.pinNote}>
-                  No email is fine: you’ll sign in with your phone number. Add an email to get
-                  receipts and to reset your password easily.
+                ))}
+              </View>
+            )}
+            {mode === 'login' && fingerprint && (
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  style={[s.button, busy && { opacity: 0.5 }]}
+                  disabled={busy}
+                  onPress={() =>
+                    void run(async () => {
+                      const d = await fingerprintSignIn();
+                      if (!d) return;
+                      await saveSession(d);
+                      await onSignedIn(d.user);
+                    }).finally(() =>
+                      savedFingerprintLogin().then((v) =>
+                        setFingerprint(v ? { name: v.name } : null),
+                      ),
+                    )
+                  }
+                >
+                  <Text style={s.buttonText}>👆 Sign in as {fingerprint.name}</Text>
+                </Pressable>
+                <Text style={[s.pinNote, { textAlign: 'center' }]}>
+                  or use your email or phone and password
                 </Text>
-              )}
-              {mode !== 'reset' &&
-                field('Password', form.password, (v) => setForm({ ...form, password: v }), {
-                  secureTextEntry: true,
-                  placeholder: 'At least 10 characters',
-                  autoComplete: mode === 'login' ? 'current-password' : 'new-password',
+              </>
+            )}
+            {mode === 'register' && (
+              <>
+                {field('Your name', form.name, (v) => setForm({ ...form, name: v }), {
+                  autoComplete: 'name',
                 })}
-              {mode === 'register' &&
-                field('Confirm password', passwordAgain, setPasswordAgain, {
-                  secureTextEntry: true,
-                  placeholder: 'Type it again',
-                  autoComplete: 'new-password',
+                {field('Phone number', form.phone, (v) => setForm({ ...form, phone: v }), {
+                  keyboardType: 'phone-pad',
+                  autoComplete: 'tel',
+                  placeholder: 'e.g. 0803 123 4567',
                 })}
-              {mode === 'register' && (
-                <>
-                  {field('Transaction PIN (4 digits)', pin, (v) => setPin(v.replace(/\D/g, '')), {
+              </>
+            )}
+            {field(
+              mode === 'register' ? 'Email (optional)' : 'Email or phone number',
+              form.email,
+              (v) => setForm({ ...form, email: v }),
+              {
+                autoCapitalize: 'none',
+                keyboardType: mode === 'register' ? 'email-address' : 'default',
+                autoComplete: mode === 'register' ? 'email' : 'username',
+                placeholder:
+                  mode === 'register' ? 'No email? Leave it empty' : 'you@email.com or 0803…',
+              },
+            )}
+            {mode === 'register' && !form.email.trim() && (
+              <Text style={s.pinNote}>
+                No email is fine: you’ll sign in with your phone number. Add an email to get
+                receipts and to reset your password easily.
+              </Text>
+            )}
+            {mode !== 'reset' &&
+              field('Password', form.password, (v) => setForm({ ...form, password: v }), {
+                secureTextEntry: true,
+                placeholder: 'At least 10 characters',
+                autoComplete: mode === 'login' ? 'current-password' : 'new-password',
+              })}
+            {mode === 'register' &&
+              field('Confirm password', passwordAgain, setPasswordAgain, {
+                secureTextEntry: true,
+                placeholder: 'Type it again',
+                autoComplete: 'new-password',
+              })}
+            {mode === 'register' && (
+              <>
+                {field('Transaction PIN (4 digits)', pin, (v) => setPin(v.replace(/\D/g, '')), {
+                  secureTextEntry: true,
+                  keyboardType: 'number-pad',
+                  maxLength: 4,
+                  placeholder: 'Needed to withdraw money',
+                })}
+                {field(
+                  'Confirm transaction PIN',
+                  pinAgain,
+                  (v) => setPinAgain(v.replace(/\D/g, '')),
+                  {
                     secureTextEntry: true,
                     keyboardType: 'number-pad',
                     maxLength: 4,
-                    placeholder: 'Needed to withdraw money',
-                  })}
-                  {field(
-                    'Confirm transaction PIN',
-                    pinAgain,
-                    (v) => setPinAgain(v.replace(/\D/g, '')),
-                    {
-                      secureTextEntry: true,
-                      keyboardType: 'number-pad',
-                      maxLength: 4,
-                    },
-                  )}
+                  },
+                )}
+                <Text style={s.pinNote}>
+                  You’ll enter this PIN whenever you withdraw money or change your bank account, so
+                  nobody else can move your money.
+                </Text>
+                {field('Invite code (optional)', referral, (v) => setReferral(v.toUpperCase()), {
+                  autoCapitalize: 'characters',
+                  maxLength: 13,
+                  placeholder: 'A friend’s Ahia ID, e.g. AH-48213957',
+                })}
+                {!!inviter && (
                   <Text style={s.pinNote}>
-                    You’ll enter this PIN whenever you withdraw money or change your bank account,
-                    so nobody else can move your money.
+                    🎁 Invited by {inviter}. You both get a reward after your first order.
                   </Text>
-                  {field('Invite code (optional)', referral, (v) => setReferral(v.toUpperCase()), {
-                    autoCapitalize: 'characters',
-                    maxLength: 13,
-                    placeholder: 'A friend’s Ahia ID, e.g. AH-48213957',
-                  })}
-                  {!!inviter && (
-                    <Text style={s.pinNote}>
-                      🎁 Invited by {inviter}. You both get a reward after your first order.
-                    </Text>
-                  )}
-                </>
-              )}
-              <Pressable
-                style={[s.button, busy && { opacity: 0.5 }]}
-                disabled={busy}
-                onPress={() =>
-                  void run(async () => {
-                    const d =
-                      mode === 'register'
-                        ? await (() => {
-                            if (!/^\d{4}$/.test(pin))
-                              throw new Error('Choose a 4-digit transaction PIN.');
-                            if (form.password !== passwordAgain)
-                              throw new Error('The two passwords don’t match.');
-                            if (pin !== pinAgain) throw new Error('The two PINs don’t match.');
-                            return request('post', '/auth/register', {
-                              body: {
-                                name: form.name,
-                                phone: form.phone,
-                                password: form.password,
-                                ...(form.email.trim() ? { email: form.email.trim() } : {}),
-                                transaction_pin: pin,
-                                ...(referral.trim() ? { referral_code: referral.trim() } : {}),
-                              } as any,
-                            });
-                          })()
-                        : mode === 'reset'
-                          ? await request('post', '/auth/password/forgot', {
-                              body: { login: form.email } as any,
-                            })
-                          : await request('post', '/auth/login', {
-                              body: {
-                                login: form.email,
-                                password: form.password,
-                                device_token: await deviceToken(loginId(form.email)),
-                              } as any,
-                            });
-                    // Signed straight in: a remembered device, or a phone-only account while
-                    // text messages aren't available.
-                    if ('token' in (d as any)) {
-                      const signedIn = d as any;
-                      if (signedIn.device_token)
-                        await rememberDevice(
-                          loginId(mode === 'register' ? form.phone : form.email),
-                          signedIn.device_token,
-                        );
-                      await saveSession(signedIn);
-                      await onSignedIn(signedIn.user);
-                      return;
-                    }
-                    setChallenge(d);
-                    setResendAt(Date.now() + 60000);
-                    setCode('');
-                  })
-                }
-              >
-                <Text style={s.buttonText}>
-                  {busy ? 'Sending code…' : mode === 'reset' ? 'Send recovery code' : 'Continue →'}
-                </Text>
-              </Pressable>
-              <Pressable
-                disabled={busy}
-                onPress={() => switchMode(mode === 'reset' ? 'login' : 'reset')}
-              >
-                <Text style={s.link}>
-                  {mode === 'reset' ? '← Back to sign in' : 'Forgot your password?'}
-                </Text>
-              </Pressable>
-            </>
-          )}
-          <Text style={s.fine}>
-            One account to shop and sell. Your private collection address is only shared after an
-            accepted booking.
-          </Text>
-        </ScrollView>
-      </KeyboardAvoidingView>
+                )}
+              </>
+            )}
+            <Pressable
+              style={[s.button, busy && { opacity: 0.5 }]}
+              disabled={busy}
+              onPress={() =>
+                void run(async () => {
+                  const d =
+                    mode === 'register'
+                      ? await (() => {
+                          if (!/^\d{4}$/.test(pin))
+                            throw new Error('Choose a 4-digit transaction PIN.');
+                          if (form.password !== passwordAgain)
+                            throw new Error('The two passwords don’t match.');
+                          if (pin !== pinAgain) throw new Error('The two PINs don’t match.');
+                          return request('post', '/auth/register', {
+                            body: {
+                              name: form.name,
+                              phone: form.phone,
+                              password: form.password,
+                              ...(form.email.trim() ? { email: form.email.trim() } : {}),
+                              transaction_pin: pin,
+                              ...(referral.trim() ? { referral_code: referral.trim() } : {}),
+                            } as any,
+                          });
+                        })()
+                      : mode === 'reset'
+                        ? await request('post', '/auth/password/forgot', {
+                            body: { login: form.email } as any,
+                          })
+                        : await request('post', '/auth/login', {
+                            body: {
+                              login: form.email,
+                              password: form.password,
+                              device_token: await deviceToken(loginId(form.email)),
+                            } as any,
+                          });
+                  // Signed straight in: a remembered device, or a phone-only account while
+                  // text messages aren't available.
+                  if ('token' in (d as any)) {
+                    const signedIn = d as any;
+                    if (signedIn.device_token)
+                      await rememberDevice(
+                        loginId(mode === 'register' ? form.phone : form.email),
+                        signedIn.device_token,
+                      );
+                    await saveSession(signedIn);
+                    await onSignedIn(signedIn.user);
+                    return;
+                  }
+                  setChallenge(d);
+                  setResendAt(Date.now() + 60000);
+                  setCode('');
+                })
+              }
+            >
+              <Text style={s.buttonText}>
+                {busy ? 'Sending code…' : mode === 'reset' ? 'Send recovery code' : 'Continue →'}
+              </Text>
+            </Pressable>
+            <Pressable
+              disabled={busy}
+              onPress={() => switchMode(mode === 'reset' ? 'login' : 'reset')}
+            >
+              <Text style={s.link}>
+                {mode === 'reset' ? '← Back to sign in' : 'Forgot your password?'}
+              </Text>
+            </Pressable>
+          </>
+        )}
+        <Text style={s.fine}>
+          One account to shop and sell. Your private collection address is only shared after an
+          accepted booking.
+        </Text>
+      </KeyboardScroll>
     </SafeAreaView>
   );
 }

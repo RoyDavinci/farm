@@ -11,6 +11,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { KeyboardScroll } from './KeyboardScroll';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { money, type Listing } from '@ahia/shared';
@@ -139,7 +140,7 @@ export default function StatusComposer({
           <View style={{ width: 28 }} />
         </View>
 
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <KeyboardScroll contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           {listings && !listings.length ? (
             <View style={styles.empty}>
               <Text style={styles.emptyTitle}>Add a product first</Text>
@@ -256,7 +257,7 @@ export default function StatusComposer({
               </Text>
             </>
           )}
-        </ScrollView>
+        </KeyboardScroll>
       </SafeAreaView>
     </Modal>
   );
