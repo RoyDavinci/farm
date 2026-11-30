@@ -12,6 +12,8 @@ export type TeamRole = 'STAFF' | 'MANAGER';
 const ownerOnly = [
   /^\/admin(\/|$)/,
   /^\/payouts(\/|$)/,
+  // A shop's team acts for the shop, not for the owner's delivery company.
+  /^\/(fleets|fleet-members)(\/|$)/,
   /^\/wallet(\/|$)/,
   /^\/me\/(sessions|subscriptions|blocks|teams|staff-mfa)(\/|$)/,
   /^\/me$/, // profile edits (reading /me is allowed below)

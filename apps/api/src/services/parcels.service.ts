@@ -17,6 +17,7 @@ import {
 } from './riders.service.js';
 import { haversineKm, createRouting } from './routing.service.js';
 import { regionalFare, loadInput } from './delivery-operations.service.js';
+import { earningsOwner } from './fleets.service.js';
 const point = z.object({
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
@@ -328,7 +329,7 @@ export function createParcelsService(deps: AppDeps) {
           const driverShare = Math.round((p.fare_kobo * (10000 - p.commission_bps)) / 10000);
           await ledger(q, p.id, [
             { account: 'parcel_escrow', owner: p.id, amount: -p.fare_kobo },
-            { account: 'seller_payable', owner: u.id, amount: driverShare },
+            { account: 'seller_payable', owner: await earningsOwner(q, u.id), amount: driverShare },
             { account: 'platform_revenue', amount: p.fare_kobo - driverShare },
           ]);
           await q.query(

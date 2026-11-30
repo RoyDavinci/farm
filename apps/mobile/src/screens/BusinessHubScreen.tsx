@@ -1,4 +1,5 @@
 import { BrandOwnerPanel } from '../Brands';
+import { FleetOwnerPanel } from '../Fleets';
 import { money } from '@ahia/shared';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -42,6 +43,7 @@ export default function BusinessHubScreen() {
         </Text>
       </View>
       <BrandOwnerPanel />
+      <FleetOwnerPanel />
       {isSeller && (
         <Section title="Your seller plan" open>
           <SellerPlans subs={subs} onChanged={loadSubs} />

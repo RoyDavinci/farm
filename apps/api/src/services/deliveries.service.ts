@@ -32,6 +32,7 @@ import { ledger, lockedBalance } from './ledger.service.js';
 import { plainMediaUrl } from '../lib/private-media.js';
 
 import { createRouting, haversineKm } from './routing.service.js';
+import { earningsOwner, fleetPaused } from './fleets.service.js';
 export { haversineKm, ROAD_FACTOR } from './routing.service.js';
 
 export function fareFor(
@@ -514,6 +515,13 @@ export function createDeliveriesService(deps: AppDeps) {
     ]);
     ensure(driver?.status === 'APPROVED', 403, 'DRIVER_NOT_APPROVED', 'Approved drivers only.');
     if (d.online) requireNotSuspended(driver);
+    const offDuty = d.online ? await fleetPaused(db, user.id) : null;
+    ensure(
+      !offDuty,
+      423,
+      'FLEET_OFF_DUTY',
+      `${offDuty} has taken you off duty. Ask them to put you back on duty to get jobs.`,
+    );
     ensure(
       !d.online || (d.latitude != null && d.longitude != null),
       400,
@@ -1094,10 +1102,15 @@ export function createDeliveriesService(deps: AppDeps) {
           await q.query('UPDATE deliveries SET partner_id=$1 WHERE id=$2', [partner.id, d.id]);
         const driverShare = Math.round((Number(d.fare_kobo) * (10000 - deliveryBps)) / 10000);
         if (!d.seller_released_at) await releaseToSeller(q, b);
-        // Driver earnings share the payable account, so drivers withdraw through payouts.
+        // Driver earnings share the payable account, so drivers withdraw through payouts. A fleet
+        // paid as a company receives its riders' earnings instead.
         await ledger(q, d.id, [
           { account: 'delivery_escrow', owner: d.id, amount: -Number(d.fare_kobo) },
-          { account: 'seller_payable', owner: d.driver_id, amount: driverShare },
+          {
+            account: 'seller_payable',
+            owner: await earningsOwner(q, d.driver_id),
+            amount: driverShare,
+          },
           { account: 'platform_revenue', amount: Number(d.fare_kobo) - driverShare },
         ]);
         await event(

@@ -85,6 +85,7 @@ function linkForKind(kind: string) {
     payment: 'wallet',
     payout: 'wallet',
     group_buy: 'home:groups',
+    fleet: 'business',
     request: 'account:requests',
   };
   return byKind[kind] || null;

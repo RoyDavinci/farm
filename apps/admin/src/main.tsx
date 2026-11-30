@@ -3,6 +3,7 @@ import ParcelsPage from './pages/ParcelsPage';
 import RidesPage from './pages/RidesPage';
 import VouchersPage from './pages/VouchersPage';
 import OffersPage from './pages/OffersPage';
+import FleetsPage from './pages/FleetsPage';
 import ShopCheckoutPage from './pages/ShopCheckoutPage';
 import ShippingPage from './pages/ShippingPage';
 import BrandsPage from './pages/BrandsPage';
@@ -82,6 +83,7 @@ import {
   Store,
   Wallet,
   KeyRound,
+  Building2,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -174,6 +176,7 @@ const pageArea: Record<Page, string> = {
   Revenue: 'revenue',
   Advertising: 'ads',
   'Delivery partners': 'delivery-partners',
+  Fleets: 'fleets',
   'Planner content': 'planner',
   Growth: 'subscriptions',
   Promotions: 'promotions',
@@ -223,6 +226,7 @@ const navGroups: { label: string; items: (readonly [Page, LucideIcon])[] }[] = [
       ['Rider integrity', UserX],
       ['Deliveries', Truck],
       ['Delivery partners', Handshake],
+      ['Fleets', Building2],
       ['Parcels', Boxes],
       ['Rides', Navigation],
       ['Shipping', Container],
@@ -571,6 +575,8 @@ function App() {
                       Revenue: 'Income by stream, revenue switches and promotion prices.',
                       Advertising: 'Adverts from local businesses and featured shops.',
                       'Delivery partners': 'Logistics companies, their riders and agreed rates.',
+                      Fleets:
+                        'Delivery companies that registered in the app: review and set their rate.',
                       'Planner content': 'Plan types, recipes and ingredients the planner uses.',
                       Growth: 'Subscriptions, membership, market research and integrations.',
                       'Allergen reports':
@@ -666,6 +672,7 @@ function App() {
             {page === 'Rides' && <RidesPage />}
             {page === 'Vouchers' && <VouchersPage />}
             {page === 'Offers' && <OffersPage />}
+            {page === 'Fleets' && <FleetsPage />}
             {page === 'Shop payments' && <ShopCheckoutPage />}
             {page === 'Shipping' && <ShippingPage />}
             {page === 'Brands' && <BrandsPage />}

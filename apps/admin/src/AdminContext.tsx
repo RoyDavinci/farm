@@ -10,6 +10,7 @@ export type Page =
   | 'Rides'
   | 'Vouchers'
   | 'Offers'
+  | 'Fleets'
   | 'Shop payments'
   | 'Shipping'
   | 'Brands'

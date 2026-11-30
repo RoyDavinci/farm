@@ -788,6 +788,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/admin/fleets': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['fleets.adminList'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/fleets/{id}/review': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['fleets.review'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/admin/funding/{id}/recheck': {
     parameters: {
       query?: never;
@@ -3700,6 +3732,102 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/fleet-members/{id}/manage': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['fleets.manage'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/fleet-members/{id}/respond': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['fleets.respond'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/fleets': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['fleets.register'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/fleets/join': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['fleets.apply'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/fleets/mine': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['fleets.mine'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: operations['fleets.update'];
+    trace?: never;
+  };
+  '/v1/fleets/mine/invite': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['fleets.invite'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/group-buys': {
     parameters: {
       query?: never;
@@ -4383,6 +4511,38 @@ export interface paths {
     put: operations['communications.blockUser'];
     post?: never;
     delete: operations['communications.unblockUser'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/me/fleet': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['fleets.riderView'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/me/fleet/leave': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['fleets.leave'];
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -9405,6 +9565,77 @@ export interface operations {
           'application/json': {
             ok: boolean;
             refund_kobo: number;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'fleets.adminList': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            name: string;
+            code: string;
+            status: string;
+            cac_number: string;
+            contact_name: string;
+            contact_phone: string;
+            owner_name: string;
+            owner_email: string | null;
+            owner_phone: string | null;
+            states: string[];
+            vehicle_types: string[];
+            payout_mode: string;
+            commission_bps: number | null;
+            riders: number;
+            review_note: string | null;
+            created_at: string;
+          }[];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'fleets.review': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            ok: true;
           };
         };
       };
@@ -17420,6 +17651,258 @@ export interface operations {
       default: components['responses']['Error'];
     };
   };
+  'fleets.manage': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            ok: true;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'fleets.respond': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            ok: true;
+            /** @enum {string} */
+            status: 'ACTIVE' | 'DECLINED';
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'fleets.register': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            /** @constant */
+            status: 'PENDING';
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'fleets.apply': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            /** @enum {string} */
+            status: 'APPLIED' | 'ACTIVE';
+            fleet: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'fleets.mine': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            fleet: {
+              id: string;
+              name: string;
+              code: string;
+              status: string;
+              review_note: string | null;
+              /** @enum {string} */
+              payout_mode: 'RIDER' | 'COMPANY';
+              contact_name: string;
+              contact_phone: string;
+              cac_number: string;
+              states: string[];
+              vehicle_types: string[];
+              commission_bps: number | null;
+            } | null;
+            members: {
+              id: string;
+              status: string;
+              driver_id: string;
+              name: string;
+              ahia_id: string | null;
+              vehicle_type: string | null;
+              plate_number: string | null;
+              city: string | null;
+              rider_status: string | null;
+              online: boolean;
+              busy: boolean;
+              last_seen: string | null;
+              latitude: number | null;
+              longitude: number | null;
+              jobs_30d: number;
+              fares_30d_kobo: number;
+              strikes_30d: number;
+              joined_at: string | null;
+            }[];
+            totals: {
+              riders: number;
+              online: number;
+              jobs_30d: number;
+              fares_30d_kobo: number;
+            } | null;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'fleets.update': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            ok: true;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'fleets.invite': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            name: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
   'deals.listGroups': {
     parameters: {
       query?: never;
@@ -19622,6 +20105,82 @@ export interface operations {
             ok: boolean;
           } & {
             [key: string]: unknown;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'fleets.riderView': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            current: {
+              id: string;
+              status: string;
+              fleet: string;
+              /** @enum {string} */
+              payout_mode: 'RIDER' | 'COMPANY';
+              contact_phone: string | null;
+            } | null;
+            invitations: {
+              id: string;
+              status: string;
+              fleet: string;
+              /** @enum {string} */
+              payout_mode: 'RIDER' | 'COMPANY';
+              contact_phone: string | null;
+            }[];
+            requests: {
+              id: string;
+              status: string;
+              fleet: string;
+              /** @enum {string} */
+              payout_mode: 'RIDER' | 'COMPANY';
+              contact_phone: string | null;
+            }[];
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'fleets.leave': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            ok: true;
           };
         };
       };

@@ -23,6 +23,7 @@ const KIND_LINK: Record<string, string> = {
   payment: 'wallet',
   payout: 'wallet',
   group_buy: 'home:groups',
+  fleet: 'business',
   request: 'account:requests',
   price_alert: 'account:requests',
   stock: 'account:requests',

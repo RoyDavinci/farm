@@ -2812,3 +2812,39 @@ model GroupBuyMessage {
   @@index([group_id, created_at], map: "group_buy_messages_group_idx")
   @@map("group_buy_messages")
 }
+
+/// Delivery companies; raw-SQL tables (migration 20261130120000_fleets), foreign keys live in SQL.
+model Fleet {
+  id            String    @id
+  owner_id      String
+  name          String
+  cac_number    String
+  contact_name  String
+  contact_phone String
+  states        Json      @default("[]")
+  vehicle_types Json      @default("[]")
+  code          String    @unique
+  payout_mode   String    @default("RIDER")
+  status        String    @default("PENDING")
+  review_note   String?
+  reviewed_by   String?
+  reviewed_at   DateTime? @db.Timestamptz(6)
+  partner_id    String?
+  created_at    DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@map("fleets")
+}
+
+model FleetMember {
+  id         String    @id
+  fleet_id   String
+  driver_id  String
+  status     String
+  invited_by String?
+  joined_at  DateTime? @db.Timestamptz(6)
+  ended_at   DateTime? @db.Timestamptz(6)
+  created_at DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([fleet_id, status], map: "fleet_members_fleet_idx")
+  @@map("fleet_members")
+}

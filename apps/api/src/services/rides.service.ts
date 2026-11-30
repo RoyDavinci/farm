@@ -17,6 +17,7 @@ import {
 } from './riders.service.js';
 import { haversineKm, createRouting } from './routing.service.js';
 import { regionalFare } from './delivery-operations.service.js';
+import { earningsOwner } from './fleets.service.js';
 
 /**
  * Ahia Local passenger rides. A ride is its own transaction, apart from marketplace orders and
@@ -286,7 +287,7 @@ export function createRidesService(deps: AppDeps) {
         share = Math.round((amount * (10000 - r.commission_bps)) / 10000);
       await ledger(q, `${r.id}:waiting-owed`, [
         { account: 'wallet', owner: u.id, amount: -amount },
-        { account: 'seller_payable', owner: r.driver_id, amount: share },
+        { account: 'seller_payable', owner: await earningsOwner(q, r.driver_id), amount: share },
         ...(amount - share ? [{ account: 'platform_revenue', amount: amount - share }] : []),
       ]);
       await q.query(
@@ -371,7 +372,9 @@ export function createRidesService(deps: AppDeps) {
     await ledger(q, r.id, [
       { account: 'ride_escrow', owner: r.id, amount: -total },
       ...(total - fee ? [{ account: 'wallet', owner: r.passenger_id, amount: total - fee }] : []),
-      ...(fee ? [{ account: 'seller_payable', owner: r.driver_id, amount: share }] : []),
+      ...(fee
+        ? [{ account: 'seller_payable', owner: await earningsOwner(q, r.driver_id), amount: share }]
+        : []),
       ...(fee - share ? [{ account: 'platform_revenue', amount: fee - share }] : []),
     ]);
   }
@@ -381,7 +384,7 @@ export function createRidesService(deps: AppDeps) {
     // Rider earnings share the payable account, so riders withdraw through payouts.
     await ledger(q, r.id, [
       { account: 'ride_escrow', owner: r.id, amount: -total },
-      { account: 'seller_payable', owner: r.driver_id, amount: share },
+      { account: 'seller_payable', owner: await earningsOwner(q, r.driver_id), amount: share },
       { account: 'platform_revenue', amount: total - share },
     ]);
     return share;

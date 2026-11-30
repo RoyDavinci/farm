@@ -8237,3 +8237,129 @@ describe('product details by category', () => {
     expect((await call('buyer', 'get', `/listings/${l}`)).body.details.size).toBe('250 g jar');
   });
 });
+
+describe('delivery companies (fleets)', () => {
+  it('registers a fleet, adds riders only with consent, takes them off duty and routes pay', async () => {
+    const reg = await call('buyer', 'post', '/fleets', {
+      name: 'Swift Dispatch Ltd',
+      cac_number: 'RC1234567',
+      contact_name: 'Ada Obi',
+      contact_phone: '08030000000',
+      states: ['Lagos'],
+      vehicle_types: ['motorcycle'],
+    });
+    expect(reg.status).toBe(200);
+    expect((await call('buyer', 'post', '/fleets', { ...reg.body })).status).toBe(400);
+    // Not usable until Ahia approves it.
+    expect(
+      (await call('buyer', 'post', '/fleets/mine/invite', { contact: 'x@y.com' })).body.error.code,
+    ).toBe('FLEET_NOT_APPROVED');
+    const list = (await call('admin', 'get', '/admin/fleets')).body;
+    expect(list[0]).toMatchObject({ name: 'Swift Dispatch Ltd', status: 'PENDING' });
+    expect(
+      (
+        await call('admin', 'post', `/admin/fleets/${reg.body.id}/review`, {
+          status: 'APPROVED',
+          note: 'CAC and director checked',
+          commission_bps: 500,
+        })
+      ).status,
+    ).toBe(200);
+    const mine = (await call('buyer', 'get', '/fleets/mine')).body;
+    expect(mine.fleet).toMatchObject({ status: 'APPROVED', commission_bps: 500 });
+    expect(mine.fleet.code).toMatch(/^FL-[0-9A-Z]{6}$/);
+
+    // The rider registers on their own, then the company invites them; nothing changes until
+    // the rider accepts.
+    await call('other', 'post', '/drivers', {
+      vehicle_type: 'motorcycle',
+      plate_number: 'lag-123-ab',
+      licence_number: 'ABC99999',
+      city: 'Lagos',
+    });
+    await call('admin', 'post', '/admin/drivers/other/review', {
+      status: 'APPROVED',
+      reason: 'Checked',
+    });
+    const [{ ahia_id }] = await db.query("SELECT ahia_id FROM users WHERE id='other'");
+    const inv = await call('buyer', 'post', '/fleets/mine/invite', { contact: ahia_id });
+    expect(inv.status).toBe(200);
+    expect(
+      (await db.query("SELECT partner_id FROM drivers WHERE user_id='other'"))[0].partner_id,
+    ).toBeNull();
+    const rv = (await call('other', 'get', '/me/fleet')).body;
+    expect(rv.invitations[0]).toMatchObject({ fleet: 'Swift Dispatch Ltd', status: 'INVITED' });
+    // Only the rider can accept an invitation.
+    expect(
+      (await call('buyer', 'post', `/fleet-members/${inv.body.id}/respond`, { action: 'accept' }))
+        .status,
+    ).toBe(404);
+    expect(
+      (await call('other', 'post', `/fleet-members/${inv.body.id}/respond`, { action: 'accept' }))
+        .status,
+    ).toBe(200);
+    const [{ partner_id }] = await db.query("SELECT partner_id FROM drivers WHERE user_id='other'");
+    expect(partner_id).toBeTruthy();
+    expect((await call('other', 'get', '/me/fleet')).body.current).toMatchObject({
+      status: 'ACTIVE',
+    });
+
+    // Off duty: the rider can't go online until the company puts them back.
+    await call('buyer', 'post', `/fleet-members/${inv.body.id}/manage`, {
+      action: 'pause',
+      reason: 'Bike service',
+    });
+    const online = await call('other', 'put', '/drivers/me/status', {
+      online: true,
+      latitude: 6.5,
+      longitude: 3.3,
+    });
+    expect(online.body.error.code).toBe('FLEET_OFF_DUTY');
+    await call('buyer', 'post', `/fleet-members/${inv.body.id}/manage`, { action: 'resume' });
+    expect(
+      (
+        await call('other', 'put', '/drivers/me/status', {
+          online: true,
+          latitude: 6.5,
+          longitude: 3.3,
+        })
+      ).status,
+    ).toBe(200);
+    expect((await call('buyer', 'get', '/fleets/mine')).body.totals).toMatchObject({
+      riders: 1,
+      online: 1,
+    });
+
+    // Paid to the company: the fleet owner receives the rider's earnings.
+    const { earningsOwner } = await import('../src/services/fleets.service.js');
+    expect(await earningsOwner(db, 'other')).toBe('other');
+    await call('buyer', 'patch', '/fleets/mine', { payout_mode: 'COMPANY' });
+    expect(await earningsOwner(db, 'other')).toBe('buyer');
+
+    // The rider leaves; they carry on as an independent rider paid directly.
+    expect((await call('other', 'post', '/me/fleet/leave', {})).status).toBe(200);
+    expect(await earningsOwner(db, 'other')).toBe('other');
+    expect(
+      (await db.query("SELECT partner_id FROM drivers WHERE user_id='other'"))[0].partner_id,
+    ).toBeNull();
+
+    // Joining by code: the rider asks, the company approves.
+    const ask = await call('other', 'post', '/fleets/join', {
+      code: mine.fleet.code.toLowerCase(),
+    });
+    expect(ask.body).toMatchObject({ status: 'APPLIED', fleet: 'Swift Dispatch Ltd' });
+    expect(
+      (await call('other', 'post', `/fleet-members/${ask.body.id}/respond`, { action: 'accept' }))
+        .status,
+    ).toBe(404);
+    expect(
+      (await call('buyer', 'post', `/fleet-members/${ask.body.id}/respond`, { action: 'accept' }))
+        .status,
+    ).toBe(200);
+    // Someone else can't manage this fleet's riders.
+    expect(
+      (await call('admin', 'post', `/fleet-members/${ask.body.id}/manage`, { action: 'remove' }))
+        .status,
+    ).toBe(404);
+  });
+});

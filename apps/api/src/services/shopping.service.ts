@@ -12,6 +12,7 @@ import { fareFor, pin, point } from './deliveries.service.js';
 import { balance, ledger, lockedBalance } from './ledger.service.js';
 import { checkRider, requireNearby, riderFree } from './riders.service.js';
 import { createRouting } from './routing.service.js';
+import { earningsOwner } from './fleets.service.js';
 
 export const shoppingQuoteInput = z.object({ rider_id: z.uuid(), source: point, dropoff: point });
 export const shoppingInput = shoppingQuoteInput.extend({
@@ -413,11 +414,25 @@ export function createShoppingService(deps: AppDeps) {
         await ledger(q, row.id, [
           { account: 'shopping_escrow', owner: row.id, amount: -unused - reimbursement - fee },
           { account: 'wallet', owner: row.buyer_id, amount: unused },
-          {
-            account: 'seller_payable',
-            owner: row.rider_id,
-            amount: reimbursement + fee - commission,
-          },
+          // The rider gets back what they spent; the fee share goes to their fleet if it's paid
+          // as a company.
+          ...(await (async () => {
+            const payee = await earningsOwner(q, row.rider_id);
+            return payee === row.rider_id
+              ? [
+                  {
+                    account: 'seller_payable',
+                    owner: row.rider_id,
+                    amount: reimbursement + fee - commission,
+                  },
+                ]
+              : [
+                  ...(reimbursement
+                    ? [{ account: 'seller_payable', owner: row.rider_id, amount: reimbursement }]
+                    : []),
+                  { account: 'seller_payable', owner: payee, amount: fee - commission },
+                ];
+          })()),
           { account: 'platform_revenue', amount: commission },
         ]);
         await q.query(

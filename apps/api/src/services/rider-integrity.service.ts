@@ -7,6 +7,7 @@ import { ensure } from '../lib/errors.js';
 import { audit } from './audit.service.js';
 import { notify } from './communications.service.js';
 import { flag } from './risk.service.js';
+import { tellFleet } from './fleets.service.js';
 
 /**
  * Rider performance and integrity. Cancelling or dropping a job after accepting it opens a case.
@@ -52,6 +53,13 @@ export async function recordRiderCancellation(
       fault ? 'DISMISSED' : 'PENDING_REVIEW',
     ],
   );
+  if (!fault)
+    await tellFleet(
+      q,
+      driverId,
+      'A rider in your fleet cancelled a job',
+      `A ${kind} was cancelled (${reason.toLowerCase().replaceAll('_', ' ')}). Ahia reviews it before it counts as a strike.`,
+    );
   // Repeated cancellations stand out for staff even before any are reviewed.
   const [{ n }] = await q.query(
     "SELECT COUNT(*)::int AS n FROM rider_strikes WHERE driver_id=$1 AND status<>'DISMISSED' AND created_at>now()-interval '7 days'",

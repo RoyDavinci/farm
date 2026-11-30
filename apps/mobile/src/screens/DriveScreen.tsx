@@ -16,6 +16,7 @@ import { request } from '../request';
 import { snap } from '../camera';
 import { uploadPhoto } from '../api';
 import { VerificationDocuments } from '../SellerTools';
+import { RiderFleetPanel } from '../Fleets';
 import { Badge, Button, Chip, Empty, Field, s } from '../ui';
 import { PinQr, PinScanner } from '../PinCode';
 
@@ -147,6 +148,7 @@ export default function DriveScreen() {
               : driver.reason || 'Your driver account is suspended.'}
           </Text>
         </View>
+        <RiderFleetPanel />
         <ReturnJourneysPanel />
         <ProfileDetailsPanel subject="driver" />
         <VerificationDocuments subject="driver" />
@@ -156,6 +158,7 @@ export default function DriveScreen() {
   return (
     <>
       {header}
+      <RiderFleetPanel />
       <ReturnJourneysPanel />
       <ProfileDetailsPanel subject="driver" />
       <VerificationDocuments subject="driver" />

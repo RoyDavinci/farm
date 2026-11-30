@@ -261,14 +261,14 @@ export function createPayoutsService(deps: AppDeps) {
   const approvedSeller = async (q: Query, uid: string) => {
     // Sellers and drivers both withdraw their earnings through payouts.
     const [s] = await q.query(
-      "SELECT s.business_name,(s.status='APPROVED' OR d.status='APPROVED') AS approved FROM users u LEFT JOIN sellers s ON s.user_id=u.id LEFT JOIN drivers d ON d.user_id=u.id WHERE u.id=$1",
+      "SELECT s.business_name,(s.status='APPROVED' OR d.status='APPROVED' OR EXISTS(SELECT 1 FROM fleets f WHERE f.owner_id=u.id AND f.status='APPROVED')) AS approved FROM users u LEFT JOIN sellers s ON s.user_id=u.id LEFT JOIN drivers d ON d.user_id=u.id WHERE u.id=$1",
       [uid],
     );
     ensure(
       s?.approved,
       403,
       'SELLER_NOT_APPROVED',
-      'An approved seller or driver account is required for payouts.',
+      'An approved seller, rider or fleet account is required for payouts.',
     );
     return s;
   };
@@ -317,7 +317,7 @@ export function createPayoutsService(deps: AppDeps) {
     const u = user;
     // Sellers and drivers withdraw earnings; everyone can withdraw their wallet balance.
     const [earner] = await db.query(
-      'SELECT (EXISTS(SELECT 1 FROM sellers WHERE user_id=$1) OR EXISTS(SELECT 1 FROM drivers WHERE user_id=$1)) AS yes',
+      "SELECT (EXISTS(SELECT 1 FROM sellers WHERE user_id=$1) OR EXISTS(SELECT 1 FROM drivers WHERE user_id=$1) OR EXISTS(SELECT 1 FROM fleets WHERE owner_id=$1 AND status='APPROVED')) AS yes",
       [u.id],
     );
     const [account] = await db.query(
