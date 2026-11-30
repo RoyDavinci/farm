@@ -86,6 +86,7 @@ function linkForKind(kind: string) {
     payment: 'wallet',
     payout: 'wallet',
     group_buy: 'home:groups',
+    group_chat: 'home:groups',
     fleet: 'business',
     request: 'account:requests',
   };

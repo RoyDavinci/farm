@@ -661,7 +661,7 @@ export function createGroupBuyService(deps: AppDeps) {
     const others = await q.query(
       `SELECT m.user_id FROM group_buy_members m WHERE m.group_id=$1 AND m.user_id<>$2
          AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE b.blocker_id=m.user_id AND b.blocked_id=$2)
-         AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.user_id=m.user_id AND n.kind='group_buy'
+         AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.user_id=m.user_id AND n.kind='group_chat'
            AND n.link=$3 AND n.created_at>now()-interval '10 minutes')`,
       [g.id, user.id, `group:${g.id}`],
     );
@@ -669,7 +669,7 @@ export function createGroupBuyService(deps: AppDeps) {
       await notify(
         q,
         o.user_id,
-        'group_buy',
+        'group_chat',
         `New message in your ${g.title} group`,
         `${shortName(user.name)}: ${d.body.length > 80 ? `${d.body.slice(0, 77)}…` : d.body}`,
         { link: `group:${g.id}` },

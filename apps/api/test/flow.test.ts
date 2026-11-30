@@ -4093,7 +4093,7 @@ describe('offers and group buying', () => {
     expect(
       (
         await db.query(
-          "SELECT COUNT(*)::int AS n FROM notifications WHERE user_id='other' AND link=$1",
+          "SELECT COUNT(*)::int AS n FROM notifications WHERE user_id='other' AND kind='group_chat' AND link=$1",
           [`group:${g.id}`],
         )
       )[0].n,
@@ -4105,7 +4105,7 @@ describe('offers and group buying', () => {
     expect(
       (
         await db.query(
-          "SELECT COUNT(*)::int AS n FROM notifications WHERE user_id='other' AND link=$1",
+          "SELECT COUNT(*)::int AS n FROM notifications WHERE user_id='other' AND kind='group_chat' AND link=$1",
           [`group:${g.id}`],
         )
       )[0].n,
