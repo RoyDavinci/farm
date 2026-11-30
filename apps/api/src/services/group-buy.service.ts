@@ -482,9 +482,12 @@ export function createGroupBuyService(deps: AppDeps) {
       [input.params.id, user.id],
     );
     ensure(g, 404, 'NOT_FOUND', 'Open group buy not found.');
+    const c = d.contact.replace(/\s/g, '');
+    const digits = c.replace(/\D/g, '');
     const [u] = await q.query(
-      "SELECT id FROM users WHERE (lower(email)=lower($1) OR phone=$1) AND status='ACTIVE'",
-      [d.contact],
+      `SELECT id FROM users WHERE status='ACTIVE' AND (lower(email)=lower($1) OR phone=$1 OR upper(ahia_id)=upper($1)
+         OR ($2<>'' AND right(regexp_replace(phone,'\\D','','g'),10)=$2))`,
+      [c, digits.length >= 10 ? digits.slice(-10) : ''],
     );
     ensure(
       u,

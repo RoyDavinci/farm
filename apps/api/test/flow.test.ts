@@ -4134,7 +4134,15 @@ describe('offers and group buying', () => {
     expect((await call('seller', 'post', `/group-buys/${g.id}/join`, {})).body.error.code).toBe(
       'OWN_LISTING',
     );
-    await call('buyer', 'post', `/group-buys/${g.id}/invite`, { contact: 'admin@test.com' });
+    // Invites take a phone, email or Ahia ID.
+    const [{ ahia_id: adminAhia }] = await db.query("SELECT ahia_id FROM users WHERE id='admin'");
+    expect(
+      (
+        await call('buyer', 'post', `/group-buys/${g.id}/invite`, {
+          contact: adminAhia.toLowerCase(),
+        })
+      ).status,
+    ).toBe(200);
     const full = (await call('admin', 'post', `/group-buys/${g.id}/join`, {})).body;
     expect(full.status).toBe('ORDERED');
     const [order] = await db.query('SELECT * FROM bookings WHERE group_buy_id=$1', [g.id]);

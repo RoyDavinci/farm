@@ -321,9 +321,14 @@ export function GroupCard({
           }
         />
       )}
+      {g.status === 'OPEN' && g.joined && g.spots_left > 0 && !inviting && (
+        <Button
+          title={`Invite people · ${g.spots_left} spot${g.spots_left === 1 ? '' : 's'} left`}
+          onPress={() => setInviting(true)}
+        />
+      )}
       {g.status === 'OPEN' && g.joined && (
         <View style={s.chipWrap}>
-          <Chip title="Invite someone" active={inviting} onPress={() => setInviting(!inviting)} />
           <Chip
             title="Share on WhatsApp"
             active={false}
@@ -348,10 +353,15 @@ export function GroupCard({
       {inviting && (
         <View style={{ gap: 6 }}>
           <Field
-            label="Their email or phone (Ahia account)"
+            label="Their phone, email or Ahia ID (AH-…)"
             value={contact}
             onChangeText={setContact}
+            autoCapitalize="none"
           />
+          <Text style={s.small}>
+            They need an Ahia account. You can invite as many people as there are spots; the order
+            goes to the seller when the last spot is taken.
+          </Text>
           <Button
             secondary
             title="Send invite"
@@ -363,8 +373,7 @@ export function GroupCard({
                   body: { contact: contact.trim() },
                 });
                 setContact('');
-                setInviting(false);
-              }, 'Invite sent.')
+              }, 'Invite sent. Invite someone else, or close this.')
             }
           />
         </View>
@@ -409,7 +418,7 @@ export function GroupBuyForListing({ listing }: { listing: any }) {
   const { busy, run } = useApp();
   const [groups, setGroups] = useState<any[]>([]),
     [starting, setStarting] = useState(false),
-    [shares, setShares] = useState(2),
+    [shares, setShares] = useState(3),
     [quantity, setQuantity] = useState(1),
     [note, setNote] = useState('');
   const load = useCallback(
@@ -436,12 +445,18 @@ export function GroupBuyForListing({ listing }: { listing: any }) {
         Share one purchase, like a goat or a bag of rice. Everyone pays their share, held safely
         until the group fills; Ahia takes 1–3% off.
       </Text>
+      {groups.some((g) => !g.joined) && (
+        <Text style={s.bold}>
+          Open group{groups.filter((g) => !g.joined).length === 1 ? '' : 's'} for this product: join
+          one and pay just your share
+        </Text>
+      )}
       {groups.map((g) => (
         <GroupCard key={g.id} g={g} onChanged={() => void load()} />
       ))}
       {starting ? (
         <View style={{ gap: 8 }}>
-          <Text style={s.small}>How many people share it?</Text>
+          <Text style={s.small}>How many people (spots) share it, including you?</Text>
           <View style={s.chipWrap}>
             {[2, 3, 4, 5, 6].map((n) => (
               <Chip
@@ -452,7 +467,7 @@ export function GroupBuyForListing({ listing }: { listing: any }) {
               />
             ))}
           </View>
-          <Text style={s.small}>How many {listing.unit} in total?</Text>
+          <Text style={s.small}>How many {listing.unit} in total, for the whole group?</Text>
           <View style={s.chipWrap}>
             {[1, 2, 3, 5, 10].map((n) => (
               <Chip
@@ -463,6 +478,14 @@ export function GroupBuyForListing({ listing }: { listing: any }) {
               />
             ))}
           </View>
+          <Text style={s.bold}>
+            {quantity} {listing.unit} shared by {shares} people
+            {quantity % shares === 0 ? ` · ${quantity / shares} each` : ''}
+          </Text>
+          <Text style={s.small}>
+            You take the first spot. The order goes to the seller only when all {shares} spots are
+            taken; until then you can invite people and anyone looking at this product can join.
+          </Text>
           <Field
             label="Note for others (optional)"
             value={note}
