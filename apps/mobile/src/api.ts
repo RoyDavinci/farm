@@ -247,7 +247,38 @@ function deviceId() {
     .catch(() => '');
   return installId;
 }
-async function authenticatedFetch(path: string, options: RequestInit, allowRefresh = true) {
+/**
+ * Expo's fetch can't send a phone file as a React Native form part ({ uri, name, type }): it fails
+ * with "Unsupported FormDataPart implementation". Uploads from the phone go through
+ * XMLHttpRequest, which reads the file from its uri; the web uses fetch with a real File.
+ */
+function xhrFetch(url: string, init: RequestInit): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(init.method || 'GET', url);
+    for (const [k, v] of Object.entries((init.headers || {}) as Record<string, string>))
+      xhr.setRequestHeader(k, v);
+    xhr.timeout = 180000;
+    xhr.onload = () =>
+      resolve({
+        status: xhr.status,
+        ok: xhr.status >= 200 && xhr.status < 300,
+        json: async () => JSON.parse(xhr.responseText || '{}'),
+        text: async () => xhr.responseText,
+      } as unknown as Response);
+    xhr.onerror = () => reject(new Error('Upload failed. Check your connection and try again.'));
+    xhr.ontimeout = () => reject(new Error('The upload took too long. Try a smaller file.'));
+    xhr.send(init.body as any);
+  });
+}
+const uploadFetch: typeof fetch = Platform.OS === 'web' ? (...a) => fetch(...a) : (xhrFetch as any);
+
+async function authenticatedFetch(
+  path: string,
+  options: RequestInit,
+  allowRefresh = true,
+  send: typeof fetch = fetch,
+) {
   const expected = sessionEpoch;
   const device = await deviceId();
   options.headers = {
@@ -256,7 +287,7 @@ async function authenticatedFetch(path: string, options: RequestInit, allowRefre
     ...(actingSeller ? { 'X-Act-As-Seller': actingSeller } : {}),
     ...(device ? { 'X-Device-Id': device } : {}),
   };
-  let res = await fetch(`${API_URL}${path}`, options);
+  let res = await send(`${API_URL}${path}`, options);
   if (expected !== sessionEpoch) throw new SessionChangedError();
   if (res.status === 401 && allowRefresh && !path.startsWith('/auth/') && refreshToken) {
     if (!refreshing) {
@@ -271,7 +302,7 @@ async function authenticatedFetch(path: string, options: RequestInit, allowRefre
     await refreshing;
     if (expected !== sessionEpoch) throw new SessionChangedError();
     options.headers = { ...options.headers, Authorization: `Bearer ${token}` };
-    res = await fetch(`${API_URL}${path}`, options);
+    res = await send(`${API_URL}${path}`, options);
   }
   if (expected !== sessionEpoch) throw new SessionChangedError();
   if (res.status === 401 && !path.startsWith('/auth/')) {
@@ -383,10 +414,12 @@ export async function uploadPhoto(
       name: asset.fileName || 'produce.jpg',
       type: asset.mimeType || 'image/jpeg',
     } as any);
-  const res = await authenticatedFetch(opts.evidence ? '/media?purpose=evidence' : '/media', {
-    method: 'POST',
-    body: form,
-  });
+  const res = await authenticatedFetch(
+    opts.evidence ? '/media?purpose=evidence' : '/media',
+    { method: 'POST', body: form },
+    true,
+    uploadFetch,
+  );
   const d = await res.json();
   if (!res.ok) throw new Error(d.error?.message || 'Photo upload failed.');
   return d as { id: string; url: string; thumbnail_url: string };
@@ -441,7 +474,12 @@ export async function uploadStatusVideo(asset: {
       name: asset.fileName || 'status.mp4',
       type: asset.mimeType || 'video/mp4',
     } as any);
-  const response = await authenticatedFetch('/media/status-video', { method: 'POST', body: form });
+  const response = await authenticatedFetch(
+    '/media/status-video',
+    { method: 'POST', body: form },
+    true,
+    uploadFetch,
+  );
   const data = await response.json();
   if (!response.ok) throw new Error(data.error?.message || 'Video upload failed.');
   return data as {
@@ -465,10 +503,12 @@ export async function uploadEvidence(
       name: asset.fileName || 'evidence.jpg',
       type: asset.mimeType || 'image/jpeg',
     } as any);
-  const response = await authenticatedFetch(`/disputes/${disputeId}/evidence`, {
-    method: 'POST',
-    body: form,
-  });
+  const response = await authenticatedFetch(
+    `/disputes/${disputeId}/evidence`,
+    { method: 'POST', body: form },
+    true,
+    uploadFetch,
+  );
   const data = await response.json();
   if (!response.ok) throw new Error(data.error?.message || 'Evidence upload failed.');
   return data;
@@ -487,10 +527,12 @@ export async function uploadShoppingReceipt(
       name: asset.fileName || 'receipt.jpg',
       type: asset.mimeType || 'image/jpeg',
     } as any);
-  const response = await authenticatedFetch(`/shopping/${requestId}/receipts`, {
-    method: 'POST',
-    body: form,
-  });
+  const response = await authenticatedFetch(
+    `/shopping/${requestId}/receipts`,
+    { method: 'POST', body: form },
+    true,
+    uploadFetch,
+  );
   const data = await response.json();
   if (!response.ok) throw new Error(data.error?.message || 'Receipt upload failed.');
   return data;
@@ -512,10 +554,12 @@ export async function uploadSellerDocument(
       name: asset.name || 'document',
       type: asset.mimeType || 'application/octet-stream',
     } as any);
-  const response = await authenticatedFetch('/sellers/me/documents', {
-    method: 'POST',
-    body: form,
-  });
+  const response = await authenticatedFetch(
+    '/sellers/me/documents',
+    { method: 'POST', body: form },
+    true,
+    uploadFetch,
+  );
   const data = await response.json();
   if (!response.ok) throw new Error(data.error?.message || 'Document upload failed.');
   return data;
