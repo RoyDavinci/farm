@@ -38,9 +38,12 @@ export function BookingsScreen({
         ? 'received'
         : 'purchases',
   );
+  // Opened from a notification: show the tab that has the order, also once a fresh list arrives.
+  const focusReceived = !!focusId && incoming.some((b) => b.id === focusId);
+  const focusKnown = !!focusId && (focusReceived || outgoing.some((b) => b.id === focusId));
   useEffect(() => {
-    if (focusId) setSection(incoming.some((b) => b.id === focusId) ? 'received' : 'purchases');
-  }, [focusId]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (focusKnown) setSection(focusReceived ? 'received' : 'purchases');
+  }, [focusId, focusKnown, focusReceived]);
   const waiting = incoming.filter((b) => b.status === 'REQUESTED').length;
   const focusFirst = (rows: Booking[]) =>
     focusId ? [...rows].sort((a, b) => Number(b.id === focusId) - Number(a.id === focusId)) : rows;

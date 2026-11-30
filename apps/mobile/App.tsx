@@ -195,7 +195,9 @@ function Main() {
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const [m, o, w, st, own] = await Promise.all([
+      // Each part loads on its own: one failing request (e.g. during a server restart) must not
+      // leave orders, wallet or settings empty.
+      const [m, o, w, st, own] = await Promise.allSettled([
         request('get', '/me'),
         request('get', '/bookings'),
         // The shop's wallet stays with the owner; team members don't see it.
@@ -203,21 +205,32 @@ function Main() {
         request('get', '/settings'),
         request('get', '/listings', { query: { mine: 'true' } }),
       ]);
-      setMe(m.user);
-      setSeller(m.seller);
-      setBookings(o);
-      setWallet(w ?? { balance_kobo: 0, seller_payable_kobo: 0, entries: [], funding: [] });
-      setSettings(st);
-      setMine(own);
+      if (m.status === 'fulfilled') {
+        setMe(m.value.user);
+        setSeller(m.value.seller);
+      }
+      if (o.status === 'fulfilled') setBookings(o.value);
+      if (w.status === 'fulfilled')
+        setWallet(w.value ?? { balance_kobo: 0, seller_payable_kobo: 0, entries: [], funding: [] });
+      if (st.status === 'fulfilled') setSettings(st.value);
+      if (own.status === 'fulfilled') setMine(own.value);
+      const failed = [m, o, w, st, own].find((r) => r.status === 'rejected');
+      if (failed) setError((failed.reason as Error).message);
       refreshCart();
       refreshUnread();
       setMarketRefresh((v) => v + 1);
-    } catch (e) {
-      setError((e as Error).message);
     } finally {
       setLoading(false);
     }
   }, [refreshCart, refreshUnread]);
+  /** Orders change often (new orders, riders, handovers): fetched again whenever Orders opens. */
+  const loadBookings = useCallback(
+    () =>
+      void request('get', '/bookings')
+        .then(setBookings)
+        .catch(() => {}),
+    [],
+  );
   useEffect(() => {
     restoreToken()
       .then(async (exists) => {
@@ -260,8 +273,9 @@ function Main() {
     setHistory(null);
     setShop(null);
     if (where === 'booking' && id) {
-      setFocusBooking(id);
+      // Switch tab first: changing tab clears any earlier focus.
       changeTab('Bookings');
+      setFocusBooking(id);
     } else if (where === 'planner') {
       changeTab('Planner');
       setPlannerFocus(id || null);
@@ -336,6 +350,7 @@ function Main() {
     setPlannerFocus(null);
     setMarketTool('');
     setFocusBooking(null);
+    if (t === 'Bookings') loadBookings();
     setTab(t);
     setSelected(null);
     setShop(null);
