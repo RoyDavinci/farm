@@ -44,6 +44,7 @@
           <a href="#sellers">Sellers</a>
           <a href="#riders">Riders</a>
           <a href="#safety">Safety</a>
+          <a href="#download">Download</a>
           <a href="#faq">FAQ</a>
         </nav>
         <a class="btn btn-primary btn-sm nav-cta" href="https://app.ahiamarketplace.com"
@@ -67,7 +68,7 @@
         <a href="#business">For business</a>
         <a href="#safety">Safety</a>
         <a href="#faq">FAQ</a>
-        <a href="/android" rel="nofollow">Download for Android</a>
+        <a href="#download">Download for Android</a>
         <a class="btn btn-primary" href="https://app.ahiamarketplace.com">Open Ahia</a>
       </div>
     </header>
@@ -843,6 +844,49 @@
         </div>
       </section>
 
+      <!-- DOWNLOAD -->
+      <section class="download wrap" id="download">
+        <div class="download-card reveal">
+          <div>
+            <p class="eyebrow">Get the app</p>
+            <h2>Ahia for Android</h2>
+            <p class="sub">
+              Download the app straight from this site while we prepare the Play Store release.
+              Works on Android 7.0 and newer. The iPhone app is on its way; until then, use Ahia in
+              your browser.
+            </p>
+            <div class="cta-row">
+              <a class="btn btn-primary btn-lg" href="/android" download>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    d="M17.6 9.48l1.84-3.18a.37.37 0 00-.64-.37l-1.87 3.23a11.4 11.4 0 00-9.86 0L5.2 5.93a.37.37 0 00-.64.37L6.4 9.48A10.8 10.8 0 001 18h22a10.8 10.8 0 00-5.4-8.52zM7 15.25a1.25 1.25 0 110-2.5 1.25 1.25 0 010 2.5zm10 0a1.25 1.25 0 110-2.5 1.25 1.25 0 010 2.5z"
+                  />
+                </svg>
+                Download Ahia.apk
+              </a>
+              <a class="btn btn-ghost btn-lg" href="https://app.ahiamarketplace.com"
+                >Use it in your browser</a
+              >
+            </div>
+            <p class="apk-meta" id="apk-meta">Test version · free</p>
+          </div>
+          <ol class="install-steps">
+            <li>
+              <strong>Download</strong> the file. If Chrome warns about the file type, choose
+              <em>Download anyway</em>.
+            </li>
+            <li>
+              <strong>Open it</strong> from your notifications or Downloads. Allow your browser to
+              install apps if your phone asks (<em>Settings → Install unknown apps</em>).
+            </li>
+            <li>
+              <strong>Install and sign in.</strong> New versions install over the old one; your
+              account stays the same.
+            </li>
+          </ol>
+        </div>
+      </section>
+
       <!-- FAQ -->
       <section class="faq wrap" id="faq">
         <header class="sec-head reveal">
@@ -975,7 +1019,7 @@
           <a href="https://app.ahiamarketplace.com">Shop</a>
           <a href="https://app.ahiamarketplace.com">Sell</a>
           <a href="https://app.ahiamarketplace.com">Drive</a>
-          <a href="/android" rel="nofollow">Android app</a>
+          <a href="#download">Android app</a>
         </div>
         <div>
           <h5>Learn</h5>
@@ -994,6 +1038,26 @@
 
     <script>
       document.getElementById('year').textContent = new Date().getFullYear();
+      // Version, date and size of the APK this site serves (written by deploy/publish-apk.sh).
+      fetch('/downloads/android.json', { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((a) => {
+          if (!a) return;
+          const parts = ['Test version'];
+          if (a.version) parts[0] += ' ' + a.version;
+          if (a.built)
+            parts.push(
+              'updated ' +
+                new Date(a.built + 'T12:00:00Z').toLocaleDateString('en-NG', {
+                  day: 'numeric',
+                  month: 'short',
+                  year: 'numeric',
+                }),
+            );
+          if (a.bytes) parts.push(Math.round(a.bytes / 1048576) + ' MB');
+          document.getElementById('apk-meta').textContent = parts.join(' · ');
+        })
+        .catch(() => {});
       const btn = document.querySelector('.menu-btn');
       const menu = document.getElementById('mobile-menu');
       btn.addEventListener('click', () => {

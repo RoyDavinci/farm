@@ -1419,12 +1419,75 @@ p {
   font-size: 15px;
 }
 
+/* ---------- Download ---------- */
+.download {
+  padding: 30px 0 90px;
+}
+.download-card {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: 50px;
+  align-items: center;
+  padding: 50px;
+  border-radius: 28px;
+  background: var(--green-mist);
+  border: 1px solid var(--line);
+}
+.download-card .btn svg {
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+  stroke: none;
+}
+.apk-meta {
+  margin-top: 16px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.install-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  display: grid;
+  gap: 16px;
+}
+.install-steps li {
+  counter-increment: step;
+  position: relative;
+  padding: 18px 20px 18px 64px;
+  border-radius: 18px;
+  background: #fff;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 15.5px;
+}
+.install-steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 18px;
+  top: 16px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--green);
+  color: #fff;
+  font-family: var(--head);
+  font-weight: 800;
+}
+.install-steps strong {
+  color: var(--ink);
+}
+
 @media (max-width: 1040px) {
   .cap-grid,
   .safe-grid {
     grid-template-columns: repeat(2, 1fr);
   }
-  .official-card {
+  .official-card,
+  .download-card {
     grid-template-columns: 1fr;
     gap: 28px;
     padding: 36px;
@@ -1496,7 +1559,8 @@ p {
   .safe-grid {
     grid-template-columns: 1fr;
   }
-  .official-card {
+  .official-card,
+  .download-card {
     padding: 26px 20px;
   }
   .ways,

@@ -111,6 +111,8 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./sites:/srv:ro
+      # Android APK and its details (deploy/publish-apk.sh); kept across deploys.
+      - ./downloads:/srv-downloads:ro
       - caddydata:/data
       # Site blocks of other apps on this server (e.g. the church app), loaded by the Caddyfile's import.
       - /opt/edge-sites:/etc/caddy/extra:ro

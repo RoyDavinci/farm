@@ -32,7 +32,7 @@ npx eas-cli@latest init
 npx eas-cli@latest build --platform android --profile preview
 ```
 
-The landing page's "Download for Android" button links to `https://ahiamarketplace.com/android`, which redirects to `ANDROID_APK_URL` in `deploy/aws-test.env`. After a new build, set it to the build's APK link (`npx eas-cli@latest build:view <id>`, "Application Archive URL") and run `deploy/deploy.sh`. EAS deletes build files after its retention period (30 days on the free plan), so refresh the link with each build.
+The landing page's "Download for Android" buttons link to `https://ahiamarketplace.com/android`, which downloads `Ahia.apk` from the test server itself (`/opt/zuru/downloads`, kept across deploys). After a new preview build finishes, run `./deploy/publish-apk.sh` (latest finished preview build) or `./deploy/publish-apk.sh <APK URL>`: the server fetches the APK from Expo, checks it and records its version, date and size, which the landing page shows. Until an APK has been published, `/android` falls back to `ANDROID_APK_URL` in `deploy/aws-test.env`.
 
 EAS creates the Android signing key the first time. When the build finishes, open its link on an Android phone and install the APK. It talks to the AWS test environment (`EXPO_PUBLIC_API_URL` in the `preview` profile: `https://api.ahiamarketplace.com/v1`, see [test environment](deploy-aws-test.md)).
 

@@ -82,7 +82,7 @@ sed -e "s/__PUBLIC_IP__/$PUBLIC_IP/" -e "s/__PRIVATE_IP__/$PRIVATE_IP/g" -e "s/_
   deploy/turnserver.conf.template > $BUILD/turnserver.conf
 chmod 600 $BUILD/turnserver.conf
 COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs -C $BUILD -czf - compose.yaml Caddyfile turnserver.conf api.env .env sites | "${SSH[@]}" 'rm -rf /opt/zuru/next && mkdir -p /opt/zuru/next && tar -C /opt/zuru/next -xzf - 2>/dev/null &&
-  cd /opt/zuru && mkdir -p sites && find sites -mindepth 1 -delete && cp -a next/sites/. sites/ && cat next/Caddyfile > Caddyfile && mv next/compose.yaml next/turnserver.conf next/api.env next/.env . && rm -rf next && chmod 600 api.env .env && chmod 644 turnserver.conf'
+  cd /opt/zuru && mkdir -p sites downloads && find sites -mindepth 1 -delete && cp -a next/sites/. sites/ && cat next/Caddyfile > Caddyfile && mv next/compose.yaml next/turnserver.conf next/api.env next/.env . && rm -rf next && chmod 600 api.env .env && chmod 644 turnserver.conf'
 
 echo "▸ Starting release $RELEASE"
 "${SSH[@]}" 'cd /opt/zuru && (docker network inspect shared-edge >/dev/null 2>&1 || docker network create shared-edge >/dev/null) && sudo mkdir -p /opt/edge-sites && docker compose up -d --remove-orphans --wait api worker caddy coturn backup && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null

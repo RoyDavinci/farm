@@ -38,8 +38,25 @@
 	root * /srv/landing
 	encode gzip
 	header /assets/* Cache-Control "public, max-age=604800"
-	# Latest Android test build (ANDROID_APK_URL in deploy/aws-test.env).
-	redir /android {$ANDROID_APK_URL} 302
+	# Android test app: /android downloads the APK kept on this server (deploy/publish-apk.sh,
+	# saved as Ahia.apk); until one is uploaded it goes to ANDROID_APK_URL (a build on Expo).
+	handle /android {
+		root * /srv-downloads
+		@local file /ahia.apk
+		@remote not file /ahia.apk
+		rewrite @local /ahia.apk
+		header @local Content-Type application/vnd.android.package-archive
+		header @local Content-Disposition "attachment; filename=\"Ahia.apk\""
+		header @local Cache-Control no-cache
+		redir @remote {$ANDROID_APK_URL} 302
+		file_server
+	}
+	# Details of the current APK (version, date, size) for the landing page.
+	handle_path /downloads/* {
+		root * /srv-downloads
+		header Cache-Control no-cache
+		file_server
+	}
 	file_server
 }
 
