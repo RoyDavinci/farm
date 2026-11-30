@@ -149,8 +149,10 @@ export default function RiderPicker({
     [error, setError] = useState(''),
     [loading, setLoading] = useState(false),
     [version, setVersion] = useState(0);
+  // An accepted order already knows its pickup point, so riders show before the drop-off is set.
+  const canSearch = !!point || !!bookingId;
   useEffect(() => {
-    if (!point) {
+    if (!canSearch) {
       setRows([]);
       return;
     }
@@ -159,8 +161,7 @@ export default function RiderPicker({
     setError('');
     request('get', '/riders/nearby', {
       query: {
-        lat: point.latitude,
-        lng: point.longitude,
+        ...(point ? { lat: point.latitude, lng: point.longitude } : {}),
         ...(vehicle ? { vehicle_type: vehicle } : {}),
         ...(bookingId ? { booking_id: bookingId } : {}),
       },
@@ -180,17 +181,17 @@ export default function RiderPicker({
     return () => {
       current = false;
     };
-  }, [point?.latitude, point?.longitude, vehicle, bookingId, version]);
+  }, [canSearch, point?.latitude, point?.longitude, vehicle, bookingId, version]);
   return (
     <View style={s.locationBox}>
       <Text style={s.bold}>Choose a nearby rider</Text>
       <Text style={s.fine}>
         Verified riders who are online and have shared a recent location. Distances are approximate.
       </Text>
-      {!point && <Text style={s.body}>Set your delivery location to find riders nearby.</Text>}
+      {!canSearch && <Text style={s.body}>Set your delivery location to find riders nearby.</Text>}
       {!!error && <Text style={s.fine}>{error}</Text>}
       {loading && <Text style={s.small}>Finding available riders…</Text>}
-      {point && !loading && !rows.length && (
+      {canSearch && !loading && !error && !rows.length && (
         <Text style={s.body}>
           No riders are available nearby. Try refreshing later or change the vehicle type.
         </Text>

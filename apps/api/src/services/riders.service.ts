@@ -86,12 +86,15 @@ const snap = (deg: number) => Math.round(deg * 100) / 100;
 /** Distances shown to buyers: rounded up to the next 0.5 km, never below 0.5 km. */
 export const distanceBand = (km: number) => Math.max(0.5, Math.ceil(km * 2) / 2);
 
-export const nearbyRiderInput = z.object({
-  lat: z.coerce.number().min(-90).max(90),
-  lng: z.coerce.number().min(-180).max(180),
-  vehicle_type: z.string().max(30).optional(),
-  booking_id: z.uuid().optional(),
-});
+export const nearbyRiderInput = z
+  .object({
+    // Optional for a booking: its own pickup point is used.
+    lat: z.coerce.number().min(-90).max(90).optional(),
+    lng: z.coerce.number().min(-180).max(180).optional(),
+    vehicle_type: z.string().max(30).optional(),
+    booking_id: z.uuid().optional(),
+  })
+  .refine((d) => d.booking_id || (d.lat != null && d.lng != null), 'Send a location or a booking.');
 
 export function createRidersService({ db }: AppDeps) {
   async function nearbyRiders(user: any, input: RequestInput) {
@@ -101,7 +104,7 @@ export function createRidersService({ db }: AppDeps) {
     // Riders' live positions must not be recoverable by probing from chosen points: a booking
     // search uses the booking's own pickup point, any other point is snapped to a ~1 km grid,
     // and distances are reported in 0.5 km bands.
-    let point = { lat: snap(d.lat), lng: snap(d.lng) };
+    let point = { lat: snap(d.lat ?? 0), lng: snap(d.lng ?? 0) };
     if (d.booking_id) {
       const [booking] = await db.query(
         "SELECT seller_id,pickup_latitude,pickup_longitude FROM bookings WHERE id=$1 AND buyer_id=$2 AND status IN ('ACCEPTED','READY_FOR_PICKUP')",
@@ -111,6 +114,13 @@ export function createRidersService({ db }: AppDeps) {
       excludedSeller = booking.seller_id;
       if (booking.pickup_latitude != null && booking.pickup_longitude != null)
         point = { lat: booking.pickup_latitude, lng: booking.pickup_longitude };
+      else
+        ensure(
+          d.lat != null && d.lng != null,
+          409,
+          'PICKUP_LOCATION_MISSING',
+          'This seller has no map pin yet. Set your delivery location to find riders.',
+        );
     }
     const rows = await db.query(
       `WITH nearby AS (
