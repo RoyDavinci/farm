@@ -776,16 +776,33 @@ export function GroupBuyFocus({ groupId, onBack }: { groupId: string; onBack: ()
       {g && (
         <>
           <GroupCard g={g} onChanged={load} chatOpen={g.joined} />
-          {g.status === 'ORDERED' && (
+          {g.status === 'ORDERED' && g.joined && (
             <Text style={s.small}>
               {g.is_creator
                 ? 'The order is in your Orders. You collect it and share it out.'
                 : 'The starter collects the order and shares it out. Use the chat to agree when.'}
             </Text>
           )}
+          {!g.joined && g.status !== 'OPEN' && (
+            <View style={s.locationBox}>
+              <Text style={s.bold}>
+                {g.status === 'ORDERED' || g.status === 'DONE'
+                  ? 'This group filled up before you joined'
+                  : 'This group buy has ended'}
+              </Text>
+              <Text style={s.small}>
+                Start your own group for the same product: open it and tap Start a group buy, then
+                invite people to share it with you.
+              </Text>
+            </View>
+          )}
           <Button
-            secondary
-            title="See the product"
+            secondary={g.joined || g.status === 'OPEN'}
+            title={
+              g.joined || g.status === 'OPEN'
+                ? 'See the product'
+                : 'Open the product to start a group'
+            }
             onPress={() =>
               void request('get', '/listings/{id}', { params: { id: g.listing_id } })
                 .then((l) => openListing(l as any))

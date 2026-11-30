@@ -374,6 +374,22 @@ export function createGroupBuyService(deps: AppDeps) {
         `The order went to the seller. ${m.user_id === g.creator_id ? 'You collect it and share it out.' : 'The starter collects it and shares it out.'}`,
         { link: `group:${g.id}` },
       );
+    // People who were invited but didn't join in time hear that it filled, so the invitation
+    // doesn't just vanish; they can start their own group for the same product.
+    const missed = await q.query(
+      `SELECT i.user_id,l.title FROM group_buy_invites i JOIN listings l ON l.id=$2
+       WHERE i.group_id=$1 AND NOT EXISTS(SELECT 1 FROM group_buy_members m WHERE m.group_id=$1 AND m.user_id=i.user_id)`,
+      [g.id, g.listing_id],
+    );
+    for (const m of missed)
+      await notify(
+        q,
+        m.user_id,
+        'group_buy',
+        `The ${m.title} group filled up`,
+        'All the shares were taken before you joined. Tap to start your own group for it.',
+        { link: `group:${g.id}` },
+      );
   }
 
   async function joinGroup(q: Query, user: any, input: RequestInput) {
