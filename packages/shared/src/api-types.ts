@@ -7460,6 +7460,7 @@ export interface components {
       balance_kobo: number;
       seller_payable_kobo: number;
       sendable_kobo: number;
+      earner?: boolean;
       held_until: string | null;
       entries: ({
         id: string;

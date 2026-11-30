@@ -30,6 +30,14 @@ export function createWalletService(deps: AppDeps) {
       seller_payable_kobo: await balance(db, uid, 'seller_payable'),
       // What can be sent or withdrawn now, and when the next held top-up or credit frees up.
       sendable_kobo: await withdrawable(db, uid, 'wallet'),
+      // Sellers, riders and fleet owners earn (sales, delivery fares) and withdraw from earnings.
+      earner: !!(
+        await db.query(
+          `SELECT EXISTS(SELECT 1 FROM sellers WHERE user_id=$1) OR EXISTS(SELECT 1 FROM drivers WHERE user_id=$1)
+             OR EXISTS(SELECT 1 FROM fleets WHERE owner_id=$1 AND status='APPROVED') AS yes`,
+          [uid],
+        )
+      )[0]?.yes,
       held_until: await walletHoldEnds(db, uid),
       entries: await db.query(
         "SELECT id,account,amount_kobo,reference,created_at FROM ledger WHERE owner_id=$1 AND account IN ('wallet','seller_payable') ORDER BY created_at DESC LIMIT 50",

@@ -265,6 +265,7 @@ export const Wallet = z
     balance_kobo: kobo,
     seller_payable_kobo: kobo,
     sendable_kobo: kobo,
+    earner: z.boolean().optional(),
     held_until: timestamp.nullable(),
     entries: z.array(
       z.looseObject({

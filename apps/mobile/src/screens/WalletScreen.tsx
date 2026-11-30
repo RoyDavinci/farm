@@ -18,6 +18,8 @@ export interface WalletData {
   balance_kobo: number;
   seller_payable_kobo: number;
   sendable_kobo?: number;
+  /** Seller, rider or fleet owner: has earnings to see and withdraw. */
+  earner?: boolean;
   held_until?: string | null;
   entries: any[];
   funding: FundingRow[];
@@ -31,6 +33,7 @@ export interface WalletData {
 }
 export default function WalletScreen({ wallet }: { wallet: WalletData }) {
   const { seller, settings, busy, run, refresh } = useApp();
+  const earner = !!seller || !!wallet.earner || Number(wallet.seller_payable_kobo) > 0;
   const [fund, setFund] = useState('5000');
   const [panel, setPanel] = useState<'deposit' | 'withdraw' | 'send' | null>(null);
   const [withdrawFrom, setWithdrawFrom] = useState<'wallet' | 'earnings'>('wallet');
@@ -61,9 +64,9 @@ export default function WalletScreen({ wallet }: { wallet: WalletData }) {
         </View>
         <Text style={s.balance}>{masked(money(wallet.balance_kobo), hidden)}</Text>
         <Text style={s.heroText}>NGN · Pay for accepted bookings</Text>
-        {!!seller && (
+        {earner && (
           <Text style={s.heroText}>
-            Sales earnings: {masked(money(wallet.seller_payable_kobo), hidden)}
+            Earnings (sales and deliveries): {masked(money(wallet.seller_payable_kobo), hidden)}
           </Text>
         )}
       </View>
@@ -164,7 +167,7 @@ export default function WalletScreen({ wallet }: { wallet: WalletData }) {
       )}
       {panel === 'withdraw' && (
         <>
-          {!!seller && (
+          {earner && (
             <View style={s.chipWrap}>
               <Chip
                 title="From wallet balance"
@@ -172,7 +175,7 @@ export default function WalletScreen({ wallet }: { wallet: WalletData }) {
                 onPress={() => setWithdrawFrom('wallet')}
               />
               <Chip
-                title="From sales earnings"
+                title="From earnings"
                 active={withdrawFrom === 'earnings'}
                 onPress={() => setWithdrawFrom('earnings')}
               />
@@ -279,6 +282,7 @@ const refundLabel: Record<string, string> = {
  */
 function PaymentsView({ wallet }: { wallet: WalletData }) {
   const { seller, busy, run } = useApp();
+  const earner = !!seller || !!wallet.earner || Number(wallet.seller_payable_kobo) > 0;
   return (
     <>
       <Text style={s.eyebrow}>PAYMENTS</Text>
@@ -287,7 +291,7 @@ function PaymentsView({ wallet }: { wallet: WalletData }) {
         You pay for each booking or delivery at checkout. If an order is cancelled or refunded, the
         money goes back to the card or account you paid with.
       </Text>
-      {seller && <PayoutPanel />}
+      {earner && <PayoutPanel />}
       <Text style={s.sectionTitle}>Your payments</Text>
       {wallet.funding.length ? (
         wallet.funding.map((f: FundingRow) => {

@@ -48319,6 +48319,9 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
+          "earner": {
+            "type": "boolean"
+          },
           "held_until": {
             "type": [
               "string",
