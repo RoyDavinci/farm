@@ -58,6 +58,12 @@ export async function normalizeDocument(file: Express.Multer.File) {
     .metadata()
     .catch(() => null);
   ensure(
+    metadata?.format !== 'heif',
+    400,
+    'INVALID_DOCUMENT',
+    'This photo is in HEIC format, which we can’t open. Update the Ahia app, or set your camera to save JPEG, and try again.',
+  );
+  ensure(
     metadata && ['jpeg', 'png', 'webp'].includes(metadata.format || ''),
     400,
     'INVALID_DOCUMENT',

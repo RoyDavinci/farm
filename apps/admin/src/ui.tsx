@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { money, statusLabel, type Booking } from '@ahia/shared';
 import { ArrowUpRight, Clock, Package, Search, X } from 'lucide-react';
 import React, { useEffect } from 'react';
@@ -163,7 +164,9 @@ export function Modal({
     window.addEventListener('keydown', listener);
     return () => window.removeEventListener('keydown', listener);
   }, [close]);
-  return (
+  // Rendered on <body>: page sections animate in with a transform, which would otherwise pin a
+  // "fixed" overlay to the section (and the card would clip it) instead of the window.
+  return createPortal(
     <div className="modal-backdrop" onClick={close}>
       <section
         role="dialog"
@@ -180,6 +183,7 @@ export function Modal({
         </div>
         {children}
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }

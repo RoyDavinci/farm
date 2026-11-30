@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { Platform } from 'react-native';
 import {
   activateCacheAccount,
@@ -394,6 +395,34 @@ export async function api<T = any>(
   if (method === 'GET' && cacheable(path)) await remember(path, d, scope);
   return d;
 }
+/**
+ * Phones can save photos as HEIC, which the server can't read (it takes JPEG, PNG or WebP). On
+ * the phone every photo is re-saved as a JPEG (at most 2400 px, which also keeps uploads small)
+ * before it's sent. PDFs and the web are left as they are.
+ */
+async function asJpeg<
+  T extends {
+    uri: string;
+    mimeType?: string | null;
+    fileName?: string | null;
+    name?: string | null;
+  },
+>(asset: T, fallbackName: string): Promise<T> {
+  if (Platform.OS === 'web') return asset;
+  const name = asset.fileName || asset.name || '';
+  if (asset.mimeType === 'application/pdf' || /\.pdf$/i.test(name)) return asset;
+  try {
+    const image = await ImageManipulator.manipulate(asset.uri, {
+      maxWidth: 2400,
+      maxHeight: 2400,
+    }).renderAsync();
+    const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.85 });
+    const jpg = `${(name || fallbackName).replace(/\.[a-z0-9]+$/i, '') || 'photo'}.jpg`;
+    return { ...asset, uri: saved.uri, mimeType: 'image/jpeg', fileName: jpg, name: jpg };
+  } catch {
+    return asset;
+  }
+}
 export async function uploadPhoto(
   asset: {
     uri: string;
@@ -404,6 +433,7 @@ export async function uploadPhoto(
   /** Proof photos (deliveries, claims) are stored privately and shown through signed links. */
   opts: { evidence?: boolean } = {},
 ) {
+  asset = await asJpeg(asset, 'photo.jpg');
   const form = new FormData();
   if (Platform.OS === 'web') {
     const file = asset.file || (await (await fetch(asset.uri)).blob());
@@ -493,6 +523,7 @@ export async function uploadEvidence(
   disputeId: string,
   asset: { uri: string; mimeType?: string | null; fileName?: string | null; file?: File },
 ) {
+  asset = await asJpeg(asset, 'evidence.jpg');
   const form = new FormData();
   if (Platform.OS === 'web') {
     const file = asset.file || (await (await fetch(asset.uri)).blob());
@@ -517,6 +548,7 @@ export async function uploadShoppingReceipt(
   requestId: string,
   asset: { uri: string; mimeType?: string | null; fileName?: string | null; file?: File },
 ) {
+  asset = await asJpeg(asset, 'receipt.jpg');
   const form = new FormData();
   if (Platform.OS === 'web') {
     const file = asset.file || (await (await fetch(asset.uri)).blob());
@@ -542,6 +574,7 @@ export async function uploadSellerDocument(
   asset: { uri: string; mimeType?: string | null; name?: string | null; file?: File },
   subject: 'seller' | 'driver' = 'seller',
 ) {
+  asset = await asJpeg(asset, 'document.jpg');
   const form = new FormData();
   form.append('kind', kind);
   form.append('subject', subject);
