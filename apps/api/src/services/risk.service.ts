@@ -32,7 +32,7 @@ export const NEW_EARNER_HOLD_DAYS = 5;
 /** Sellers and riders with fewer completed jobs than this are "new". */
 export const TRUSTED_AFTER_JOBS = 10;
 /** New riders can only carry orders up to this value. */
-export const NEW_RIDER_LIMIT_KOBO = 5_000_000;
+export const NEW_RIDER_LIMIT_KOBO = 20_000_000;
 /** Pay-on-delivery limit for buyers without two completed orders. */
 export const NEW_BUYER_POD_LIMIT_KOBO = 5_000_000;
 /** Buyers who refused this many pay-on-delivery orders must pay first. */

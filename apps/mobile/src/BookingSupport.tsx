@@ -83,7 +83,9 @@ export default function BookingSupport({
               ? 'Close support case'
               : b.dispute_status
                 ? 'View support case'
-                : 'Need help with this booking?'}
+                : !isSeller && b.status === 'COMPLETED'
+                  ? '⚠️ Problem with what you received? Make a complaint'
+                  : 'Need help with this booking?'}
           </Text>
         </Pressable>
         {(b.paid || b.status === 'COMPLETED' || b.payment_recorded) && (

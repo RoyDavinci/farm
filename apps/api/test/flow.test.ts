@@ -4428,7 +4428,7 @@ describe('fraud controls', () => {
     );
     await db.query('DELETE FROM user_devices');
     // A big order is beyond a new rider.
-    await db.query('UPDATE bookings SET total_kobo=6000000 WHERE id=$1', [b]);
+    await db.query('UPDATE bookings SET total_kobo=21000000 WHERE id=$1', [b]);
     expect((await call('other', 'post', `/deliveries/${d.body.id}/claim`)).body.error.code).toBe(
       'RIDER_LIMIT',
     );
