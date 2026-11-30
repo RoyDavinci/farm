@@ -37,6 +37,7 @@ import {
 } from './src/api';
 import { AppContext, type AppState, type Tab } from './src/AppContext';
 import AuthScreen from './src/AuthScreen';
+import { GroupBuyFocus } from './src/Offers';
 import CommunityScreen from './src/CommunityScreen';
 import DiscoveryPanel from './src/DiscoveryPanel';
 import CategoriesScreen from './src/CategoriesScreen';
@@ -172,6 +173,7 @@ function Main() {
       quote?: { id: string; price_kobo: number; business_name: string };
     } | null>(null),
     [shop, setShop] = useState<string | null>(null),
+    [groupFocus, setGroupFocus] = useState<string | null>(null),
     [editing, setEditing] = useState<{ listing: Listing | null } | null>(null),
     [history, setHistory] = useState<{ booking: Booking; events: OrderEvent[] } | null>(null);
   useEffect(
@@ -272,6 +274,7 @@ function Main() {
     setEditing(null);
     setHistory(null);
     setShop(null);
+    setGroupFocus(null);
     if (where === 'booking' && id) {
       // Switch tab first: changing tab clears any earlier focus.
       changeTab('Bookings');
@@ -289,8 +292,10 @@ function Main() {
     else if (where === 'local') {
       setLocalService('ride');
       changeTab('Riders');
+    } else if (where === 'group' && id) {
+      // A group buy notification (joined, full, invited, chat): open that group.
+      setGroupFocus(id);
     } else if (where === 'home' || where === 'group') {
-      // "group:<id>": a group buy chat message; the group shows under Group buys.
       setMarketTool(id === 'groups' || where === 'group' ? 'groups' : '');
       changeTab('Market');
     } else {
@@ -350,6 +355,7 @@ function Main() {
     setPlannerFocus(null);
     setMarketTool('');
     setFocusBooking(null);
+    setGroupFocus(null);
     if (t === 'Bookings') loadBookings();
     setTab(t);
     setSelected(null);
@@ -383,6 +389,7 @@ function Main() {
     setTab: (t) => {
       setSelected(null);
       setShop(null);
+      setGroupFocus(null);
       setEditing(null);
       setHistory(null);
       setTab(t);
@@ -404,6 +411,13 @@ function Main() {
       setHistory(null);
       setEditing(null);
       setShop(sellerId);
+    },
+    openGroup: (groupId) => {
+      setSelected(null);
+      setHistory(null);
+      setEditing(null);
+      setShop(null);
+      setGroupFocus(groupId);
     },
     openListing: (listing, options) => {
       setSelected({ listing, ...options });
@@ -444,6 +458,8 @@ function Main() {
       />
     );
   else if (shop) screen = <SellerShop sellerId={shop} onBack={() => setShop(null)} />;
+  else if (groupFocus)
+    screen = <GroupBuyFocus groupId={groupFocus} onBack={() => setGroupFocus(null)} />;
   else if (editing)
     screen = <ListingEditor listing={editing.listing} onDone={() => setEditing(null)} />;
   else if (tab === 'Inbox')

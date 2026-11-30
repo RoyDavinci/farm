@@ -37,7 +37,9 @@ export default function BookingCard({
   booking: Booking;
   isSeller: boolean;
 }) {
-  const { busy, run, refresh, openHistory, openListing, settings, me } = useApp();
+  const { busy, run, refresh, openHistory, openListing, openGroup, settings, me } = useApp();
+  // A group buy's order: the members' shares pay for it (held safely) when the seller accepts.
+  const groupId = (b as any).group_buy_id as string | null;
   const wallet = featureOn(settings, 'wallet');
   const [code, setCode] = useState('');
   // Flexible amount: what the buyer's amount gets them, confirmed by the seller before payment.
@@ -46,7 +48,8 @@ export default function BookingCard({
   const outlets = useOutlets(isSeller && b.status === 'REQUESTED');
   const [outletId, setOutletId] = useState<string | null>(null);
   const [prov, setProv] = useState({ open: false, serials: '', batch: '', source: '' });
-  const payable = !isSeller && ['ACCEPTED', 'READY_FOR_PICKUP'].includes(b.status) && !b.paid;
+  const payable =
+    !isSeller && !groupId && ['ACCEPTED', 'READY_FOR_PICKUP'].includes(b.status) && !b.paid;
   const voucherBalance = useVoucherBalance(payable && wallet);
   const [useVoucher, setUseVoucher] = useState(true);
   const { t } = useI18n();
@@ -191,12 +194,31 @@ export default function BookingCard({
         <Text style={s.price}>{money(b.total_kobo)}</Text>
         <Text style={[s.small, b.paid ? { color: '#27754e' } : { color: '#a17e41' }]}>
           {b.paid
-            ? t('booking.paid')
-            : b.payment_recorded
-              ? 'Wallet payment refunded'
-              : t('booking.awaitingPayment')}
+            ? groupId
+              ? 'Paid from the group’s shares'
+              : t('booking.paid')
+            : groupId
+              ? 'Shares held safely'
+              : b.payment_recorded
+                ? 'Wallet payment refunded'
+                : t('booking.awaitingPayment')}
         </Text>
       </View>
+      {groupId && (
+        <View style={s.locationBox}>
+          <Text style={s.bold}>👥 Group buy</Text>
+          <Text style={s.small}>
+            {isSeller
+              ? 'Ordered by a group. The members’ shares and Ahia’s discount pay for it as soon as you accept.'
+              : 'Your group’s shares are held safely and pay for this order when the seller accepts. The starter collects it and shares it out.'}
+          </Text>
+          {!isSeller && (
+            <Pressable accessibilityRole="button" onPress={() => openGroup(groupId)}>
+              <Text style={s.link}>Open the group and its chat →</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
       {b.reserved_until && active && (
         <Text style={s.small}>Reserved until {new Date(b.reserved_until).toLocaleString()}</Text>
       )}

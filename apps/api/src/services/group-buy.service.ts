@@ -63,6 +63,7 @@ async function refundMembers(
       'group_buy',
       'Group buy refunded',
       `${reason} Your ${naira(m.paid_kobo)} is back in your wallet.`,
+      { link: `group:${group.id}` },
     );
 }
 
@@ -129,6 +130,7 @@ export async function refundGroupBooking(q: Query, b: any, reason: string) {
         'group_buy',
         'Group buy refunded',
         `${reason} Your ${naira(m.paid_kobo)} is back in your wallet.`,
+        { link: `group:${g.id}` },
       );
   } else await refundMembers(q, g, { account: 'group_escrow', owner: g.id }, reason);
   await q.query("UPDATE group_buys SET status='CANCELLED' WHERE id=$1", [g.id]);
@@ -346,7 +348,8 @@ export function createGroupBuyService(deps: AppDeps) {
         p.user_id,
         'group_buy',
         `Share ${l.title} and save ${discount / 100}%`,
-        `${d.shares - 1} of ${d.shares} shares left at ${naira(share)} each. Open Group buys to join.`,
+        `${d.shares - 1} of ${d.shares} shares left at ${naira(share)} each. Tap to see the group and join.`,
+        { link: `group:${id}` },
       );
     }
     await audit(q, user.id, 'group_buy.start', id, { shares: d.shares, discount_bps: discount });
@@ -369,7 +372,7 @@ export function createGroupBuyService(deps: AppDeps) {
         'group_buy',
         'Your group is full',
         `The order went to the seller. ${m.user_id === g.creator_id ? 'You collect it and share it out.' : 'The starter collects it and shares it out.'}`,
-        b.id,
+        { link: `group:${g.id}` },
       );
   }
 
@@ -417,6 +420,7 @@ export function createGroupBuyService(deps: AppDeps) {
       'group_buy',
       'Someone joined your group buy',
       `${t.n + 1} of ${g.shares} shares taken.`,
+      { link: `group:${g.id}` },
     );
     if (t.n + 1 >= g.shares) await placeOrder(q, g);
     return await view(q, g.id, user.id);
@@ -482,7 +486,8 @@ export function createGroupBuyService(deps: AppDeps) {
       u.id,
       'group_buy',
       `${user.name} invited you to share ${g.title}`,
-      `Take a share for ${naira(g.share_price_kobo)} (${g.discount_bps / 100}% off). Open Group buys to join.`,
+      `Take a share for ${naira(g.share_price_kobo)} (${g.discount_bps / 100}% off). Tap to see the group and join.`,
+      { link: `group:${g.id}` },
     );
     return { ok: true as const };
   }

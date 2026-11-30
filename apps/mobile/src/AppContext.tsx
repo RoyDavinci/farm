@@ -40,6 +40,8 @@ export interface AppState {
   ) => void;
   /** Opens a seller's shop page (their listings, reviews and share link). */
   openSeller: (sellerId: string) => void;
+  /** Opens one group buy (members, chat, joining). */
+  openGroup: (groupId: string) => void;
   setTab: (tab: Tab) => void;
   /** Items in the cart, for badges. */
   cartCount: number;

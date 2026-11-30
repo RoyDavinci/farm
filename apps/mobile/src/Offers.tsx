@@ -4,7 +4,7 @@ import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { useApp } from './AppContext';
 import { request } from './request';
 import { shareOnWhatsApp } from './share';
-import { Button, Chip, Field, s } from './ui';
+import { Back, Button, Chip, Field, s } from './ui';
 
 const openById = async (openListing: (l: any) => void, id: string) =>
   openListing((await request('get', '/listings/{id}', { params: { id } })) as any);
@@ -156,9 +156,17 @@ const loadChat = (id: string) => request('get', '/group-buys/{id}/messages', { p
  * Members-only group chat: agree when and where to collect and how to share out. Checks for new
  * messages every 10 seconds while open. Messages from people you blocked are hidden.
  */
-function GroupChat({ groupId, canSend }: { groupId: string; canSend: boolean }) {
+function GroupChat({
+  groupId,
+  canSend,
+  startOpen = false,
+}: {
+  groupId: string;
+  canSend: boolean;
+  startOpen?: boolean;
+}) {
   const { busy, run } = useApp();
-  const [open, setOpen] = useState(false),
+  const [open, setOpen] = useState(startOpen),
     [messages, setMessages] = useState<ChatMessage[]>([]),
     [text, setText] = useState('');
   const load = useCallback(
@@ -254,7 +262,16 @@ function GroupChat({ groupId, canSend }: { groupId: string; canSend: boolean }) 
 }
 
 /** One group buy: who's in, share price, join / invite / leave. */
-export function GroupCard({ g, onChanged }: { g: any; onChanged: () => void }) {
+export function GroupCard({
+  g,
+  onChanged,
+  chatOpen = false,
+}: {
+  g: any;
+  onChanged: () => void;
+  /** Opened from a notification: show the chat straight away. */
+  chatOpen?: boolean;
+}) {
   const { busy, run } = useApp();
   const [inviting, setInviting] = useState(false),
     [contact, setContact] = useState('');
@@ -280,7 +297,11 @@ export function GroupCard({ g, onChanged }: { g: any; onChanged: () => void }) {
       </Text>
       <GroupMembers members={g.members} />
       {g.joined && (
-        <GroupChat groupId={g.id} canSend={['OPEN', 'ORDERED', 'DONE'].includes(g.status)} />
+        <GroupChat
+          groupId={g.id}
+          canSend={['OPEN', 'ORDERED', 'DONE'].includes(g.status)}
+          startOpen={chatOpen}
+        />
       )}
       {!!g.note && <Text style={s.small}>“{g.note}”</Text>}
       {g.is_creator && g.status === 'ORDERED' && (
@@ -726,6 +747,53 @@ export function GroupFinder({ point }: { point?: { latitude: number; longitude: 
         )}
       </View>
       {!picked && <GroupBuysPanel query={q.trim().length >= 2 ? q.trim() : undefined} />}
+    </View>
+  );
+}
+
+/**
+ * One group buy, opened from a notification: who's in, its status, the chat (open for members),
+ * joining, and the product. Shown even after the group has ordered, filled or ended.
+ */
+export function GroupBuyFocus({ groupId, onBack }: { groupId: string; onBack: () => void }) {
+  const { openListing } = useApp();
+  const [g, setG] = useState<any>(null),
+    [error, setError] = useState('');
+  const load = useCallback(
+    () =>
+      void request('get', '/group-buys/{id}', { params: { id: groupId } })
+        .then(setG)
+        .catch((e) => setError((e as Error).message)),
+    [groupId],
+  );
+  useEffect(load, [load]);
+  return (
+    <View style={{ gap: 14 }}>
+      <Back onPress={onBack} />
+      <Text style={s.heading}>👥 Group buy</Text>
+      {!!error && <Text style={s.body}>{error}</Text>}
+      {!g && !error && <Text style={s.small}>Opening the group…</Text>}
+      {g && (
+        <>
+          <GroupCard g={g} onChanged={load} chatOpen={g.joined} />
+          {g.status === 'ORDERED' && (
+            <Text style={s.small}>
+              {g.is_creator
+                ? 'The order is in your Orders. You collect it and share it out.'
+                : 'The starter collects the order and shares it out. Use the chat to agree when.'}
+            </Text>
+          )}
+          <Button
+            secondary
+            title="See the product"
+            onPress={() =>
+              void request('get', '/listings/{id}', { params: { id: g.listing_id } })
+                .then((l) => openListing(l as any))
+                .catch(() => {})
+            }
+          />
+        </>
+      )}
     </View>
   );
 }
