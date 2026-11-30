@@ -5827,6 +5827,172 @@
         }
       }
     },
+    "/v1/admin/money-holds": {
+      "get": {
+        "operationId": "risk.listMoneyHolds",
+        "tags": [
+          "risk"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "phone": {
+                        "type": "string"
+                      },
+                      "email": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "ahia_id": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "frozen": {
+                        "type": "boolean"
+                      },
+                      "wallet_kobo": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "held_kobo": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "held_until": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "paused_until": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "pause_reason": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "hold_released_at": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "phone",
+                      "email",
+                      "ahia_id",
+                      "frozen",
+                      "wallet_kobo",
+                      "held_kobo",
+                      "held_until",
+                      "paused_until",
+                      "pause_reason",
+                      "hold_released_at"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/admin/money-holds/{id}/release": {
+      "post": {
+        "operationId": "risk.releaseMoneyHold",
+        "tags": [
+          "risk"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "released_kobo": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "released_kobo"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/admin/overview": {
       "get": {
         "operationId": "admin.getOverview",
@@ -46537,6 +46703,17 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
+          "sendable_kobo": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "held_until": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "entries": {
             "type": "array",
             "items": {
@@ -46619,6 +46796,8 @@
         "required": [
           "balance_kobo",
           "seller_payable_kobo",
+          "sendable_kobo",
+          "held_until",
           "entries",
           "funding",
           "refunds"

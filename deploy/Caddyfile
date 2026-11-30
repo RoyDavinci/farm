@@ -46,3 +46,6 @@
 {$WWW_HOSTS} {
 	redir https://{$ROOT_HOST}{uri} permanent
 }
+
+# Other apps hosted on this server (the church app) add their own site blocks in /opt/edge-sites on the server.
+import /etc/caddy/extra/*.caddy

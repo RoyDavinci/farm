@@ -47,6 +47,8 @@ export const permissions: Record<string, StaffRole[]> = {
   disputes: ['finance', 'support'],
   payouts: ['finance'],
   risk: ['operations', 'finance', 'support'],
+  // Releasing a customer's held money after calling them back.
+  'money-holds': ['finance', 'support'],
   'payout-accounts': ['finance'],
   'sign-in-codes': ['support'],
   'promo-codes': ['operations', 'finance'],

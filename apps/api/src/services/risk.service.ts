@@ -6,7 +6,7 @@ import type { RequestInput } from '../lib/http.js';
 import type { AppDeps } from '../types/deps.js';
 import { audit } from './audit.service.js';
 import { notify } from './communications.service.js';
-import { lockedBalance } from './ledger.service.js';
+import { balance, lockedBalance } from './ledger.service.js';
 
 /**
  * Fraud controls shared by payouts, deliveries, chat and sign-in:
@@ -16,8 +16,17 @@ import { lockedBalance } from './ledger.service.js';
  */
 
 export const HOURS = 3600_000;
-/** Card deposits can be spent at once but withdrawn only after this long. */
-export const DEPOSIT_HOLD_HOURS = 48;
+/**
+ * Card deposits can be spent at once but withdrawn or sent only after this long: 48 hours, or
+ * DEPOSIT_HOLD_HOURS (test servers use minutes; live payment keys refuse anything under 24).
+ */
+export function depositHoldHours() {
+  const raw = process.env.DEPOSIT_HOLD_HOURS;
+  const v = raw ? Number(raw) : NaN;
+  return Number.isFinite(v) && v >= 0 ? v : 48;
+}
+const holdText = (hours: number) =>
+  hours >= 1 ? `${hours} hours` : `${Math.round(hours * 60)} minutes`;
 /** New sellers' and riders' proceeds wait this long, so a dispute can still claw them back. */
 export const NEW_EARNER_HOLD_DAYS = 5;
 /** Sellers and riders with fewer completed jobs than this are "new". */
@@ -154,13 +163,15 @@ export async function heldKobo(q: Query, userId: string, account: string) {
   if (account === 'wallet') {
     const [r] = await q.query(
       `SELECT COALESCE(SUM(amount_kobo-refunded_kobo),0)::bigint AS held FROM funding
-       WHERE user_id=$1 AND status='SUCCESSFUL' AND purpose='wallet' AND credited_at>now()-make_interval(hours=>$2)`,
-      [userId, DEPOSIT_HOLD_HOURS],
+       WHERE user_id=$1 AND status='SUCCESSFUL' AND purpose='wallet' AND credited_at>now()-$2::float8*interval '1 hour'
+         AND credited_at>COALESCE((SELECT hold_released_at FROM users WHERE id=$1),'-infinity')`,
+      [userId, depositHoldHours()],
     );
     // Ahia credit (referrals, promo codes) can be spent at once but not cashed out for a while.
     const [credit] = await q.query(
       `SELECT COALESCE(SUM(amount_kobo),0)::bigint AS held FROM wallet_credits
-       WHERE user_id=$1 AND created_at>now()-make_interval(days=>(SELECT credit_hold_days FROM settings WHERE id=1))`,
+       WHERE user_id=$1 AND created_at>now()-make_interval(days=>(SELECT credit_hold_days FROM settings WHERE id=1))
+         AND created_at>COALESCE((SELECT hold_released_at FROM users WHERE id=$1),'-infinity')`,
       [userId],
     );
     return Number(r.held) + Number(credit.held);
@@ -176,10 +187,36 @@ export async function heldKobo(q: Query, userId: string, account: string) {
   return 0;
 }
 
+/** When the next held wallet money (a card top-up or Ahia credit) becomes free, if any is held. */
+export async function walletHoldEnds(q: Query, userId: string): Promise<string | null> {
+  const [r] = await q.query(
+    `SELECT LEAST(
+       (SELECT MIN(credited_at)+$2::float8*interval '1 hour' FROM funding
+         WHERE user_id=$1 AND status='SUCCESSFUL' AND purpose='wallet' AND amount_kobo>refunded_kobo
+           AND credited_at>now()-$2::float8*interval '1 hour'
+           AND credited_at>COALESCE((SELECT hold_released_at FROM users WHERE id=$1),'-infinity')),
+       (SELECT MIN(created_at)+make_interval(days=>(SELECT credit_hold_days FROM settings WHERE id=1))
+          FROM wallet_credits WHERE user_id=$1
+           AND created_at>now()-make_interval(days=>(SELECT credit_hold_days FROM settings WHERE id=1))
+           AND created_at>COALESCE((SELECT hold_released_at FROM users WHERE id=$1),'-infinity'))
+     ) AS at`,
+    [userId, depositHoldHours()],
+  );
+  return r.at ? new Date(r.at).toISOString() : null;
+}
+export const whenText = (iso: string) =>
+  new Date(iso).toLocaleString('en-NG', {
+    timeZone: 'Africa/Lagos',
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+
 /** Balance minus money on hold. */
 export async function withdrawable(q: Query, userId: string, account: string) {
-  const balance = await lockedBalance(q, userId, account);
-  return Math.max(0, balance - (await heldKobo(q, userId, account)));
+  const total = await lockedBalance(q, userId, account);
+  return Math.max(0, total - (await heldKobo(q, userId, account)));
 }
 
 /** Names on a bank account and the person's verified or profile name share first and last name. */
@@ -242,7 +279,7 @@ export async function guardWithdrawal(
       'FUNDS_ON_HOLD',
       held > 0
         ? sourceAccount === 'wallet'
-          ? `${naira(held)} from recent card top-ups can be withdrawn ${DEPOSIT_HOLD_HOURS} hours after payment. You can withdraw up to ${naira(free)} now.`
+          ? `${naira(held)} from recent card top-ups can be withdrawn ${holdText(depositHoldHours())} after payment. You can withdraw up to ${naira(free)} now.`
           : `${naira(held)} of new earnings is held for ${NEW_EARNER_HOLD_DAYS} days in case of disputes. You can withdraw up to ${naira(free)} now.`
         : 'This is more than you can withdraw.',
     );
@@ -507,5 +544,89 @@ export function createRiskService(deps: AppDeps) {
     await audit(q, u.id, 'payout_account.allow', a.id, d);
     return { ok: true };
   }
-  return { listRisk, clearRisk, freezeUser, unfreezeUser, allowPayoutAccount };
+  /**
+   * Customer money holds: find a customer by phone, email, Ahia ID or name and see what's held
+   * (recent card top-ups, Ahia credit, a safety pause after a risky change).
+   */
+  async function listMoneyHolds(_u: any, input: RequestInput) {
+    const term = z.string().trim().min(3).max(100).parse(input.query.q);
+    const digits = term.replace(/\D/g, '');
+    const users = await db.query(
+      `SELECT id,name,phone,email,ahia_id,frozen_at,money_locked_until,money_lock_reason,hold_released_at
+         FROM users WHERE NOT admin AND (
+           lower(email)=lower($1) OR upper(ahia_id)=upper($1) OR name ILIKE '%'||$1||'%'
+           OR ($2<>'' AND length($2)>=7 AND right(regexp_replace(phone,'\D','','g'),10)=right($2,10)))
+         ORDER BY created_at DESC LIMIT 10`,
+      [term, digits],
+    );
+    const out = [];
+    for (const t of users) {
+      const locked =
+        t.money_locked_until && new Date(t.money_locked_until) > new Date()
+          ? new Date(t.money_locked_until).toISOString()
+          : null;
+      out.push({
+        id: t.id as string,
+        name: t.name as string,
+        phone: t.phone as string,
+        email: (t.email as string | null) ?? null,
+        ahia_id: (t.ahia_id as string | null) ?? null,
+        frozen: !!t.frozen_at,
+        wallet_kobo: await balance(db, t.id),
+        held_kobo: await heldKobo(db, t.id, 'wallet'),
+        held_until: await walletHoldEnds(db, t.id),
+        paused_until: locked,
+        pause_reason: locked ? ((t.money_lock_reason as string) ?? null) : null,
+        hold_released_at: t.hold_released_at ? new Date(t.hold_released_at).toISOString() : null,
+      });
+    }
+    return out;
+  }
+  /**
+   * Releases a customer's held top-ups and credit (and any safety pause) after staff called them
+   * back on the phone number on their account. New top-ups are held again as usual.
+   */
+  async function releaseMoneyHold(q: Query, u: any, input: RequestInput) {
+    const d = z
+      .object({
+        reason: z.string().trim().min(10, 'Say who called whom and what was checked.').max(500),
+        called_registered_phone: z.literal(true, {
+          error: 'Call the customer back on the phone number on their account first.',
+        }),
+      })
+      .parse(input.body);
+    const [t] = await q.query('SELECT id,admin,frozen_at FROM users WHERE id=$1 FOR UPDATE', [
+      input.params.id,
+    ]);
+    ensure(t && !t.admin, 404, 'NOT_FOUND', 'Customer not found.');
+    ensure(
+      !t.frozen_at,
+      409,
+      'ACCOUNT_FROZEN',
+      'This account is frozen. Review it in the Risk queue before releasing money.',
+    );
+    const held = await heldKobo(q, t.id, 'wallet');
+    await q.query(
+      'UPDATE users SET hold_released_at=now(),hold_released_by=$1,money_locked_until=NULL,money_lock_reason=NULL WHERE id=$2',
+      [u.id, t.id],
+    );
+    await audit(q, u.id, 'user.hold_release', t.id, { ...d, held_kobo: held });
+    await notify(
+      q,
+      t.id,
+      'security',
+      'Your money is free to send',
+      'After your call with Ahia support, the money on hold in your wallet can now be sent or withdrawn. If you didn’t speak to us, contact support now.',
+    );
+    return { ok: true, released_kobo: held };
+  }
+  return {
+    listRisk,
+    clearRisk,
+    freezeUser,
+    unfreezeUser,
+    allowPayoutAccount,
+    listMoneyHolds,
+    releaseMoneyHold,
+  };
 }

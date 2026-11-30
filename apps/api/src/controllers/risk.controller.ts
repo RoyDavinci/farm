@@ -35,7 +35,14 @@ export function createRiskController(deps: AppDeps) {
     mutate(req, res, (q, user) => risk.unfreezeUser(q, user, requestInput(req)));
   const allowPayoutAccount: RequestHandler = (req, res) =>
     mutate(req, res, (q, user) => risk.allowPayoutAccount(q, user, requestInput(req)));
+  const listMoneyHolds: RequestHandler = async (req, res) => {
+    res.json(await risk.listMoneyHolds(res.locals.user, requestInput(req)));
+  };
+  const releaseMoneyHold: RequestHandler = (req, res) =>
+    mutate(req, res, (q, user) => risk.releaseMoneyHold(q, user, requestInput(req)));
   return {
+    listMoneyHolds,
+    releaseMoneyHold,
     listSignInCodes,
     issueSignInCode,
     getKyc,

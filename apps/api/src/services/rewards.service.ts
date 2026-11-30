@@ -13,6 +13,8 @@ import {
   flag,
   linkedAccounts,
   payoutLimits,
+  walletHoldEnds,
+  whenText,
   withdrawable,
 } from './risk.service.js';
 import { checkTransactionPin } from './transaction-pin.service.js';
@@ -191,12 +193,14 @@ export function createRewardsService(deps: AppDeps) {
         `For your safety, sending money is paused until ${new Date(limits.locked_until).toLocaleString('en-NG')} after a ${limits.lock_reason}.`,
       );
     const free = await withdrawable(q, u.id, 'wallet');
-    ensure(
-      d.amount_kobo <= free,
-      409,
-      'FUNDS_ON_HOLD',
-      `You can send up to ${naira(free)} now. Recent card top-ups and Ahia credit can be spent in the app but not sent yet.`,
-    );
+    if (d.amount_kobo > free) {
+      const until = await walletHoldEnds(q, u.id);
+      throw new AppError(
+        409,
+        'FUNDS_ON_HOLD',
+        `You can send up to ${naira(free)} now. Money from recent card top-ups and Ahia credit is on hold for your safety${until ? `; the next part is free to send from ${whenText(until)}` : ''}. You can still spend it in the app.`,
+      );
+    }
     const [sent] = await q.query(
       "SELECT COALESCE(SUM(amount_kobo),0)::bigint AS n FROM wallet_transfers WHERE from_user_id=$1 AND created_at>now()-interval '1 day'",
       [u.id],

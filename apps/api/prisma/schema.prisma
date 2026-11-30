@@ -965,6 +965,9 @@ model User {
   phone_verified_at                                    DateTime?               @db.Timestamptz(6)
   status                                               String                  @default("ACTIVE")
   staff_role                                           String?
+  /// Staff released held top-ups and credit (after a call-back): money credited before this isn't held.
+  hold_released_at                                     DateTime?               @db.Timestamptz(6)
+  hold_released_by                                     String?
   audit                                                AuditEntry[]
   bookings                                             Booking[]
   conversations                                        Conversation[]

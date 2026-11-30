@@ -112,7 +112,16 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./sites:/srv:ro
       - caddydata:/data
+      # Site blocks of other apps on this server (e.g. the church app), loaded by the Caddyfile's import.
+      - /opt/edge-sites:/etc/caddy/extra:ro
     depends_on: [api]
+    # `edge` lets Caddy reach other apps' containers (created by those apps' deploys: `docker network create shared-edge`).
+    networks: [default, edge]
+
+networks:
+  edge:
+    name: shared-edge
+    external: true
 
 volumes:
   backups:

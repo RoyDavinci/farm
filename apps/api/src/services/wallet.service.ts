@@ -14,6 +14,7 @@ import { balance, ledger } from './ledger.service.js';
 import { paymentService, type Provider } from './payment-provider.service.js';
 import { handleTransferWebhook } from './payouts.service.js';
 import { handleBvnWebhook } from './kyc.service.js';
+import { walletHoldEnds, withdrawable } from './risk.service.js';
 
 /** Business logic for wallet requests. HTTP-free: callers pass plain input. */
 export function createWalletService(deps: AppDeps) {
@@ -27,6 +28,9 @@ export function createWalletService(deps: AppDeps) {
     return {
       balance_kobo: await balance(db, uid),
       seller_payable_kobo: await balance(db, uid, 'seller_payable'),
+      // What can be sent or withdrawn now, and when the next held top-up or credit frees up.
+      sendable_kobo: await withdrawable(db, uid, 'wallet'),
+      held_until: await walletHoldEnds(db, uid),
       entries: await db.query(
         "SELECT id,account,amount_kobo,reference,created_at FROM ledger WHERE owner_id=$1 AND account IN ('wallet','seller_payable') ORDER BY created_at DESC LIMIT 50",
         [uid],

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useAdmin } from '../AdminContext';
 import { request } from '../api';
 import { Empty, Toolbar } from '../ui';
+import MoneyHoldsPanel from './MoneyHoldsPanel';
 
 const KIND: Record<string, string> = {
   SHARED_DEVICE: 'Shares a device',
@@ -50,168 +51,173 @@ export default function RiskPage() {
       .includes(search.toLowerCase()),
   );
   return (
-    <section className="card">
-      <Toolbar
-        search={search}
-        setSearch={setSearch}
-        placeholder="Search name, email or flag"
-        options={['OPEN', 'CLEARED']}
-        filter={status}
-        setFilter={(v: string) => setStatus(v as 'OPEN' | 'CLEARED')}
-      />
-      {!shown.length ? (
-        <Empty
-          title={status === 'OPEN' ? 'All clear' : 'No cleared flags'}
-          text={status === 'OPEN' ? 'Nothing needs a look right now.' : 'Cleared flags show here.'}
+    <>
+      <MoneyHoldsPanel />
+      <section className="card">
+        <Toolbar
+          search={search}
+          setSearch={setSearch}
+          placeholder="Search name, email or flag"
+          options={['OPEN', 'CLEARED']}
+          filter={status}
+          setFilter={(v: string) => setStatus(v as 'OPEN' | 'CLEARED')}
         />
-      ) : (
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Flag</th>
-                <th>Account</th>
-                <th>Details</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((r) => (
-                <tr key={r.id}>
-                  <td>
-                    <span
-                      className={`badge ${r.severity === 'HIGH' ? 'danger' : r.severity === 'MEDIUM' ? 'warning' : ''}`}
-                    >
-                      {r.severity}
-                    </span>
-                    <b>{KIND[r.kind] || r.kind}</b>
-                    <small>{new Date(r.created_at).toLocaleString()}</small>
-                  </td>
-                  <td>
-                    <b>{r.user.name}</b>
-                    <small>
-                      {r.user.email} · {r.user.phone || 'no phone'}
-                    </small>
-                    <small>
-                      {r.user.frozen ? '⛔ Frozen · ' : ''}
-                      {r.user.bvn_verified ? 'BVN verified · ' : 'BVN not verified · '}
-                      {r.user.open_flags} open flag{r.user.open_flags === 1 ? '' : 's'} · joined{' '}
-                      {new Date(r.user.joined_at).toLocaleDateString()}
-                    </small>
-                  </td>
-                  <td>
-                    {r.detail}
-                    {r.related && <small>Linked account: {r.related.name || r.related.id}</small>}
-                    {r.kind === 'BANK_NAME_MISMATCH' && r.payout_account && (
+        {!shown.length ? (
+          <Empty
+            title={status === 'OPEN' ? 'All clear' : 'No cleared flags'}
+            text={
+              status === 'OPEN' ? 'Nothing needs a look right now.' : 'Cleared flags show here.'
+            }
+          />
+        ) : (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Flag</th>
+                  <th>Account</th>
+                  <th>Details</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <span
+                        className={`badge ${r.severity === 'HIGH' ? 'danger' : r.severity === 'MEDIUM' ? 'warning' : ''}`}
+                      >
+                        {r.severity}
+                      </span>
+                      <b>{KIND[r.kind] || r.kind}</b>
+                      <small>{new Date(r.created_at).toLocaleString()}</small>
+                    </td>
+                    <td>
+                      <b>{r.user.name}</b>
                       <small>
-                        {r.payout_account.bank_name} ••••{r.payout_account.last4} ·{' '}
-                        {r.payout_account.account_name}
-                        {r.payout_account.allowed ? ' · allowed' : ''}
+                        {r.user.email} · {r.user.phone || 'no phone'}
                       </small>
-                    )}
-                    {r.status === 'CLEARED' && (
                       <small>
-                        Cleared by {r.cleared_by} · {r.note}
+                        {r.user.frozen ? '⛔ Frozen · ' : ''}
+                        {r.user.bvn_verified ? 'BVN verified · ' : 'BVN not verified · '}
+                        {r.user.open_flags} open flag{r.user.open_flags === 1 ? '' : 's'} · joined{' '}
+                        {new Date(r.user.joined_at).toLocaleDateString()}
                       </small>
-                    )}
-                  </td>
-                  <td>
-                    {r.status === 'OPEN' && (
-                      <div className="row-actions">
-                        <button
-                          className="secondary compact"
-                          disabled={busy}
-                          onClick={() => {
-                            const note = window.prompt(
-                              'What did you check? (kept in the audit log)',
-                            );
-                            if (note)
-                              act(
-                                () =>
-                                  request('post', '/admin/risk/{id}/clear', {
-                                    params: { id: r.id },
-                                    body: { note },
-                                  }),
-                                'Flag cleared.',
-                              );
-                          }}
-                        >
-                          <Check size={14} /> Clear
-                        </button>
-                        {r.kind === 'BANK_NAME_MISMATCH' &&
-                          r.payout_account &&
-                          !r.payout_account.allowed && (
-                            <button
-                              className="secondary compact"
-                              disabled={busy}
-                              onClick={() => {
-                                const reason = window.prompt(
-                                  `Allow withdrawals to “${r.payout_account.account_name}”? Say how you checked it.`,
-                                );
-                                if (reason)
-                                  act(
-                                    () =>
-                                      request('post', '/admin/payout-accounts/{id}/allow', {
-                                        params: { id: r.payout_account.id },
-                                        body: { reason },
-                                      }),
-                                    'Bank account allowed.',
-                                  );
-                              }}
-                            >
-                              <ShieldCheck size={14} /> Allow account
-                            </button>
-                          )}
-                        {r.user.frozen ? (
+                    </td>
+                    <td>
+                      {r.detail}
+                      {r.related && <small>Linked account: {r.related.name || r.related.id}</small>}
+                      {r.kind === 'BANK_NAME_MISMATCH' && r.payout_account && (
+                        <small>
+                          {r.payout_account.bank_name} ••••{r.payout_account.last4} ·{' '}
+                          {r.payout_account.account_name}
+                          {r.payout_account.allowed ? ' · allowed' : ''}
+                        </small>
+                      )}
+                      {r.status === 'CLEARED' && (
+                        <small>
+                          Cleared by {r.cleared_by} · {r.note}
+                        </small>
+                      )}
+                    </td>
+                    <td>
+                      {r.status === 'OPEN' && (
+                        <div className="row-actions">
                           <button
                             className="secondary compact"
                             disabled={busy}
                             onClick={() => {
-                              const reason = window.prompt('Why unfreeze?');
-                              if (reason)
-                                act(
-                                  () =>
-                                    request('post', '/admin/users/{id}/unfreeze', {
-                                      params: { id: r.user.id },
-                                      body: { reason },
-                                    }),
-                                  'Account unfrozen.',
-                                );
-                            }}
-                          >
-                            <LockOpen size={14} /> Unfreeze
-                          </button>
-                        ) : (
-                          <button
-                            className="danger compact"
-                            disabled={busy}
-                            onClick={() => {
-                              const reason = window.prompt(
-                                `Freeze ${r.user.name}? Withdrawals, orders and delivery jobs stop. Reason:`,
+                              const note = window.prompt(
+                                'What did you check? (kept in the audit log)',
                               );
-                              if (reason)
+                              if (note)
                                 act(
                                   () =>
-                                    request('post', '/admin/users/{id}/freeze', {
-                                      params: { id: r.user.id },
-                                      body: { reason },
+                                    request('post', '/admin/risk/{id}/clear', {
+                                      params: { id: r.id },
+                                      body: { note },
                                     }),
-                                  'Account frozen.',
+                                  'Flag cleared.',
                                 );
                             }}
                           >
-                            <Lock size={14} /> Freeze
+                            <Check size={14} /> Clear
                           </button>
-                        )}
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
+                          {r.kind === 'BANK_NAME_MISMATCH' &&
+                            r.payout_account &&
+                            !r.payout_account.allowed && (
+                              <button
+                                className="secondary compact"
+                                disabled={busy}
+                                onClick={() => {
+                                  const reason = window.prompt(
+                                    `Allow withdrawals to “${r.payout_account.account_name}”? Say how you checked it.`,
+                                  );
+                                  if (reason)
+                                    act(
+                                      () =>
+                                        request('post', '/admin/payout-accounts/{id}/allow', {
+                                          params: { id: r.payout_account.id },
+                                          body: { reason },
+                                        }),
+                                      'Bank account allowed.',
+                                    );
+                                }}
+                              >
+                                <ShieldCheck size={14} /> Allow account
+                              </button>
+                            )}
+                          {r.user.frozen ? (
+                            <button
+                              className="secondary compact"
+                              disabled={busy}
+                              onClick={() => {
+                                const reason = window.prompt('Why unfreeze?');
+                                if (reason)
+                                  act(
+                                    () =>
+                                      request('post', '/admin/users/{id}/unfreeze', {
+                                        params: { id: r.user.id },
+                                        body: { reason },
+                                      }),
+                                    'Account unfrozen.',
+                                  );
+                              }}
+                            >
+                              <LockOpen size={14} /> Unfreeze
+                            </button>
+                          ) : (
+                            <button
+                              className="danger compact"
+                              disabled={busy}
+                              onClick={() => {
+                                const reason = window.prompt(
+                                  `Freeze ${r.user.name}? Withdrawals, orders and delivery jobs stop. Reason:`,
+                                );
+                                if (reason)
+                                  act(
+                                    () =>
+                                      request('post', '/admin/users/{id}/freeze', {
+                                        params: { id: r.user.id },
+                                        body: { reason },
+                                      }),
+                                    'Account frozen.',
+                                  );
+                              }}
+                            >
+                              <Lock size={14} /> Freeze
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </>
   );
 }

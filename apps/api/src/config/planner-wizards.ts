@@ -221,15 +221,16 @@ const groceries: Wizard = {
     },
     {
       id: 'fuel',
-      type: 'single',
+      type: 'multi',
       title: 'What do you cook with?',
+      hint: 'Pick all you use.',
       options: [
         { id: 'gas', label: 'Gas', icon: '🔥' },
         { id: 'kerosene', label: 'Kerosene stove', icon: '🛢️' },
         { id: 'charcoal', label: 'Charcoal', icon: '⚫' },
         { id: 'electric', label: 'Electric', icon: '⚡' },
       ],
-      default: 'gas',
+      default: ['gas'],
     },
     {
       id: 'extras',
@@ -4813,9 +4814,12 @@ export function cleanAnswers(w: Wizard, raw: Answers = {}): Answers {
       out[s.id] = typeof v === 'string' && ids.has(v) ? v : String(s.default ?? s.options[0].id);
     } else {
       const v = raw[s.id];
+      // A plan saved while this was a single choice keeps its one answer.
       out[s.id] = Array.isArray(v)
         ? v.filter((x) => ids.has(x))
-        : ((s.default as string[] | undefined) ?? []);
+        : typeof v === 'string' && ids.has(v)
+          ? [v]
+          : ((s.default as string[] | undefined) ?? []);
     }
   }
   for (const s of w.steps)

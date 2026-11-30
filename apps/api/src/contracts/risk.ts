@@ -58,6 +58,23 @@ export const riskResponses: Record<string, z.ZodType> = {
   'risk.freezeUser': ok,
   'risk.unfreezeUser': ok,
   'risk.allowPayoutAccount': ok,
+  'risk.listMoneyHolds': z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      phone: z.string(),
+      email: z.string().nullable(),
+      ahia_id: z.string().nullable(),
+      frozen: z.boolean(),
+      wallet_kobo: z.number().int(),
+      held_kobo: z.number().int(),
+      held_until: z.string().nullable(),
+      paused_until: z.string().nullable(),
+      pause_reason: z.string().nullable(),
+      hold_released_at: z.string().nullable(),
+    }),
+  ),
+  'risk.releaseMoneyHold': z.object({ ok: z.literal(true), released_kobo: z.number().int() }),
   'risk.listSignInCodes': z.array(
     z.object({
       id: z.string(),

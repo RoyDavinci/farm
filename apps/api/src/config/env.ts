@@ -56,6 +56,9 @@ export const envSchema = z.object({
   // Test servers: let testers try features still waiting for approval (vouchers, parcels)
   // with test payment keys. Never set this on the live production server.
   SANDBOX_TRIALS: bool(false),
+  // How long card top-ups wait before they can be withdrawn or sent (48 hours; 24 at least with
+  // live payment keys). Test servers shorten it so testers can try sending money.
+  DEPOSIT_HOLD_HOURS: z.coerce.number().min(0).max(720).default(48),
   PAYSTACK_SECRET_KEY: str(),
   FLUTTERWAVE_SECRET_KEY: str(),
   FLUTTERWAVE_WEBHOOK_SECRET: str(),
@@ -147,6 +150,8 @@ export function productionProblems(env: Env): string[] {
     (!!env.FLUTTERWAVE_SECRET_KEY && !/TEST/i.test(env.FLUTTERWAVE_SECRET_KEY));
   if (live && env.SANDBOX_TRIALS)
     problems.push('SANDBOX_TRIALS must be off when live payment keys are set.');
+  if (live && env.DEPOSIT_HOLD_HOURS < 24)
+    problems.push('DEPOSIT_HOLD_HOURS must be at least 24 when live payment keys are set.');
   if (live && env.ALLOW_DEMO_FUNDING)
     problems.push('ALLOW_DEMO_FUNDING must be off when live payment keys are set.');
   return problems;

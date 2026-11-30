@@ -17,6 +17,8 @@ import { PayAtShop } from '../ShopCheckout';
 export interface WalletData {
   balance_kobo: number;
   seller_payable_kobo: number;
+  sendable_kobo?: number;
+  held_until?: string | null;
   entries: any[];
   funding: FundingRow[];
   refunds?: {
@@ -95,7 +97,13 @@ export default function WalletScreen({ wallet }: { wallet: WalletData }) {
           <Text style={[styles.actionText, panel === 'send' && styles.actionTextOn]}>Send</Text>
         </Pressable>
       </View>
-      {panel === 'send' && <SendMoneyPanel onSent={() => void refresh()} />}
+      {panel === 'send' && (
+        <SendMoneyPanel
+          onSent={() => void refresh()}
+          sendableKobo={wallet.sendable_kobo}
+          heldUntil={wallet.held_until}
+        />
+      )}
       {panel === 'deposit' && (
         <View style={s.orderCard}>
           <Text style={s.cardTitle}>Add money to your wallet</Text>

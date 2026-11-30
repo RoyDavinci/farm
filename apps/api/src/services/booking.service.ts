@@ -349,10 +349,32 @@ export function createBookingsService(deps: AppDeps) {
       'ORDER_LIMIT',
       `Order exceeds the ${MAX_PRICE_TEXT} limit.`,
     );
+    // Ordering the same product option again after cancelling reopens that order (its history
+    // shows Cancelled → Requested) instead of adding a second one. Orders with a dispute, basket
+    // lines, a group buy, an errand or a live shipment always start fresh.
+    const [again] = await q.query(
+      `SELECT b.id FROM bookings b WHERE b.buyer_id=$1 AND b.listing_id=$2 AND b.variant_id=$3
+         AND b.status='CANCELLED' AND NOT b.paid AND b.group_buy_id IS NULL AND b.errand_id IS NULL
+         AND NOT EXISTS(SELECT 1 FROM booking_lines x WHERE x.booking_id=b.id)
+         AND NOT EXISTS(SELECT 1 FROM disputes x WHERE x.booking_id=b.id)
+         AND NOT EXISTS(SELECT 1 FROM shipments x WHERE x.booking_id=b.id AND x.status NOT IN ('CANCELLED','DELIVERED','RETURNED'))
+       ORDER BY b.created_at DESC, b.id DESC LIMIT 1 FOR UPDATE`,
+      [u.id, l.id, variant.id],
+    );
     const [b] = await q.query(
-      'INSERT INTO bookings(id,buyer_id,seller_id,listing_id,title,unit,quantity,price_kobo,total_kobo,commission_bps,commission_kobo,pickup_code,request_offer_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *',
+      again
+        ? `UPDATE bookings SET title=$5,unit=$6,quantity=$7,price_kobo=$8,total_kobo=$9,commission_bps=$10,
+             commission_kobo=$11,pickup_code=$12,request_offer_id=$13,created_at=now(),voucher_kobo=0,
+             pickup_failures=0,pickup_locked_until=NULL,collector_name=NULL,collector_phone=NULL,
+             collector_code=NULL,collected_by=NULL,reserved_until=NULL,offer_quantity=NULL,
+             offer_price_kobo=NULL,offer_note=NULL,offer_expires_at=NULL,offer_version=offer_version+1,
+             pickup_address_snapshot=NULL,pickup_latitude=NULL,pickup_longitude=NULL,pickup_market_id=NULL,
+             decline_reason=NULL,confirmed_quantity=NULL,outlet_id=NULL,prepare_on=NULL,
+             listing_offer_id=NULL,plan_item_id=NULL
+           WHERE id=$1 AND buyer_id=$2 AND seller_id=$3 AND listing_id=$4 RETURNING *`
+        : 'INSERT INTO bookings(id,buyer_id,seller_id,listing_id,title,unit,quantity,price_kobo,total_kobo,commission_bps,commission_kobo,pickup_code,request_offer_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *',
       [
-        id(),
+        again?.id ?? id(),
         u.id,
         l.seller_id,
         l.id,
@@ -396,19 +418,21 @@ export function createBookingsService(deps: AppDeps) {
       [u.id, l.id, d.source_status_click_id ?? null],
     );
     if (sourceClick)
-      await q.query('UPDATE status_clicks SET booking_id=$1 WHERE id=$2 AND booking_id IS NULL', [
-        b.id,
-        sourceClick.id,
-      ]);
+      await q.query(
+        'UPDATE status_clicks SET booking_id=$1 WHERE id=$2 AND booking_id IS NULL AND NOT EXISTS(SELECT 1 FROM status_clicks x WHERE x.booking_id=$1)',
+        [b.id, sourceClick.id],
+      );
     await event(
       q,
-      { ...b, status: null },
+      { ...b, status: again ? 'CANCELLED' : null },
       'REQUESTED',
       u.id,
-      flexible
-        ? `Buyer asked for ₦${(d.amount_kobo! / 100).toLocaleString()} worth of ${l.title}. Confirm how much that buys before they pay.`
-        : 'Buyer requested pickup booking.',
+      (again ? 'Ordered again (the cancelled order is open again). ' : '') +
+        (flexible
+          ? `Buyer asked for ₦${(d.amount_kobo! / 100).toLocaleString()} worth of ${l.title}. Confirm how much that buys before they pay.`
+          : 'Buyer requested pickup booking.'),
     );
+    b.status = 'REQUESTED';
     const { pickup_code, ...safe } = b;
     return safe;
   }

@@ -15,6 +15,7 @@ const pcm: Dict = {
   'Pick everything your house cooks often.': 'Pick everything wey una dey cook well-well.',
   'Which proteins do you buy?': 'Which meat or fish you dey buy?',
   'What do you cook with?': 'Wetin you dey take cook?',
+  'Pick all you use.': 'Pick all wey you dey use.',
   'Anything else on the list?': 'Anything again for the list?',
   'What’s already in your kitchen?': 'Wetin don dey your kitchen before?',
   'Tap anything you already own. We’ll leave it off your list.':
@@ -94,6 +95,7 @@ const yo: Dict = {
   'Pick everything your house cooks often.': 'Yan gbogbo ohun tí ẹ máa ń sè nílé.',
   'Which proteins do you buy?': 'Irú ẹran tàbí ẹja wo lo máa ń rà?',
   'What do you cook with?': 'Kí lo fi ń dáná?',
+  'Pick all you use.': 'Yan gbogbo èyí tí o ń lò.',
   'Anything else on the list?': 'Ṣé nǹkan mìíràn wà lórí àkọsílẹ̀?',
   'What’s already in your kitchen?': 'Kí ló ti wà ní ilé ìdáná rẹ?',
   'Tap anything you already own. We’ll leave it off your list.':
@@ -152,6 +154,7 @@ const ha: Dict = {
   'What do you eat most?': 'Me kuka fi ci?',
   'Which proteins do you buy?': 'Wane nama ko kifi kake saya?',
   'What do you cook with?': 'Da me kake girki?',
+  'Pick all you use.': 'Zaɓi duk waɗanda kake amfani da su.',
   'Anything else on the list?': 'Akwai wani abu kuma a jerin?',
   'What’s already in your kitchen?': 'Me ke cikin kicin ɗinka tuni?',
   'Tap anything you already own. We’ll leave it off your list.':
@@ -210,6 +213,7 @@ const ig: Dict = {
   'What do you eat most?': 'Gịnị ka unu na-eri karịa?',
   'Which proteins do you buy?': 'Kedu anụ ma ọ bụ azụ ị na-azụ?',
   'What do you cook with?': 'Gịnị ka ị ji esi nri?',
+  'Pick all you use.': 'Họrọ ihe niile ị na-eji.',
   'Anything else on the list?': 'Ọ dị ihe ọzọ na ndepụta?',
   'What’s already in your kitchen?': 'Gịnị dịbu na kichin gị?',
   'Tap anything you already own. We’ll leave it off your list.':

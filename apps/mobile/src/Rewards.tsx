@@ -73,7 +73,16 @@ type Transfer = {
 };
 
 /** Send money to another Ahia user by their Ahia ID, confirmed with the transaction PIN. */
-export function SendMoneyPanel({ onSent }: { onSent?: () => void }) {
+export function SendMoneyPanel({
+  onSent,
+  sendableKobo,
+  heldUntil,
+}: {
+  onSent?: () => void;
+  /** What can be sent now, and when held top-ups or credit free up (from the wallet). */
+  sendableKobo?: number;
+  heldUntil?: string | null;
+}) {
   const { busy, run } = useApp();
   const pinStatus = useTransactionPin();
   const [to, setTo] = useState(''),
@@ -129,6 +138,14 @@ export function SendMoneyPanel({ onSent }: { onSent?: () => void }) {
   return (
     <View style={s.orderCard}>
       <Text style={s.cardTitle}>Send money to an Ahia user</Text>
+      {sendableKobo !== undefined && (
+        <Text style={s.small}>
+          You can send {money(sendableKobo)} now.
+          {heldUntil
+            ? ` Recent card top-ups and Ahia credit are on hold for your safety; the next part is free to send from ${new Date(heldUntil).toLocaleString('en-NG', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}. You can still spend it in the app.`
+            : ''}
+        </Text>
+      )}
       <Field
         label="Their Ahia ID"
         value={to}

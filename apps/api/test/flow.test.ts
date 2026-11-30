@@ -873,6 +873,10 @@ describe('Ahia IDs, transfers, referrals and promo codes', () => {
       transaction_pin: PIN,
     });
     expect(send.body.error.code).toBe('FUNDS_ON_HOLD');
+    expect(send.body.error.message).toContain('free to send from');
+    const w = (await call('other', 'get', '/wallet')).body;
+    expect(w.sendable_kobo).toBe(0);
+    expect(new Date(w.held_until).getTime()).toBeGreaterThan(Date.now() + 20 * 86400000);
     // Paid once: the buyer is marked rewarded, so later orders pay nothing more.
     const [buyer] = await db.query("SELECT referral_rewarded_at FROM users WHERE id='buyer'");
     expect(buyer.referral_rewarded_at).toBeTruthy();
@@ -6171,7 +6175,9 @@ describe('flexible purchase amount', () => {
       .body;
     expect([b.total_kobo, b.requested_amount_kobo, b.quantity]).toEqual([40000, 40000, 1]);
     const events = (await call('seller', 'get', `/bookings/${b.id}/events`)).body;
-    expect(events[0].reason).toContain('₦400');
+    // Ordering the same item again reopened the cancelled cart order; its newest event says the amount.
+    expect(b.id).toBe(sent.id);
+    expect(events.at(-1).reason).toContain('₦400');
     // The seller must say what ₦400 buys.
     expect((await call('seller', 'post', `/bookings/${b.id}/accept`)).status).toBe(400);
     expect(
@@ -7994,5 +8000,136 @@ describe('staff sign-in protection and private evidence photos', () => {
     ).toBe(403);
     const old = path(up.body.url).replace(/expires=\d+/, `expires=${Date.now() - 1000}`);
     expect((await request(app).get(old)).status).toBe(403);
+  });
+});
+
+describe('ordering again after cancelling', () => {
+  it('reopens the cancelled order for the same product instead of adding another', async () => {
+    const l = await setup();
+    const first = await call('buyer', 'post', '/bookings', { listing_id: l, quantity: 1 });
+    expect(first.status).toBe(200);
+    expect((await call('buyer', 'post', `/bookings/${first.body.id}/cancel`)).status).toBe(200);
+    const again = await call('buyer', 'post', '/bookings', { listing_id: l, quantity: 3 });
+    expect(again.status).toBe(200);
+    expect(again.body.id).toBe(first.body.id);
+    expect(again.body.status).toBe('REQUESTED');
+    expect(Number(again.body.quantity)).toBe(3);
+    const rows = await db.query('SELECT status FROM bookings WHERE buyer_id=$1 AND listing_id=$2', [
+      'buyer',
+      l,
+    ]);
+    expect(rows.map((r: any) => r.status)).toEqual(['REQUESTED']);
+    const history = await db.query(
+      'SELECT from_status,to_status FROM events WHERE booking_id=$1 ORDER BY created_at,id',
+      [first.body.id],
+    );
+    expect(history.map((e: any) => `${e.from_status}>${e.to_status}`)).toEqual([
+      'null>REQUESTED',
+      'REQUESTED>CANCELLED',
+      'CANCELLED>REQUESTED',
+    ]);
+    // While it's open, a second order is a separate booking as before.
+    const second = await call('buyer', 'post', '/bookings', { listing_id: l, quantity: 1 });
+    expect(second.body.id).not.toBe(first.body.id);
+  });
+
+  it('lets a food plan use several cooking fuels and keeps old single answers', async () => {
+    const { wizards, cleanAnswers } = await import('../src/config/planner-wizards.js');
+    const w = wizards.find((x) => x.steps.some((s) => s.id === 'fuel' && s.type === 'multi'))!;
+    expect(cleanAnswers(w, { fuel: ['gas', 'charcoal'] }).fuel).toEqual(['gas', 'charcoal']);
+    expect(cleanAnswers(w, { fuel: 'kerosene' }).fuel).toEqual(['kerosene']);
+  });
+});
+
+describe('card top-up hold length', () => {
+  it('holds card top-ups 48 hours by default, shorter on a test server, never short with live keys', async () => {
+    const { depositHoldHours, heldKobo, walletHoldEnds } =
+      await import('../src/services/risk.service.js');
+    const before = process.env.DEPOSIT_HOLD_HOURS;
+    try {
+      delete process.env.DEPOSIT_HOLD_HOURS;
+      expect(depositHoldHours()).toBe(48);
+      await db.query(
+        "INSERT INTO funding(id,user_id,provider,amount_kobo,status,purpose,credited_at) VALUES('fm-hold','buyer','paystack',500000,'SUCCESSFUL','wallet',now()-interval '20 minutes')",
+      );
+      expect(await heldKobo(db, 'buyer', 'wallet')).toBe(500000);
+      expect(await walletHoldEnds(db, 'buyer')).toBeTruthy();
+      process.env.DEPOSIT_HOLD_HOURS = '0.25';
+      expect(await heldKobo(db, 'buyer', 'wallet')).toBe(0);
+      expect(await walletHoldEnds(db, 'buyer')).toBeNull();
+    } finally {
+      if (before === undefined) delete process.env.DEPOSIT_HOLD_HOURS;
+      else process.env.DEPOSIT_HOLD_HOURS = before;
+    }
+    const { productionProblems, readEnv } = await import('../src/config/env.js');
+    const live = {
+      ...readEnv(),
+      NODE_ENV: 'production' as const,
+      PAYSTACK_SECRET_KEY: 'sk_live_example',
+      DEPOSIT_HOLD_HOURS: 1,
+    };
+    expect(productionProblems(live as any).some((p) => p.includes('DEPOSIT_HOLD_HOURS'))).toBe(
+      true,
+    );
+  });
+});
+
+describe('releasing a customer’s money hold', () => {
+  async function topUp(kobo: number) {
+    const id = randomUUID();
+    await db.query(
+      "INSERT INTO funding(id,user_id,provider,amount_kobo,status,purpose,credited_at) VALUES($1,'buyer','paystack',$2,'SUCCESSFUL','wallet',now())",
+      [id, kobo],
+    );
+    await db.query(
+      "INSERT INTO ledger(id,txn_id,account,owner_id,amount_kobo,reference) VALUES($1,$3,'wallet','buyer',$4,$5),($2,$3,'provider_clearing',NULL,$6,$5)",
+      [randomUUID(), randomUUID(), randomUUID(), kobo, id, -kobo],
+    );
+  }
+  it('lets support release held top-ups after calling the customer back, and logs it', async () => {
+    await topUp(500000);
+    const [{ phone }] = await db.query("SELECT phone FROM users WHERE id='buyer'");
+    const find = async () =>
+      (await call('admin', 'get', `/admin/money-holds?q=${encodeURIComponent(phone)}`)).body.find(
+        (h: any) => h.id === 'buyer',
+      );
+    const before = await find();
+    expect(before).toMatchObject({ wallet_kobo: 500000, held_kobo: 500000 });
+    expect(before.held_until).toBeTruthy();
+    expect((await call('buyer', 'get', '/wallet')).body.sendable_kobo).toBe(0);
+
+    // Operations staff can't; support must confirm the call-back and say what was checked.
+    await db.query("UPDATE users SET staff_role='operations' WHERE id='admin'");
+    expect(
+      (
+        await call('admin', 'post', '/admin/money-holds/buyer/release', {
+          reason: 'Called back on registered number',
+          called_registered_phone: true,
+        })
+      ).status,
+    ).toBe(403);
+    await db.query("UPDATE users SET staff_role='support' WHERE id='admin'");
+    expect(
+      (
+        await call('admin', 'post', '/admin/money-holds/buyer/release', {
+          reason: 'Called back on registered number',
+        })
+      ).status,
+    ).toBe(400);
+    const r = await call('admin', 'post', '/admin/money-holds/buyer/release', {
+      reason: 'Called back on registered number, confirmed last top-up',
+      called_registered_phone: true,
+    });
+    expect(r.body).toEqual({ ok: true, released_kobo: 500000 });
+    expect(await find()).toMatchObject({ held_kobo: 0, held_until: null });
+    expect((await call('buyer', 'get', '/wallet')).body.sendable_kobo).toBe(500000);
+    const [log] = await db.query(
+      "SELECT actor_id FROM audit WHERE action='user.hold_release' AND entity_id='buyer'",
+    );
+    expect(log.actor_id).toBe('admin');
+    // A top-up after the release is held again as usual.
+    await new Promise((done) => setTimeout(done, 20));
+    await topUp(200000);
+    expect((await find()).held_kobo).toBe(200000);
   });
 });

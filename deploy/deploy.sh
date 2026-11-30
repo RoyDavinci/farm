@@ -85,7 +85,7 @@ COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs -C $BUILD -czf - compose.ya
   cd /opt/zuru && mkdir -p sites && find sites -mindepth 1 -delete && cp -a next/sites/. sites/ && cat next/Caddyfile > Caddyfile && mv next/compose.yaml next/turnserver.conf next/api.env next/.env . && rm -rf next && chmod 600 api.env .env && chmod 644 turnserver.conf'
 
 echo "▸ Starting release $RELEASE"
-"${SSH[@]}" 'cd /opt/zuru && docker compose up -d --remove-orphans --wait api worker caddy coturn backup && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null
+"${SSH[@]}" 'cd /opt/zuru && (docker network inspect shared-edge >/dev/null 2>&1 || docker network create shared-edge >/dev/null) && sudo mkdir -p /opt/edge-sites && docker compose up -d --remove-orphans --wait api worker caddy coturn backup && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null
   docker image ls zuru-api --format "{{.Tag}}" | sort -r | tail -n +4 | xargs -r -I{} docker image rm zuru-api:{} >/dev/null 2>&1 || true
   docker builder prune -f --filter until=168h >/dev/null 2>&1 || true'
 
