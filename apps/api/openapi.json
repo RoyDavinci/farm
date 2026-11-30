@@ -17296,6 +17296,69 @@
         }
       }
     },
+    "/v1/brand-authorisations/{id}/respond": {
+      "post": {
+        "operationId": "brands.answer",
+        "tags": [
+          "brands"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ACTIVE",
+                        "DECLINED"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "status"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/brand-authorisations/{id}/status": {
       "post": {
         "operationId": "brands.changeAuthorisation",
@@ -17504,10 +17567,18 @@
                   "properties": {
                     "id": {
                       "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ACTIVE",
+                        "PENDING"
+                      ]
                     }
                   },
                   "required": [
-                    "id"
+                    "id",
+                    "status"
                   ],
                   "additionalProperties": false
                 }
@@ -18065,6 +18136,127 @@
         }
       }
     },
+    "/v1/brands/invitations": {
+      "get": {
+        "operationId": "brands.invitations",
+        "tags": [
+          "brands"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "PENDING",
+                          "REQUESTED"
+                        ]
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "branch_name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "products": {
+                        "type": "string"
+                      },
+                      "ends_at": {},
+                      "brand_name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "status",
+                      "kind",
+                      "branch_name",
+                      "products",
+                      "ends_at",
+                      "brand_name"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/brands/join": {
+      "post": {
+        "operationId": "brands.requestToJoin",
+        "tags": [
+          "brands"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "REQUESTED",
+                        "ACTIVE"
+                      ]
+                    },
+                    "brand": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "status",
+                    "brand"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/brands/mine": {
       "get": {
         "operationId": "brands.mine",
@@ -18089,6 +18281,9 @@
                         "type": "string"
                       },
                       "status": {
+                        "type": "string"
+                      },
+                      "code": {
                         "type": "string"
                       },
                       "store_model": {
@@ -18162,6 +18357,7 @@
                       "id",
                       "name",
                       "status",
+                      "code",
                       "store_model",
                       "categories",
                       "territories",

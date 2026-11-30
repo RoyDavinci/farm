@@ -1,4 +1,5 @@
 import OutletsPanel from '../Outlets';
+import { BrandInvitations } from '../Brands';
 import ParcelPanel from '../ParcelPanel';
 import { ShopTill } from '../ShopCheckout';
 import ProfileDetailsPanel from '../ProfileDetailsPanel';
@@ -163,6 +164,7 @@ export default function SellScreen({
           </View>
           {featureOn(settings, 'local_status') && <LocalStatusPublisher />}
           <SellerOffers />
+          <BrandInvitations />
           <SellerAnalytics refreshVersion={incoming.length + mine.length} />
           <Button
             title="📦 Add from catalogue (no photos needed)"

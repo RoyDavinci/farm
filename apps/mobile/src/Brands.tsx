@@ -1,6 +1,6 @@
 import { money } from '@ahia/shared';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { useApp } from './AppContext';
 import { featureOn } from './features';
 import { request } from './request';
@@ -390,34 +390,88 @@ export function BrandOwnerPanel() {
           {b.review_note && <Text style={s.fine}>{b.review_note}</Text>}
           {b.status === 'APPROVED' && (
             <>
-              {b.authorisations.map((a: any) => (
-                <View key={a.id} style={s.rowBetween}>
-                  <Text style={[s.small, { flex: 1 }]}>
-                    {a.branch_name ? `${a.branch_name} (${a.business_name})` : a.business_name} ·{' '}
-                    {a.kind === 'OFFICIAL_STORE' ? 'official store' : 'authorised seller'} · until{' '}
-                    {new Date(a.ends_at).toLocaleDateString()} ·{' '}
-                    {a.current ? 'active' : a.status.toLowerCase()}
-                  </Text>
-                  {a.status !== 'REVOKED' && (
-                    <Pressable
+              <Text style={s.small}>
+                Brand code <Text style={s.bold}>{b.code}</Text>: shops and branches enter it in Sell
+                → Brands to ask to join. You approve each one.
+              </Text>
+              {b.authorisations
+                .filter((a: any) => a.status === 'REQUESTED')
+                .map((a: any) => (
+                  <View key={a.id} style={s.locationBox}>
+                    <Text style={s.bold}>
+                      {a.business_name} asked to join
+                      {a.branch_name ? ` as your ${a.branch_name} branch` : ''}
+                    </Text>
+                    {!!a.note && <Text style={s.small}>“{a.note}”</Text>}
+                    <Text style={s.small}>
+                      {[a.city, a.state].filter(Boolean).join(', ')} · for one year from approval
+                    </Text>
+                    <Button
+                      title="Approve"
+                      disabled={busy}
                       onPress={() =>
                         void run(async () => {
-                          await request('post', '/brand-authorisations/{id}/status', {
+                          await request('post', '/brand-authorisations/{id}/respond', {
                             params: { id: a.id },
-                            body: {
-                              status: 'REVOKED',
-                              reason: `${b.name} ended this authorisation.`,
-                            },
+                            body: { action: 'accept' },
                           });
                           await load();
-                        }, 'Authorisation revoked. The badge is gone from their listings.')
+                        }, `${a.business_name} is now listed under ${b.name}.`)
                       }
-                    >
-                      <Text style={s.link}>Revoke</Text>
-                    </Pressable>
-                  )}
-                </View>
-              ))}
+                    />
+                    <Button
+                      secondary
+                      title="Decline"
+                      disabled={busy}
+                      onPress={() =>
+                        void run(async () => {
+                          await request('post', '/brand-authorisations/{id}/respond', {
+                            params: { id: a.id },
+                            body: { action: 'decline' },
+                          });
+                          await load();
+                        }, 'Request declined.')
+                      }
+                    />
+                  </View>
+                ))}
+              {b.authorisations
+                .filter((a: any) => !['REQUESTED', 'DECLINED'].includes(a.status))
+                .map((a: any) => (
+                  <View key={a.id} style={s.rowBetween}>
+                    <Text style={[s.small, { flex: 1 }]}>
+                      {a.branch_name ? `${a.branch_name} (${a.business_name})` : a.business_name} ·{' '}
+                      {a.kind === 'OFFICIAL_STORE' ? 'official store' : 'authorised seller'} · until{' '}
+                      {new Date(a.ends_at).toLocaleDateString()} ·{' '}
+                      {a.current
+                        ? 'active'
+                        : a.status === 'PENDING'
+                          ? 'waiting for the shop to accept'
+                          : a.status.toLowerCase()}
+                      {a.team?.length
+                        ? `\nTeam: ${a.team.map((t: any) => `${t.name} (${String(t.role).toLowerCase()})`).join(', ')}`
+                        : ''}
+                    </Text>
+                    {a.status !== 'REVOKED' && (
+                      <Pressable
+                        onPress={() =>
+                          void run(async () => {
+                            await request('post', '/brand-authorisations/{id}/status', {
+                              params: { id: a.id },
+                              body: {
+                                status: 'REVOKED',
+                                reason: `${b.name} ended this authorisation.`,
+                              },
+                            });
+                            await load();
+                          }, 'Authorisation revoked. The badge is gone from their listings.')
+                        }
+                      >
+                        <Text style={s.link}>Revoke</Text>
+                      </Pressable>
+                    )}
+                  </View>
+                ))}
               <Text style={s.bold}>Authorise a shop</Text>
               <View style={s.chipWrap}>
                 {b.store_model !== 'AUTHORISED_NETWORK' && (
@@ -493,7 +547,7 @@ export function BrandOwnerPanel() {
                     });
                     setGrant({ ...grant, [b.id]: undefined });
                     await load();
-                  }, 'Shop authorised. Their listings can now show your badge.')
+                  }, 'Invitation sent. The badge shows on their listings once the shop accepts.')
                 }
               />
               <BrandTools brand={b} />
@@ -574,6 +628,117 @@ export function BrandOwnerPanel() {
             }
           />
         </>
+      )}
+    </View>
+  );
+}
+
+/**
+ * Sell → Brands: a brand's invitation to accept or decline (nothing shows on the shop until you
+ * accept), and asking to join a brand with its code, e.g. as one branch of a chain.
+ */
+export function BrandInvitations() {
+  const { busy, run, settings, seller } = useApp();
+  const [rows, setRows] = useState<any[]>([]),
+    [code, setCode] = useState(''),
+    [branch, setBranch] = useState(''),
+    [open, setOpen] = useState(false);
+  const on = featureOn(settings, 'brands') && seller?.status === 'APPROVED';
+  const load = useCallback(() => {
+    void request('get', '/brands/invitations')
+      .then((r) => setRows(r as any[]))
+      .catch(() => setRows([]));
+  }, []);
+  useEffect(() => {
+    if (on) load();
+  }, [on, load]);
+  if (!on) return null;
+  const pending = rows.filter((r) => r.status === 'PENDING');
+  const asked = rows.filter((r) => r.status === 'REQUESTED');
+  const answer = (id: string, action: 'accept' | 'decline', done: string) =>
+    void run(async () => {
+      await request('post', '/brand-authorisations/{id}/respond', {
+        params: { id },
+        body: { action },
+      });
+      load();
+    }, done);
+  return (
+    <View style={s.orderCard}>
+      <Text style={s.cardTitle}>🏷️ Brands</Text>
+      {pending.map((r) => (
+        <View key={r.id} style={s.locationBox}>
+          <Text style={s.bold}>
+            {r.brand_name} wants to list you as{' '}
+            {r.kind === 'OFFICIAL_STORE' ? 'its official store' : 'an authorised seller'}
+            {r.branch_name ? ` (${r.branch_name} branch)` : ''}
+          </Text>
+          <Text style={s.small}>
+            {r.products} · until {new Date(r.ends_at).toLocaleDateString()}. If you accept, your{' '}
+            {r.brand_name} listings can show the brand’s badge and head office sees your branch’s
+            sales and team names.
+          </Text>
+          <Button
+            title="Accept"
+            disabled={busy}
+            onPress={() => answer(r.id, 'accept', `You’re now listed under ${r.brand_name}.`)}
+          />
+          <Button
+            secondary
+            title="Decline"
+            disabled={busy}
+            onPress={() => answer(r.id, 'decline', 'Declined. Nothing changes on your shop.')}
+          />
+        </View>
+      ))}
+      {asked.map((r) => (
+        <Text key={r.id} style={s.small}>
+          Waiting for {r.brand_name} to approve your request
+          {r.branch_name ? ` (${r.branch_name})` : ''}.
+        </Text>
+      ))}
+      {open ? (
+        <View style={{ gap: 10 }}>
+          <Text style={s.small}>
+            Part of a chain or an authorised dealer? Ask the brand for its code (it starts with
+            BR-).
+          </Text>
+          <TextInput
+            accessibilityLabel="Brand code"
+            placeholder="Brand code, e.g. BR-4F2A9C"
+            value={code}
+            onChangeText={setCode}
+            autoCapitalize="characters"
+            style={s.input}
+          />
+          <TextInput
+            accessibilityLabel="Your branch name"
+            placeholder="Your branch name (optional), e.g. Ikeja"
+            value={branch}
+            onChangeText={setBranch}
+            style={s.input}
+          />
+          <Button
+            title="Ask to join"
+            disabled={busy || code.trim().length < 4}
+            onPress={() =>
+              void run(async () => {
+                await request('post', '/brands/join', {
+                  body: {
+                    code: code.trim(),
+                    ...(branch.trim().length >= 2 ? { branch_name: branch.trim() } : {}),
+                  },
+                });
+                setCode('');
+                setBranch('');
+                setOpen(false);
+                load();
+              }, 'Request sent. The brand will approve it.')
+            }
+          />
+        </View>
+      ) : (
+        <Button secondary title="Join a brand with its code" onPress={() => setOpen(true)} />
       )}
     </View>
   );

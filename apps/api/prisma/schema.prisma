@@ -1712,6 +1712,8 @@ model ShipmentEvent {
 
 model Brand {
   id                String               @id
+  /// Short public code shops use to ask to join the brand.
+  code              String               @unique
   serial_checks     Boolean              @default(false)
   products          BrandProduct[]
   serials           BrandSerial[]
@@ -1743,6 +1745,8 @@ model Brand {
 }
 
 model BrandAuthorisation {
+  /// The shop's message when it asked to join.
+  note        String?
   branch_name String?
   id          String   @id
   brand_id    String

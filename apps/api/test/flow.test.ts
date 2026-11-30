@@ -6865,17 +6865,23 @@ describe('Ahia Official brand stores', () => {
     for (const [who, branch] of [
       ['seller', 'Ikorodu'],
       ['buyer', 'Ikeja'],
-    ])
+    ]) {
+      const r = await call('other', 'post', `/brands/${brand}/authorisations`, {
+        ahia_id: ids[who],
+        kind: 'OFFICIAL_STORE',
+        branch_name: branch,
+        ends_at: '2099-01-01',
+      });
+      // Pending until the shop itself accepts.
+      expect(r.body.status).toBe('PENDING');
       expect(
         (
-          await call('other', 'post', `/brands/${brand}/authorisations`, {
-            ahia_id: ids[who],
-            kind: 'OFFICIAL_STORE',
-            branch_name: branch,
-            ends_at: '2099-01-01',
+          await call(who as any, 'post', `/brand-authorisations/${r.body.id}/respond`, {
+            action: 'accept',
           })
         ).status,
       ).toBe(200);
+    }
     // One current authorisation per shop.
     expect(
       (
@@ -6937,6 +6943,25 @@ describe('Ahia Official brand stores', () => {
       ends_at: '2099-01-01',
     });
     expect(auth.status).toBe(200);
+    // Nothing shows until the shop accepts; only the shop can accept.
+    expect(
+      (await call('seller', 'put', `/listings/${listing}/brand`, { brand_id: brand })).body.error
+        .code,
+    ).toBe('NOT_AUTHORISED');
+    expect(
+      (
+        await call('other', 'post', `/brand-authorisations/${auth.body.id}/respond`, {
+          action: 'accept',
+        })
+      ).status,
+    ).toBe(404);
+    expect((await call('seller', 'get', '/brands/invitations')).body[0]).toMatchObject({
+      status: 'PENDING',
+      brand_name: 'Indomie',
+    });
+    await call('seller', 'post', `/brand-authorisations/${auth.body.id}/respond`, {
+      action: 'accept',
+    });
     // "Fresh tomatoes" are Vegetables, inside the brand's approved categories.
     const set = await call('seller', 'put', `/listings/${listing}/brand`, { brand_id: brand });
     expect([set.status, set.body.badge.kind, set.body.badge.label]).toEqual([
@@ -6980,6 +7005,9 @@ describe('Ahia Official brand stores', () => {
       ahia_id,
       kind: 'OFFICIAL_STORE',
       ends_at: '2099-01-01',
+    });
+    await call('seller', 'post', `/brand-authorisations/${again.body.id}/respond`, {
+      action: 'accept',
     });
     expect((await call('buyer', 'get', `/listings/${listing}/badge`)).body.badge.kind).toBe(
       'OFFICIAL_STORE',
@@ -7501,10 +7529,13 @@ describe('brand stage 2: products, outlets, serials and dashboard', () => {
       rights_checked: true,
     });
     const [{ ahia_id }] = await db.query("SELECT ahia_id FROM users WHERE id='seller'");
-    await call('other', 'post', `/brands/${brand}/authorisations`, {
+    const granted = await call('other', 'post', `/brands/${brand}/authorisations`, {
       ahia_id,
       kind: 'AUTHORISED_SELLER',
       ends_at: '2099-01-01',
+    });
+    await call('seller', 'post', `/brand-authorisations/${granted.body.id}/respond`, {
+      action: 'accept',
     });
     // Brand content: drafts aren't offered to sellers until approved.
     const product = (
@@ -8361,5 +8392,95 @@ describe('delivery companies (fleets)', () => {
       (await call('admin', 'post', `/fleet-members/${ask.body.id}/manage`, { action: 'remove' }))
         .status,
     ).toBe(404);
+  });
+});
+
+describe('brand consent and joining with a code', () => {
+  it('lets a shop ask to join a brand with its code, and shows head office the branch team', async () => {
+    await setup();
+    const brand = (
+      await call('other', 'post', '/brands', {
+        name: 'Jendol',
+        company_name: 'Jendol Superstores Ltd',
+        contact_name: 'Other',
+        contact_role: 'Director',
+        evidence: 'CAC certificate and trademark registration attached',
+        categories: ['Vegetables'],
+        territories: ['Lagos'],
+        store_model: 'AUTHORISED_NETWORK',
+      })
+    ).body.id;
+    await call('admin', 'post', `/admin/brands/${brand}/review`, {
+      status: 'APPROVED',
+      note: 'Checked with registry',
+      authority_checked: true,
+      rights_checked: true,
+    });
+    const [mine] = (await call('other', 'get', '/brands/mine')).body;
+    expect(mine.code).toMatch(/^BR-[0-9A-F]{6}$/);
+    const ask = await call('seller', 'post', '/brands/join', {
+      code: mine.code.toLowerCase(),
+      branch_name: 'Ikorodu',
+      note: 'We are the Ikorodu branch',
+    });
+    expect(ask.body).toMatchObject({ status: 'REQUESTED', brand: 'Jendol' });
+    expect(
+      (await call('seller', 'post', '/brands/join', { code: mine.code })).body.error.code,
+    ).toBe('ALREADY_ASKED');
+    // Only the brand can approve a request.
+    expect(
+      (
+        await call('seller', 'post', `/brand-authorisations/${ask.body.id}/respond`, {
+          action: 'accept',
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await call('other', 'post', `/brand-authorisations/${ask.body.id}/respond`, {
+          action: 'accept',
+          ends_at: '2099-06-30',
+        })
+      ).body,
+    ).toEqual({ ok: true, status: 'ACTIVE' });
+    // Head office sees who works at the branch, by first name and role only.
+    await db.query(
+      "INSERT INTO seller_team_members(seller_id,user_id,role) VALUES('seller','buyer','STAFF') ON CONFLICT DO NOTHING",
+    );
+    const [after] = (await call('other', 'get', '/brands/mine')).body;
+    const branch = after.authorisations.find((a: any) => a.id === ask.body.id);
+    expect(branch).toMatchObject({ status: 'ACTIVE', branch_name: 'Ikorodu' });
+    expect(branch.team).toEqual([{ name: 'buyer', role: 'STAFF' }]);
+    // A suspended-then-restored grant is fine, but a brand can't force a pending one active.
+    const [{ ahia_id }] = await db.query("SELECT ahia_id FROM users WHERE id='buyer'");
+    await call('buyer', 'post', '/sellers', {
+      business_name: 'Buyer Mart',
+      business_type: 'shop',
+      city: 'Lagos',
+      area: 'Ikeja',
+      address: 'PRIVATE 1 Allen Avenue',
+    });
+    await call('admin', 'post', '/admin/sellers/buyer/review', {
+      status: 'APPROVED',
+      reason: 'Checked',
+    });
+    const inv = await call('other', 'post', `/brands/${brand}/authorisations`, {
+      ahia_id,
+      kind: 'AUTHORISED_SELLER',
+      ends_at: '2099-01-01',
+    });
+    expect(
+      (
+        await call('other', 'post', `/brand-authorisations/${inv.body.id}/status`, {
+          status: 'ACTIVE',
+          reason: 'Make it active now',
+        })
+      ).body.error.code,
+    ).toBe('NEEDS_CONSENT');
+    await call('buyer', 'post', `/brand-authorisations/${inv.body.id}/respond`, {
+      action: 'decline',
+    });
+    const [final] = (await call('other', 'get', '/brands/mine')).body;
+    expect(final.authorisations.find((a: any) => a.id === inv.body.id).status).toBe('DECLINED');
   });
 });

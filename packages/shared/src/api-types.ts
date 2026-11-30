@@ -2820,6 +2820,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/brand-authorisations/{id}/respond': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['brands.answer'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/brand-authorisations/{id}/status': {
     parameters: {
       query?: never;
@@ -3006,6 +3022,38 @@ export interface paths {
     get: operations['brands.myAuthorisations'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/brands/invitations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['brands.invitations'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/brands/join': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['brands.requestToJoin'];
     delete?: never;
     options?: never;
     head?: never;
@@ -15204,6 +15252,40 @@ export interface operations {
       default: components['responses']['Error'];
     };
   };
+  'brands.answer': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            ok: true;
+            /** @enum {string} */
+            status: 'ACTIVE' | 'DECLINED';
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
   'brands.changeAuthorisation': {
     parameters: {
       query?: never;
@@ -15343,6 +15425,8 @@ export interface operations {
         content: {
           'application/json': {
             id: string;
+            /** @enum {string} */
+            status: 'ACTIVE' | 'PENDING';
           };
         };
       };
@@ -15589,6 +15673,68 @@ export interface operations {
       default: components['responses']['Error'];
     };
   };
+  'brands.invitations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            /** @enum {string} */
+            status: 'PENDING' | 'REQUESTED';
+            kind: string;
+            branch_name: string | null;
+            products: string;
+            ends_at: unknown;
+            brand_name: string;
+          }[];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'brands.requestToJoin': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            /** @enum {string} */
+            status: 'REQUESTED' | 'ACTIVE';
+            brand: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
   'brands.mine': {
     parameters: {
       query?: never;
@@ -15608,6 +15754,7 @@ export interface operations {
             id: string;
             name: string;
             status: string;
+            code: string;
             store_model: string;
             categories: string[];
             territories: string[];

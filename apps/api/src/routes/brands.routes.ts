@@ -6,6 +6,9 @@ export function brandRoutes(deps: AppDeps) {
     c = createBrandsController(deps);
   r.get('/brands/mine', c.mine);
   r.get('/brands/authorised', c.myAuthorisations);
+  r.get('/brands/invitations', c.invitations);
+  r.post('/brands/join', c.requestToJoin);
+  r.post('/brand-authorisations/:id/respond', c.answer);
   r.post('/brands', c.apply);
   r.post('/brands/reports', c.report);
   r.post('/brands/:id/authorisations', c.authorise);

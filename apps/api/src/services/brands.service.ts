@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Database, Query } from '../database/client.js';
 import type { AppDeps } from '../types/deps.js';
@@ -85,8 +85,8 @@ export function createBrandsService(deps: AppDeps) {
     );
     const id = randomUUID();
     await q.query(
-      `INSERT INTO brands(id,name,owner_id,company_name,contact_name,contact_role,website,evidence,categories,territories,store_model)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      `INSERT INTO brands(id,name,owner_id,company_name,contact_name,contact_role,website,evidence,categories,territories,store_model,code)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
       [
         id,
         d.name,
@@ -99,6 +99,7 @@ export function createBrandsService(deps: AppDeps) {
         JSON.stringify(d.categories),
         JSON.stringify(d.territories),
         d.store_model,
+        `BR-${randomBytes(3).toString('hex').toUpperCase()}`,
       ],
     );
     await audit(q, u.id, 'brand.apply', id);
@@ -116,8 +117,12 @@ export function createBrandsService(deps: AppDeps) {
       const [authorisations, listings, reports] = await Promise.all([
         db.query(
           `SELECT a.*,s.business_name,s.city,s.state,
-             (a.status='ACTIVE' AND a.starts_at<=current_date AND a.ends_at>=current_date) AS current
-           FROM brand_authorisations a JOIN sellers s ON s.user_id=a.seller_id WHERE a.brand_id=$1 ORDER BY a.created_at DESC`,
+             (a.status='ACTIVE' AND a.starts_at<=current_date AND a.ends_at>=current_date) AS current,
+             -- Head office sees who works at each branch (read-only), not their contact details.
+             CASE WHEN a.status='ACTIVE' THEN (SELECT COALESCE(json_agg(json_build_object('name',split_part(tu.name,' ',1),'role',t.role) ORDER BY t.role,tu.name),'[]')
+               FROM seller_team_members t JOIN users tu ON tu.id=t.user_id WHERE t.seller_id=a.seller_id) ELSE '[]'::json END AS team
+           FROM brand_authorisations a JOIN sellers s ON s.user_id=a.seller_id WHERE a.brand_id=$1
+           ORDER BY (a.status='REQUESTED') DESC,a.created_at DESC`,
           [b.id],
         ),
         db.query(
@@ -197,19 +202,29 @@ export function createBrandsService(deps: AppDeps) {
     );
     ensure(seller, 404, 'SHOP_NOT_FOUND', 'No approved shop has that Ahia ID.');
     const [already] = await q.query(
-      "SELECT 1 FROM brand_authorisations WHERE brand_id=$1 AND seller_id=$2 AND status='ACTIVE' AND ends_at>=current_date",
+      "SELECT id,status FROM brand_authorisations WHERE brand_id=$1 AND seller_id=$2 AND status IN ('ACTIVE','PENDING','REQUESTED') AND ends_at>=current_date",
       [b.id, seller.user_id],
     );
     ensure(
-      !already,
+      !already || already.status === 'REQUESTED',
       409,
       'ALREADY_AUTHORISED',
-      `${seller.business_name} is already authorised. Revoke it first to change the terms.`,
+      already?.status === 'PENDING'
+        ? `${seller.business_name} hasn’t answered your earlier invitation yet.`
+        : `${seller.business_name} is already authorised. Revoke it first to change the terms.`,
     );
+    // The shop asked to join already, so these terms take effect now. Otherwise the shop must
+    // accept before the badge shows.
+    const consented = already?.status === 'REQUESTED';
+    if (consented)
+      await q.query(
+        "UPDATE brand_authorisations SET status='DECLINED',updated_at=now() WHERE id=$1",
+        [already.id],
+      );
     const id = randomUUID();
     await q.query(
-      `INSERT INTO brand_authorisations(id,brand_id,seller_id,kind,products,categories,territories,channels,ends_at,granted_by,branch_name)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      `INSERT INTO brand_authorisations(id,brand_id,seller_id,kind,products,categories,territories,channels,ends_at,granted_by,branch_name,status)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
       [
         id,
         b.id,
@@ -222,6 +237,7 @@ export function createBrandsService(deps: AppDeps) {
         d.ends_at,
         u.id,
         d.branch_name || null,
+        consented ? 'ACTIVE' : 'PENDING',
       ],
     );
     await audit(q, u.id, 'brand.authorise', id, {
@@ -233,13 +249,17 @@ export function createBrandsService(deps: AppDeps) {
       q,
       seller.user_id,
       'verification',
-      d.kind === 'OFFICIAL_STORE'
-        ? `You run the official ${b.name} store`
-        : `You're an authorised ${b.name} seller`,
-      `Until ${d.ends_at}. Mark your ${b.name} listings with the brand to show the badge.`,
+      consented
+        ? `${b.name} approved your request`
+        : d.kind === 'OFFICIAL_STORE'
+          ? `${b.name} wants you to run its official store`
+          : `${b.name} wants to list you as an authorised seller`,
+      consented
+        ? `You're an authorised ${b.name} seller${d.branch_name ? ` (${d.branch_name})` : ''} until ${d.ends_at}. Mark your ${b.name} listings with the brand to show the badge.`
+        : `${d.branch_name ? `As their ${d.branch_name} branch, until` : 'Until'} ${d.ends_at}. Accept or decline in Sell → Brands. Nothing shows on your shop until you accept.`,
       { link: 'sell' },
     );
-    return { id };
+    return { id, status: consented ? ('ACTIVE' as const) : ('PENDING' as const) };
   }
 
   /** Brand owner or staff: suspend, restore or revoke an authorisation. */
@@ -260,6 +280,12 @@ export function createBrandsService(deps: AppDeps) {
       409,
       'REVOKED',
       'A revoked authorisation can’t be changed. Grant a new one.',
+    );
+    ensure(
+      d.status !== 'ACTIVE' || a.status === 'SUSPENDED',
+      409,
+      'NEEDS_CONSENT',
+      'Only a suspended authorisation can be restored here. The shop accepts new ones itself.',
     );
     await q.query(
       'UPDATE brand_authorisations SET status=$1,reason=$2,updated_at=now() WHERE id=$3',
@@ -460,8 +486,162 @@ export function createBrandsService(deps: AppDeps) {
     );
     return { ok: true };
   }
+  // ---- Consent: shops accept a brand's invitation, or ask to join with the brand code ----
+  /** Seller: ask to join a brand with its code (e.g. a branch of a chain). The brand approves. */
+  async function requestToJoin(q: Query, u: any, i: RequestInput) {
+    const d = z
+      .object({
+        code: z.string().trim().min(4).max(12),
+        branch_name: z.string().trim().min(2).max(80).optional(),
+        note: z.string().trim().max(300).optional(),
+      })
+      .parse(i.body);
+    const [seller] = await q.query(
+      "SELECT business_name FROM sellers WHERE user_id=$1 AND status='APPROVED'",
+      [u.id],
+    );
+    ensure(seller, 403, 'SELLER_NOT_APPROVED', 'Your shop must be approved first.');
+    const [b] = await q.query(
+      "SELECT * FROM brands WHERE upper(code)=upper($1) AND status='APPROVED'",
+      [d.code],
+    );
+    ensure(b, 404, 'BRAND_NOT_FOUND', 'No approved brand has that code. Check it with the brand.');
+    ensure(b.owner_id !== u.id, 400, 'OWN_BRAND', 'This is your own brand.');
+    const [open] = await q.query(
+      "SELECT id,status FROM brand_authorisations WHERE brand_id=$1 AND seller_id=$2 AND status IN ('ACTIVE','PENDING','REQUESTED') AND ends_at>=current_date",
+      [b.id, u.id],
+    );
+    if (open?.status === 'PENDING') {
+      // The brand already invited this shop: asking is the same as accepting.
+      await q.query(
+        "UPDATE brand_authorisations SET status='ACTIVE',starts_at=current_date,updated_at=now() WHERE id=$1",
+        [open.id],
+      );
+      await notify(
+        q,
+        b.owner_id,
+        'verification',
+        `${seller.business_name} accepted`,
+        `They're now listed under ${b.name}.`,
+        {
+          link: 'business',
+        },
+      );
+      return { id: open.id as string, status: 'ACTIVE' as const, brand: b.name as string };
+    }
+    ensure(
+      !open,
+      409,
+      'ALREADY_ASKED',
+      `You're already listed under ${b.name} or waiting for an answer.`,
+    );
+    const id = randomUUID();
+    await q.query(
+      `INSERT INTO brand_authorisations(id,brand_id,seller_id,kind,categories,territories,ends_at,granted_by,branch_name,status,note)
+       VALUES($1,$2,$3,$4,$5,$6,current_date+365,$7,$8,'REQUESTED',$9)`,
+      [
+        id,
+        b.id,
+        u.id,
+        b.store_model === 'OFFICIAL_STORE' ? 'OFFICIAL_STORE' : 'AUTHORISED_SELLER',
+        JSON.stringify(b.categories),
+        JSON.stringify(b.territories),
+        b.owner_id,
+        d.branch_name || null,
+        d.note || null,
+      ],
+    );
+    await notify(
+      q,
+      b.owner_id,
+      'verification',
+      `${seller.business_name} asked to join ${b.name}`,
+      `${d.branch_name ? `As your ${d.branch_name} branch. ` : ''}Approve or decline in Business hub → Ahia Official.`,
+      { link: 'business' },
+    );
+    await audit(q, u.id, 'brand.request', id, { brand: b.id });
+    return { id, status: 'REQUESTED' as const, brand: b.name as string };
+  }
+  /** The shop answers a brand's invitation; the brand answers a shop's request. */
+  async function answer(q: Query, u: any, i: RequestInput) {
+    const d = z
+      .object({
+        action: z.enum(['accept', 'decline']),
+        /** Brand approving a request may set the end date and branch name. */
+        ends_at: z.iso.date().optional(),
+        branch_name: z.string().trim().min(2).max(80).optional(),
+      })
+      .parse(i.body);
+    const [a] = await q.query(
+      `SELECT a.*,b.owner_id,b.name AS brand_name,b.status AS brand_status,s.business_name
+       FROM brand_authorisations a JOIN brands b ON b.id=a.brand_id JOIN sellers s ON s.user_id=a.seller_id
+       WHERE a.id=$1 FOR UPDATE OF a`,
+      [i.params.id],
+    );
+    const shopAnswers = a?.status === 'PENDING' && a.seller_id === u.id;
+    const brandAnswers = a?.status === 'REQUESTED' && a.owner_id === u.id;
+    ensure(shopAnswers || brandAnswers, 404, 'NOT_FOUND', 'Nothing waiting for your answer here.');
+    ensure(a.brand_status === 'APPROVED', 409, 'BRAND_NOT_APPROVED', 'This brand isn’t active.');
+    if (d.action === 'decline') {
+      await q.query(
+        "UPDATE brand_authorisations SET status='DECLINED',updated_at=now() WHERE id=$1",
+        [a.id],
+      );
+    } else {
+      ensure(
+        !d.ends_at || new Date(d.ends_at) > new Date(),
+        400,
+        'INVALID_DATES',
+        'The end date must be in the future.',
+      );
+      await q.query(
+        `UPDATE brand_authorisations SET status='ACTIVE',starts_at=current_date,updated_at=now(),
+           ends_at=COALESCE($2::date,ends_at),branch_name=COALESCE($3,branch_name),granted_by=CASE WHEN $4 THEN $5 ELSE granted_by END
+         WHERE id=$1`,
+        [
+          a.id,
+          brandAnswers ? (d.ends_at ?? null) : null,
+          brandAnswers ? (d.branch_name ?? null) : null,
+          brandAnswers,
+          u.id,
+        ],
+      );
+    }
+    const accepted = d.action === 'accept';
+    await notify(
+      q,
+      shopAnswers ? a.owner_id : a.seller_id,
+      'verification',
+      shopAnswers
+        ? `${a.business_name} ${accepted ? 'accepted' : 'declined'} your ${a.brand_name} invitation`
+        : `${a.brand_name} ${accepted ? 'approved' : 'declined'} your request`,
+      accepted
+        ? shopAnswers
+          ? `They're now listed under ${a.brand_name}.`
+          : `You're now listed under ${a.brand_name}. Mark your ${a.brand_name} listings with the brand to show the badge.`
+        : shopAnswers
+          ? 'Nothing changes on their shop.'
+          : 'Nothing changes on your shop.',
+      { link: shopAnswers ? 'business' : 'sell' },
+    );
+    await audit(q, u.id, `brand.authorisation.${accepted ? 'accept' : 'decline'}`, a.id);
+    return { ok: true as const, status: accepted ? ('ACTIVE' as const) : ('DECLINED' as const) };
+  }
+  /** Seller: brand invitations waiting for an answer, and requests they sent. */
+  async function invitations(u: any) {
+    return db.query(
+      `SELECT a.id,a.status,a.kind,a.branch_name,a.products,a.ends_at,b.name AS brand_name
+       FROM brand_authorisations a JOIN brands b ON b.id=a.brand_id AND b.status='APPROVED'
+       WHERE a.seller_id=$1 AND a.status IN ('PENDING','REQUESTED') ORDER BY a.created_at DESC`,
+      [u.id],
+    );
+  }
+
   return {
     apply,
+    requestToJoin,
+    answer,
+    invitations,
     mine,
     authorise,
     changeAuthorisation,
