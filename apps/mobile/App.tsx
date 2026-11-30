@@ -637,7 +637,10 @@ function Main() {
             <Alert text="You’re offline. Showing your last saved bookings and wallet; changes will need a connection." />
           )}
           {error && <Alert error text={error} />} {notice && <Alert text={notice} />}
-          <FadeIn key={tab}>{screen}</FadeIn>
+          {/* Screens built from loose sections get even spacing between them. */}
+          <FadeIn key={tab} style={{ gap: 16 }}>
+            {screen}
+          </FadeIn>
           <Text style={s.bottomNote}>{t('footer.note')}</Text>
         </ScrollView>
         <Modal

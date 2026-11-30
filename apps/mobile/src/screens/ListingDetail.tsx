@@ -176,21 +176,23 @@ export default function ListingDetail({
           }
         />
       )}
-      <Text style={s.label}>{t('listing.chooseOption')}</Text>
-      <View style={s.chipWrap}>
-        {selected.variants
-          ?.filter((v) => v.active)
-          .map((v) => (
-            <Chip
-              key={v.id}
-              title={`${v.name} · ${money(v.price_kobo)}/${v.unit}`}
-              active={selectedVariant?.id === v.id}
-              onPress={() => {
-                setVariantId(v.id);
-                setQuantity(String(v.min_quantity));
-              }}
-            />
-          ))}
+      <View style={{ gap: 8 }}>
+        <Text style={s.label}>{t('listing.chooseOption')}</Text>
+        <View style={s.chipWrap}>
+          {selected.variants
+            ?.filter((v) => v.active)
+            .map((v) => (
+              <Chip
+                key={v.id}
+                title={`${v.name} · ${money(v.price_kobo)}/${v.unit}`}
+                active={selectedVariant?.id === v.id}
+                onPress={() => {
+                  setVariantId(v.id);
+                  setQuantity(String(v.min_quantity));
+                }}
+              />
+            ))}
+        </View>
       </View>
       {preorder && (
         <View style={s.locationBox}>
@@ -323,37 +325,41 @@ export default function ListingDetail({
       )}
       {!flexible && (
         <>
-          <Text style={s.label}>
-            {t('listing.quantity', { unit: selectedVariant?.unit || selected.unit })}
-          </Text>
-          <View style={styles.qtyRow}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Fewer"
-              style={styles.qtyButton}
-              onPress={() =>
-                setQuantity(String(Math.max(minimum, (Math.floor(qty) || minimum) - 1)))
-              }
-            >
-              <Text style={styles.qtySign}>−</Text>
-            </Pressable>
-            <TextInput
-              accessibilityLabel="Quantity"
-              value={quantity}
-              onChangeText={(v) => setQuantity(v.replace(/[^0-9]/g, ''))}
-              keyboardType="number-pad"
-              style={styles.qtyInput}
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="More"
-              style={styles.qtyButton}
-              onPress={() =>
-                setQuantity(String(Math.min(Math.max(limit, minimum), (Math.floor(qty) || 0) + 1)))
-              }
-            >
-              <Text style={styles.qtySign}>+</Text>
-            </Pressable>
+          <View style={{ gap: 8 }}>
+            <Text style={s.label}>
+              {t('listing.quantity', { unit: selectedVariant?.unit || selected.unit })}
+            </Text>
+            <View style={styles.qtyRow}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Fewer"
+                style={styles.qtyButton}
+                onPress={() =>
+                  setQuantity(String(Math.max(minimum, (Math.floor(qty) || minimum) - 1)))
+                }
+              >
+                <Text style={styles.qtySign}>−</Text>
+              </Pressable>
+              <TextInput
+                accessibilityLabel="Quantity"
+                value={quantity}
+                onChangeText={(v) => setQuantity(v.replace(/[^0-9]/g, ''))}
+                keyboardType="number-pad"
+                style={styles.qtyInput}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="More"
+                style={styles.qtyButton}
+                onPress={() =>
+                  setQuantity(
+                    String(Math.min(Math.max(limit, minimum), (Math.floor(qty) || 0) + 1)),
+                  )
+                }
+              >
+                <Text style={styles.qtySign}>+</Text>
+              </Pressable>
+            </View>
           </View>
           <View style={s.rowBetween}>
             <Text style={s.muted}>{t('listing.total')}</Text>
