@@ -1,4 +1,5 @@
 import { productUnits, productConditions, sellerTypes } from '../config/marketplace.js';
+import { detailFieldSets } from '../config/product-details.js';
 import type { Query } from '../database/client.js';
 import type { RequestInput } from '../lib/http.js';
 import type { AppDeps } from '../types/deps.js';
@@ -73,6 +74,8 @@ export function createAccountService(deps: AppDeps) {
           await db.query('SELECT name FROM catalogue_categories WHERE active ORDER BY name')
         ).map((r) => r.name),
         seller_types: [...sellerTypes],
+        /** Product detail fields by category (others use "general"). */
+        detail_fields: detailFieldSets(),
         units: [...productUnits],
         conditions: [...productConditions],
         flexible_categories: (

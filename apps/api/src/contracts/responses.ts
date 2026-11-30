@@ -81,6 +81,19 @@ export const Settings = z
       conditions: z.array(z.string()),
       /** Categories where sellers may offer a flexible purchase amount. */
       flexible_categories: z.array(z.string()).optional(),
+      detail_fields: z
+        .record(
+          z.string(),
+          z.array(
+            z.object({
+              key: z.string(),
+              label: z.string(),
+              placeholder: z.string(),
+              multiline: z.boolean().optional(),
+            }),
+          ),
+        )
+        .optional(),
     }),
   })
   .meta({ id: 'Settings' });
@@ -105,6 +118,8 @@ export const Listing = z
   .looseObject({
     /** Search results: open group buys for this product, and the best group discount. */
     open_group_buys: z.number().int().optional(),
+    /** Product details by category: key → text (labels come from settings.catalog.detail_fields). */
+    details: z.record(z.string(), z.string()).optional(),
     group_discount_bps: z.number().int().nullable().optional(),
     pickup_available: z.boolean(),
     delivery_available: z.boolean(),

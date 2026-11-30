@@ -7072,6 +7072,14 @@ export interface components {
         units: string[];
         conditions: string[];
         flexible_categories?: string[];
+        detail_fields?: {
+          [key: string]: {
+            key: string;
+            label: string;
+            placeholder: string;
+            multiline?: boolean;
+          }[];
+        };
       };
     } & {
       [key: string]: unknown;
@@ -7096,6 +7104,9 @@ export interface components {
     };
     Listing: {
       open_group_buys?: number;
+      details?: {
+        [key: string]: string;
+      };
       group_discount_bps?: number | null;
       pickup_available: boolean;
       delivery_available: boolean;
@@ -18093,6 +18104,9 @@ export interface operations {
           flex_step_kobo?: number;
           offers_open?: boolean;
           offer_floor_kobo?: number | null;
+          details?: {
+            [key: string]: string;
+          };
         };
       };
     };
@@ -18265,6 +18279,9 @@ export interface operations {
           flex_step_kobo?: number;
           offers_open?: boolean;
           offer_floor_kobo?: number | null;
+          details?: {
+            [key: string]: string;
+          };
         };
       };
     };

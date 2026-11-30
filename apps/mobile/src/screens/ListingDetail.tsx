@@ -144,6 +144,7 @@ export default function ListingDetail({
       {!own && <WatchPrice target={{ listing_id: selected.id }} />}
       {!own && <GroupBuyForListing listing={selected} />}
       <Text style={s.body}>{selected.description}</Text>
+      <ProductDetails details={(selected as any).details} category={selected.category} />
       <View style={s.sellerInfo}>
         <Text style={s.bold}>{selected.business_name}</Text>
         <Text style={s.muted}>
@@ -618,3 +619,34 @@ const g = StyleSheet.create({
   thumb: { width: 64, height: 64, borderRadius: 10, opacity: 0.65 },
   thumbOn: { opacity: 1, borderWidth: 3, borderColor: '#1f754a' },
 });
+
+/**
+ * The seller's product details (size, how to use, a DIY mix, ingredients, care…), each as its own
+ * section in the order the category lists them. Labels come from the app settings.
+ */
+function ProductDetails({
+  details,
+  category,
+}: {
+  details?: Record<string, string>;
+  category: string;
+}) {
+  const { settings } = useApp();
+  const sets = settings?.catalog?.detail_fields;
+  if (!details || !Object.keys(details).length || !sets) return null;
+  const known = [...(sets[category] ?? []), ...Object.values(sets).flat()];
+  const seen = new Set<string>();
+  const rows = known.filter((x) => details[x.key] && !seen.has(x.key) && seen.add(x.key));
+  if (!rows.length) return null;
+  return (
+    <View style={s.orderCard}>
+      <Text style={s.cardTitle}>About this product</Text>
+      {rows.map((x) => (
+        <View key={x.key} style={{ gap: 4 }}>
+          <Text style={s.bold}>{x.label}</Text>
+          <Text style={s.body}>{details[x.key]}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}

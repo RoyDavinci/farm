@@ -123,7 +123,12 @@ export function createMarketplaceService(deps: AppDeps) {
       'FULFILMENT_REQUIRED',
       'Offer collection or delivery.',
     );
-    await validateCategory(q, d.category, d.title, d.description);
+    await validateCategory(
+      q,
+      d.category,
+      d.title,
+      [d.description, ...Object.values(d.details ?? {})].join('\n'),
+    );
     const images = d.image_urls || (d.image_url ? [d.image_url] : []);
     await validateImages(q, u.id, images);
     const [s] = await q.query('SELECT * FROM sellers WHERE user_id=$1 FOR UPDATE', [u.id]);
@@ -161,6 +166,11 @@ export function createMarketplaceService(deps: AppDeps) {
     ]);
     l.pickup_available = d.pickup_available ?? true;
     l.delivery_available = d.delivery_available ?? true;
+    await q.query('UPDATE listings SET details=$1 WHERE id=$2', [
+      JSON.stringify(d.details ?? {}),
+      l.id,
+    ]);
+    l.details = d.details ?? {};
     l.image_url = images[0] || null;
     l.image_urls = images;
     l.variants = await saveVariants(q, l, d.variants);
@@ -193,7 +203,15 @@ export function createMarketplaceService(deps: AppDeps) {
       'FULFILMENT_REQUIRED',
       'Offer collection or delivery.',
     );
-    await validateCategory(q, merged.category!, merged.title!, merged.description!);
+    await validateCategory(
+      q,
+      merged.category!,
+      merged.title!,
+      [
+        merged.description!,
+        ...Object.values((merged.details ?? {}) as Record<string, string>),
+      ].join('\n'),
+    );
     ensure(!l.archived_at, 409, 'LISTING_ARCHIVED', 'Restore this listing before editing it.');
     const images =
       d.image_urls ||
@@ -228,6 +246,13 @@ export function createMarketplaceService(deps: AppDeps) {
       JSON.stringify(images),
       l.id,
     ]);
+    if (d.details !== undefined) {
+      await q.query('UPDATE listings SET details=$1 WHERE id=$2', [
+        JSON.stringify(d.details),
+        l.id,
+      ]);
+      updated.details = d.details;
+    }
     // The seller's own photo replaces the shared one (freeing it for others), and is shared for
     // the same catalogue product unless they said no.
     if (shared && images[0] !== shared.url)

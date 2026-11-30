@@ -36,6 +36,8 @@ const blankListing = {
   flex_step: '50',
   offers_open: false,
   offer_floor: '',
+  /** Category-based product details: key → text. */
+  details: {} as Record<string, string>,
 };
 function draftFrom(l: Listing): typeof blankListing {
   return {
@@ -65,6 +67,7 @@ function draftFrom(l: Listing): typeof blankListing {
         ? l.available_from.slice(0, 10)
         : '',
     preorder: l.preorder_capacity ? String(l.preorder_capacity) : '',
+    details: { ...((l as any).details ?? {}) },
     pricing_mode: l.pricing_mode === 'flexible_amount' ? 'flexible_amount' : 'fixed',
     flex_min: l.flex_min_kobo ? String(l.flex_min_kobo / 100) : '',
     flex_max: l.flex_max_kobo ? String(l.flex_max_kobo / 100) : '',
@@ -86,6 +89,9 @@ export default function ListingEditor({
   const { settings, busy, run } = useApp();
   const editingId = listing?.id ?? null;
   const [draft, setDraft] = useState(() => (listing ? draftFrom(listing) : blankListing));
+  // Detail fields for the chosen category (categories staff added later use the general set).
+  const detailSets = settings?.catalog?.detail_fields;
+  const detailFields = detailSets?.[draft.category] ?? detailSets?.general ?? [];
   // Ahia Official: brands this shop may mark listings with.
   const brands = useBrandAuthorisations();
   const [brandId, setBrandId] = useState<string | null>((listing as any)?.brand_id ?? null);
@@ -291,6 +297,26 @@ export default function ListingEditor({
             ))}
           </View>
         </View>
+        {!!detailFields.length && (
+          <View style={f.group}>
+            <Text style={s.label}>Product details</Text>
+            <Text style={s.fine}>
+              Help buyers decide. Fill in what applies to your product — for example the weight or
+              size, how to use it step by step, a DIY mix, ingredients or how to care for it. Each
+              one shows as its own section on your product page.
+            </Text>
+            {detailFields.map((x) => (
+              <View key={x.key} style={{ gap: 6 }}>
+                {field(
+                  x.label,
+                  (draft.details ?? {})[x.key] || '',
+                  (v) => setDraft({ ...draft, details: { ...(draft.details ?? {}), [x.key]: v } }),
+                  { multiline: !!x.multiline, placeholder: x.placeholder, maxLength: 2000 },
+                )}
+              </View>
+            ))}
+          </View>
+        )}
         <View style={f.group}>
           <Text style={s.label}>Condition</Text>
           <View style={s.chipWrap}>
@@ -513,6 +539,10 @@ export default function ListingEditor({
               preorder_capacity: available_from ? Number(draft.preorder || 0) : 0,
               title: draft.title,
               description: draft.description,
+              // Only the current category's details are kept.
+              details: Object.fromEntries(
+                detailFields.map((x) => [x.key, ((draft.details ?? {})[x.key] || '').trim()]),
+              ),
               // The chip lists offer exactly the API's categories and units.
               condition: draft.condition as ListingInput['condition'],
               category: draft.category as ListingInput['category'],

@@ -2,6 +2,7 @@ import { MAX_PRICE_KOBO } from '../lib/limits.js';
 import { z } from 'zod';
 import { productUnits, productConditions, sellerTypes } from '../config/marketplace.js';
 import { variantSchema } from '../services/catalog.service.js';
+import { detailKeys } from '../config/product-details.js';
 
 export const sellerSchema = z.object({
   state: z.string().trim().max(100).default(''),
@@ -42,4 +43,10 @@ export const listingSchema = z.object({
   // are accepted automatically (null removes it).
   offers_open: z.boolean().optional(),
   offer_floor_kobo: z.number().int().min(100).max(MAX_PRICE_KOBO).nullable().optional(),
+  // Product details by category (size, how to use, ingredients…); empty ones are dropped.
+  details: z
+    .record(z.string(), z.string().trim().max(2000))
+    .refine((v) => Object.keys(v).every((k) => detailKeys.has(k)), 'Unknown product detail.')
+    .transform((v) => Object.fromEntries(Object.entries(v).filter(([, t]) => t)))
+    .optional(),
 });

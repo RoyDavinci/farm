@@ -8205,3 +8205,35 @@ describe('releasing a customer’s money hold', () => {
     expect((await find()).held_kobo).toBe(200000);
   });
 });
+
+describe('product details by category', () => {
+  it('saves how-to-use and other details, drops empty ones and refuses unknown fields', async () => {
+    const l = await setup();
+    const settings = (await call('buyer', 'get', '/settings')).body.catalog.detail_fields;
+    expect(settings['Beauty & personal care'].map((x: any) => x.key)).toContain('how_to_use');
+    expect(settings['Beauty & personal care'].map((x: any) => x.key)).toContain('diy');
+    expect(settings.general.length).toBeGreaterThan(0);
+    const r = await call('seller', 'patch', `/listings/${l}`, {
+      category: 'Beauty & personal care',
+      details: {
+        size: '250 g jar',
+        how_to_use: 'Apply a thin layer on clean skin at night.',
+        diy: 'Mix 1 spoon with honey for a face mask; leave for 15 minutes.',
+        cautions: '',
+      },
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.details).toEqual({
+      size: '250 g jar',
+      how_to_use: 'Apply a thin layer on clean skin at night.',
+      diy: 'Mix 1 spoon with honey for a face mask; leave for 15 minutes.',
+    });
+    expect((await call('buyer', 'get', `/listings/${l}`)).body.details.diy).toContain('honey');
+    expect(
+      (await call('seller', 'patch', `/listings/${l}`, { details: { secret_note: 'x' } })).status,
+    ).toBe(400);
+    // Editing other fields keeps the details.
+    await call('seller', 'patch', `/listings/${l}`, { title: 'Shea butter cream' });
+    expect((await call('buyer', 'get', `/listings/${l}`)).body.details.size).toBe('250 g jar');
+  });
+});
