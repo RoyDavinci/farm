@@ -22891,6 +22891,9 @@
                                 "name": {
                                   "type": "string"
                                 },
+                                "display_name": {
+                                  "type": "string"
+                                },
                                 "shares": {
                                   "type": "integer",
                                   "minimum": -9007199254740991,
@@ -22898,12 +22901,41 @@
                                 },
                                 "you": {
                                   "type": "boolean"
+                                },
+                                "started": {
+                                  "type": "boolean"
+                                },
+                                "joined_at": {
+                                  "type": "string"
+                                },
+                                "member_since": {
+                                  "type": "string"
+                                },
+                                "id_verified": {
+                                  "type": "boolean"
+                                },
+                                "orders": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "groups_done": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
                                 }
                               },
                               "required": [
                                 "name",
+                                "display_name",
                                 "shares",
-                                "you"
+                                "you",
+                                "started",
+                                "joined_at",
+                                "member_since",
+                                "id_verified",
+                                "orders",
+                                "groups_done"
                               ],
                               "additionalProperties": false
                             }
@@ -23006,6 +23038,9 @@
                                 "name": {
                                   "type": "string"
                                 },
+                                "display_name": {
+                                  "type": "string"
+                                },
                                 "shares": {
                                   "type": "integer",
                                   "minimum": -9007199254740991,
@@ -23013,12 +23048,41 @@
                                 },
                                 "you": {
                                   "type": "boolean"
+                                },
+                                "started": {
+                                  "type": "boolean"
+                                },
+                                "joined_at": {
+                                  "type": "string"
+                                },
+                                "member_since": {
+                                  "type": "string"
+                                },
+                                "id_verified": {
+                                  "type": "boolean"
+                                },
+                                "orders": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "groups_done": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
                                 }
                               },
                               "required": [
                                 "name",
+                                "display_name",
                                 "shares",
-                                "you"
+                                "you",
+                                "started",
+                                "joined_at",
+                                "member_since",
+                                "id_verified",
+                                "orders",
+                                "groups_done"
                               ],
                               "additionalProperties": false
                             }
@@ -23145,6 +23209,9 @@
                           "name": {
                             "type": "string"
                           },
+                          "display_name": {
+                            "type": "string"
+                          },
                           "shares": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -23152,12 +23219,41 @@
                           },
                           "you": {
                             "type": "boolean"
+                          },
+                          "started": {
+                            "type": "boolean"
+                          },
+                          "joined_at": {
+                            "type": "string"
+                          },
+                          "member_since": {
+                            "type": "string"
+                          },
+                          "id_verified": {
+                            "type": "boolean"
+                          },
+                          "orders": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "groups_done": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [
                           "name",
+                          "display_name",
                           "shares",
-                          "you"
+                          "you",
+                          "started",
+                          "joined_at",
+                          "member_since",
+                          "id_verified",
+                          "orders",
+                          "groups_done"
                         ],
                         "additionalProperties": false
                       }
@@ -23299,6 +23395,9 @@
                           "name": {
                             "type": "string"
                           },
+                          "display_name": {
+                            "type": "string"
+                          },
                           "shares": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -23306,12 +23405,41 @@
                           },
                           "you": {
                             "type": "boolean"
+                          },
+                          "started": {
+                            "type": "boolean"
+                          },
+                          "joined_at": {
+                            "type": "string"
+                          },
+                          "member_since": {
+                            "type": "string"
+                          },
+                          "id_verified": {
+                            "type": "boolean"
+                          },
+                          "orders": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "groups_done": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [
                           "name",
+                          "display_name",
                           "shares",
-                          "you"
+                          "you",
+                          "started",
+                          "joined_at",
+                          "member_since",
+                          "id_verified",
+                          "orders",
+                          "groups_done"
                         ],
                         "additionalProperties": false
                       }
@@ -23497,6 +23625,9 @@
                           "name": {
                             "type": "string"
                           },
+                          "display_name": {
+                            "type": "string"
+                          },
                           "shares": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -23504,12 +23635,41 @@
                           },
                           "you": {
                             "type": "boolean"
+                          },
+                          "started": {
+                            "type": "boolean"
+                          },
+                          "joined_at": {
+                            "type": "string"
+                          },
+                          "member_since": {
+                            "type": "string"
+                          },
+                          "id_verified": {
+                            "type": "boolean"
+                          },
+                          "orders": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "groups_done": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [
                           "name",
+                          "display_name",
                           "shares",
-                          "you"
+                          "you",
+                          "started",
+                          "joined_at",
+                          "member_since",
+                          "id_verified",
+                          "orders",
+                          "groups_done"
                         ],
                         "additionalProperties": false
                       }
@@ -23575,6 +23735,221 @@
         "parameters": [
           {
             "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/group-buys/{id}/messages": {
+      "get": {
+        "operationId": "deals.groupMessages",
+        "tags": [
+          "deals"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "body": {
+                        "type": "string"
+                      },
+                      "warning": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "created_at": {
+                        "type": "string"
+                      },
+                      "sender": {
+                        "type": "string"
+                      },
+                      "you": {
+                        "type": "boolean"
+                      },
+                      "started": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "body",
+                      "warning",
+                      "created_at",
+                      "sender",
+                      "you",
+                      "started"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "deals.sendGroupMessage",
+        "tags": [
+          "deals"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "body": {
+                      "type": "string"
+                    },
+                    "warning": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "sender": {
+                      "type": "string"
+                    },
+                    "you": {
+                      "type": "boolean"
+                    },
+                    "started": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "body",
+                    "warning",
+                    "created_at",
+                    "sender",
+                    "you",
+                    "started"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/group-buys/{id}/messages/{messageId}/report": {
+      "post": {
+        "operationId": "deals.reportGroupMessage",
+        "tags": [
+          "deals"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "messageId",
             "in": "path",
             "required": true,
             "schema": {
@@ -46049,6 +46424,23 @@
         "$id": "#/components/schemas/Listing",
         "type": "object",
         "properties": {
+          "open_group_buys": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "group_discount_bps": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "pickup_available": {
             "type": "boolean"
           },

@@ -105,8 +105,17 @@ export default function OperationsPanel({ page }: { page: 'Users' | 'Reports' | 
                   ) : page === 'Reports' ? (
                     <>
                       <td>
-                        <b>{r.subject_type}</b>
+                        <b>
+                          {r.subject_type === 'group_message'
+                            ? 'Group buy chat message'
+                            : r.subject_type}
+                        </b>
                         <small>{r.subject_id.slice(0, 12)}</small>
+                        {r.message_body && (
+                          <small>
+                            {r.message_sender} in {r.message_group} group: “{r.message_body}”
+                          </small>
+                        )}
                       </td>
                       <td>{r.reporter_name}</td>
                       <td className="metadata">

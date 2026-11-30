@@ -3780,6 +3780,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/group-buys/{id}/messages': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['deals.groupMessages'];
+    put?: never;
+    post: operations['deals.sendGroupMessage'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/group-buys/{id}/messages/{messageId}/report': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['deals.reportGroupMessage'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/group-buys/search': {
     parameters: {
       query?: never;
@@ -7063,6 +7095,8 @@ export interface components {
       [key: string]: unknown;
     };
     Listing: {
+      open_group_buys?: number;
+      group_discount_bps?: number | null;
       pickup_available: boolean;
       delivery_available: boolean;
       confirmed_at: string;
@@ -17406,8 +17440,15 @@ export interface operations {
               status: 'OPEN' | 'ORDERED' | 'DONE' | 'CANCELLED' | 'EXPIRED';
               members: {
                 name: string;
+                display_name: string;
                 shares: number;
                 you: boolean;
+                started: boolean;
+                joined_at: string;
+                member_since: string;
+                id_verified: boolean;
+                orders: number;
+                groups_done: number;
               }[];
               joined: boolean;
               is_creator: boolean;
@@ -17430,8 +17471,15 @@ export interface operations {
               status: 'OPEN' | 'ORDERED' | 'DONE' | 'CANCELLED' | 'EXPIRED';
               members: {
                 name: string;
+                display_name: string;
                 shares: number;
                 you: boolean;
+                started: boolean;
+                joined_at: string;
+                member_since: string;
+                id_verified: boolean;
+                orders: number;
+                groups_done: number;
               }[];
               joined: boolean;
               is_creator: boolean;
@@ -17481,8 +17529,15 @@ export interface operations {
             status: 'OPEN' | 'ORDERED' | 'DONE' | 'CANCELLED' | 'EXPIRED';
             members: {
               name: string;
+              display_name: string;
               shares: number;
               you: boolean;
+              started: boolean;
+              joined_at: string;
+              member_since: string;
+              id_verified: boolean;
+              orders: number;
+              groups_done: number;
             }[];
             joined: boolean;
             is_creator: boolean;
@@ -17527,8 +17582,15 @@ export interface operations {
             status: 'OPEN' | 'ORDERED' | 'DONE' | 'CANCELLED' | 'EXPIRED';
             members: {
               name: string;
+              display_name: string;
               shares: number;
               you: boolean;
+              started: boolean;
+              joined_at: string;
+              member_since: string;
+              id_verified: boolean;
+              orders: number;
+              groups_done: number;
             }[];
             joined: boolean;
             is_creator: boolean;
@@ -17611,8 +17673,15 @@ export interface operations {
             status: 'OPEN' | 'ORDERED' | 'DONE' | 'CANCELLED' | 'EXPIRED';
             members: {
               name: string;
+              display_name: string;
               shares: number;
               you: boolean;
+              started: boolean;
+              joined_at: string;
+              member_since: string;
+              id_verified: boolean;
+              orders: number;
+              groups_done: number;
             }[];
             joined: boolean;
             is_creator: boolean;
@@ -17631,6 +17700,107 @@ export interface operations {
       header?: never;
       path: {
         id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            ok: true;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'deals.groupMessages': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            body: string;
+            warning: string | null;
+            created_at: string;
+            sender: string;
+            you: boolean;
+            started: boolean;
+          }[];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'deals.sendGroupMessage': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            body: string;
+            warning: string | null;
+            created_at: string;
+            sender: string;
+            you: boolean;
+            started: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'deals.reportGroupMessage': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        messageId: string;
       };
       cookie?: never;
     };

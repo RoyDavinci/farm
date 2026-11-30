@@ -4057,12 +4057,84 @@ describe('offers and group buying', () => {
       open_groups: 1,
     });
     expect(found[0].reason).toBeTruthy();
+    // Ordinary search marks the product as having an open group buy.
+    const hit = (await call('other', 'get', '/search?q=goat')).body.items.find(
+      (x: any) => x.id === goat,
+    );
+    expect(hit).toMatchObject({ open_group_buys: 1, group_discount_bps: 200 });
+    // Members see a light profile of who's in: no phone, email or full surname.
+    await db.query("UPDATE users SET name='Ada Obi' WHERE id='buyer'");
+    const seen = (await call('other', 'get', `/group-buys/${g.id}`)).body;
+    expect(seen.members[0]).toMatchObject({
+      display_name: 'Ada O.',
+      started: true,
+      you: false,
+      shares: 1,
+      id_verified: false,
+    });
+    expect(seen.members[0].member_since).toBeTruthy();
+    expect(JSON.stringify(seen.members)).not.toMatch(/@|Obi|phone/);
+    // Members-only chat: outsiders can't read or post; a pay-outside message carries a warning.
+    expect((await call('admin', 'get', `/group-buys/${g.id}/messages`)).status).toBe(403);
+    expect(
+      (await call('admin', 'post', `/group-buys/${g.id}/messages`, { body: 'hi' })).status,
+    ).toBe(403);
+    expect(
+      (
+        await call('buyer', 'post', `/group-buys/${g.id}/messages`, {
+          body: 'I’ll collect Saturday',
+        })
+      ).status,
+    ).toBe(200);
+    const shady = await call('buyer', 'post', `/group-buys/${g.id}/messages`, {
+      body: 'Or just bank transfer to me directly',
+    });
+    expect(shady.body.warning).toBeTruthy();
+    expect(
+      (
+        await db.query(
+          "SELECT COUNT(*)::int AS n FROM notifications WHERE user_id='other' AND link=$1",
+          [`group:${g.id}`],
+        )
+      )[0].n,
+    ).toBe(0);
+    await call('other', 'post', `/group-buys/${g.id}/join`, {});
+    await call('buyer', 'post', `/group-buys/${g.id}/messages`, { body: 'Welcome!' });
+    await call('buyer', 'post', `/group-buys/${g.id}/messages`, { body: 'See you there' });
+    // One notification per 10 minutes, however many messages.
+    expect(
+      (
+        await db.query(
+          "SELECT COUNT(*)::int AS n FROM notifications WHERE user_id='other' AND link=$1",
+          [`group:${g.id}`],
+        )
+      )[0].n,
+    ).toBe(1);
+    const chat = (await call('other', 'get', `/group-buys/${g.id}/messages`)).body;
+    expect(chat.map((m: any) => m.body)).toEqual([
+      'I’ll collect Saturday',
+      'Or just bank transfer to me directly',
+      'Welcome!',
+      'See you there',
+    ]);
+    expect(chat[0]).toMatchObject({ sender: 'Ada O.', started: true, you: false });
+    expect(
+      (
+        await call('other', 'post', `/group-buys/${g.id}/messages/${chat[1].id}/report`, {
+          reason: 'Asking to pay outside the app',
+        })
+      ).status,
+    ).toBe(200);
+    const reports = (await call('admin', 'get', '/admin/reports')).body;
+    expect(reports[0]).toMatchObject({
+      subject_type: 'group_message',
+      message_body: 'Or just bank transfer to me directly',
+    });
     expect((await call('seller', 'get', '/group-buys/search?q=goat')).body).toEqual([]);
     expect((await call('seller', 'post', `/group-buys/${g.id}/join`, {})).body.error.code).toBe(
       'OWN_LISTING',
     );
     await call('buyer', 'post', `/group-buys/${g.id}/invite`, { contact: 'admin@test.com' });
-    await call('other', 'post', `/group-buys/${g.id}/join`, {});
     const full = (await call('admin', 'post', `/group-buys/${g.id}/join`, {})).body;
     expect(full.status).toBe('ORDERED');
     const [order] = await db.query('SELECT * FROM bookings WHERE group_buy_id=$1', [g.id]);

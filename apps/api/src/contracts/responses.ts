@@ -103,6 +103,9 @@ export const ProductVariant = z
 
 export const Listing = z
   .looseObject({
+    /** Search results: open group buys for this product, and the best group discount. */
+    open_group_buys: z.number().int().optional(),
+    group_discount_bps: z.number().int().nullable().optional(),
     pickup_available: z.boolean(),
     delivery_available: z.boolean(),
     confirmed_at: z.string(),

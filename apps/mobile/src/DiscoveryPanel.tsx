@@ -787,6 +787,13 @@ function DealCard({
             <Text style={s.preorderText}>Pre-order</Text>
           </View>
         )}
+        {!!l.open_group_buys && (
+          <View style={[s.groupBadge, preorder && { bottom: 36 }]}>
+            <Text style={s.groupBadgeText}>
+              👥 Group buy{l.group_discount_bps ? ` −${l.group_discount_bps / 100}%` : ''}
+            </Text>
+          </View>
+        )}
       </View>
       <View style={s.dealBody}>
         <Text numberOfLines={1} style={s.dealTitle}>
@@ -982,6 +989,16 @@ const s = StyleSheet.create({
     borderRadius: 8,
   },
   preorderText: { fontSize: 10, fontWeight: '800', color: '#3b2600' },
+  groupBadge: {
+    position: 'absolute',
+    left: 8,
+    bottom: 8,
+    backgroundColor: '#6a3d9a',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  groupBadgeText: { fontSize: 10, fontWeight: '800', color: '#fff' },
   dealBody: { padding: 11, gap: 3 },
   dealTitle: { fontSize: 14, fontWeight: '700', color: INK },
   dealPrice: { fontSize: 17, fontWeight: '800', color: BRAND },

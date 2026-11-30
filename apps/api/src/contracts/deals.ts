@@ -37,10 +37,33 @@ const group = z.looseObject({
   share_price_kobo: z.number().int(),
   discount_pct: z.number(),
   status: z.enum(['OPEN', 'ORDERED', 'DONE', 'CANCELLED', 'EXPIRED']),
-  members: z.array(z.object({ name: z.string(), shares: z.number().int(), you: z.boolean() })),
+  members: z.array(
+    z.object({
+      name: z.string(),
+      display_name: z.string(),
+      shares: z.number().int(),
+      you: z.boolean(),
+      started: z.boolean(),
+      joined_at: z.string(),
+      member_since: z.string(),
+      id_verified: z.boolean(),
+      orders: z.number().int(),
+      groups_done: z.number().int(),
+    }),
+  ),
   joined: z.boolean(),
   is_creator: z.boolean(),
   pickup_code: z.string().nullable(),
+});
+
+const groupMessage = z.object({
+  id: z.string(),
+  body: z.string(),
+  warning: z.string().nullable(),
+  created_at: z.string(),
+  sender: z.string(),
+  you: z.boolean(),
+  started: z.boolean(),
 });
 
 export const dealsResponses: Record<string, z.ZodType> = {
@@ -70,6 +93,9 @@ export const dealsResponses: Record<string, z.ZodType> = {
     }),
   ),
   'deals.getGroup': group,
+  'deals.groupMessages': z.array(groupMessage),
+  'deals.sendGroupMessage': groupMessage,
+  'deals.reportGroupMessage': z.object({ ok: z.literal(true) }),
   'deals.startGroup': group,
   'deals.joinGroup': group,
   'deals.leaveGroup': ok,

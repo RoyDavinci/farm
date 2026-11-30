@@ -561,12 +561,12 @@ export const s = StyleSheet.create({
   },
   sellerStrip: { gap: 12 },
   orderCard: {
-    padding: 19,
+    padding: 20,
     backgroundColor: '#fff',
     borderWidth: 1,
     borderColor: '#d9ebe2',
     borderRadius: 12,
-    gap: 12,
+    gap: 14,
   },
   cardTitle: {
     fontSize: 17,
@@ -610,10 +610,10 @@ export const s = StyleSheet.create({
   },
   popupTitle: { fontSize: 18, fontWeight: '700', color: '#184730' },
   locationBox: {
-    padding: 13,
+    padding: 15,
     backgroundColor: '#eff9f4',
-    borderRadius: 7,
-    gap: 7,
+    borderRadius: 8,
+    gap: 11,
   },
   codeBox: {
     alignItems: 'center',

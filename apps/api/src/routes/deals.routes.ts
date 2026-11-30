@@ -15,6 +15,9 @@ export function dealsRoutes(deps: AppDeps) {
   r.post('/group-buys/:id/join', c.joinGroup);
   r.post('/group-buys/:id/leave', c.leaveGroup);
   r.post('/group-buys/:id/invite', c.inviteToGroup);
+  r.get('/group-buys/:id/messages', c.groupMessages);
+  r.post('/group-buys/:id/messages', c.sendGroupMessage);
+  r.post('/group-buys/:id/messages/:messageId/report', c.reportGroupMessage);
   r.get('/price-watches', c.listWatches);
   r.post('/price-watches', c.watchPrice);
   r.delete('/price-watches/:id', c.unwatchPrice);

@@ -416,7 +416,12 @@ export function createCommunicationsService(deps: AppDeps) {
   async function listReports(user: any, input: RequestInput) {
     ensure(user.admin, 403, 'FORBIDDEN', 'Admin access required.');
     return await db.query(
-      'SELECT r.*,u.name AS reporter_name FROM reports r JOIN users u ON u.id=r.reporter_id ORDER BY r.created_at DESC LIMIT 100',
+      `SELECT r.*,u.name AS reporter_name,gm.body AS message_body,su.name AS message_sender,gl.title AS message_group
+       FROM reports r JOIN users u ON u.id=r.reporter_id
+       LEFT JOIN group_buy_messages gm ON r.subject_type='group_message' AND gm.id=r.subject_id
+       LEFT JOIN users su ON su.id=gm.sender_id
+       LEFT JOIN group_buys gb ON gb.id=gm.group_id LEFT JOIN listings gl ON gl.id=gb.listing_id
+       ORDER BY r.created_at DESC LIMIT 100`,
     );
   }
   async function listEmailQueue(user: any, input: RequestInput) {

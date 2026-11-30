@@ -885,6 +885,7 @@ model UserBlock {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model User {
+  group_buy_messages                                  GroupBuyMessage[]      @relation("group_buy_message_sender")
   totp_secret_enc                                     String?
   totp_enabled_at                                     DateTime?              @db.Timestamptz(6)
   totp_last_step                                      BigInt?
@@ -2647,7 +2648,8 @@ model SearchQuery {
 }
 
 model GroupBuy {
-  id               String   @id
+  messages         GroupBuyMessage[]
+  id               String            @id
   listing_id       String
   variant_id       String
   creator_id       String
@@ -2657,10 +2659,10 @@ model GroupBuy {
   discount_bps     Int
   share_price_kobo BigInt
   note             String?
-  status           String   @default("OPEN")
+  status           String            @default("OPEN")
   booking_id       String?
-  expires_at       DateTime @db.Timestamptz(6)
-  created_at       DateTime @default(now()) @db.Timestamptz(6)
+  expires_at       DateTime          @db.Timestamptz(6)
+  created_at       DateTime          @default(now()) @db.Timestamptz(6)
 
   @@map("group_buys")
 }
@@ -2792,4 +2794,19 @@ model BiometricKey {
 
   @@index([user_id], map: "biometric_keys_user_idx", where: raw("(revoked_at IS NULL)"))
   @@map("biometric_keys")
+}
+
+/// Group chat for the members of a group buy.
+model GroupBuyMessage {
+  id         String   @id
+  group_id   String
+  sender_id  String
+  body       String
+  warning    String?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  group      GroupBuy @relation(fields: [group_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sender     User     @relation("group_buy_message_sender", fields: [sender_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([group_id, created_at], map: "group_buy_messages_group_idx")
+  @@map("group_buy_messages")
 }

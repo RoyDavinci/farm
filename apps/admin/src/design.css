@@ -698,3 +698,17 @@ label.button-like {
   border-radius: 8px;
   font-size: 13px;
 }
+
+/* Space between sections stacked on one page (and cards stacked inside a page section). */
+.content > * + .card,
+.content > * + section,
+.card + .card {
+  margin-top: 24px;
+}
+/* Buttons side by side in a row never touch. */
+.row-actions {
+  gap: 10px;
+}
+.row-actions + .row-actions {
+  margin-top: 8px;
+}

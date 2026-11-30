@@ -90,6 +90,169 @@ export function OffersPanel() {
   );
 }
 
+const sinceText = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-NG', { month: 'short', year: 'numeric' });
+
+/**
+ * Who's in a group buy: a light profile per person (first name and initial, on Ahia since,
+ * completed orders, ID verified). No phone numbers, emails or addresses.
+ */
+function GroupMembers({ members }: { members: any[] }) {
+  const [open, setOpen] = useState(false);
+  const people = members.length;
+  return (
+    <View style={{ gap: 8 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen(!open)}
+        style={styles.membersHead}
+      >
+        <View style={styles.avatars}>
+          {members.slice(0, 4).map((m, i) => (
+            <View key={i} style={[styles.avatar, i > 0 && { marginLeft: -8 }]}>
+              <Text style={styles.avatarText}>{m.you ? 'You' : m.name.slice(0, 1)}</Text>
+            </View>
+          ))}
+        </View>
+        <Text style={[s.small, { flex: 1 }]}>
+          {people} {people === 1 ? 'person' : 'people'} in
+        </Text>
+        <Text style={styles.membersToggle}>{open ? 'Hide ▴' : 'See who’s in ▾'}</Text>
+      </Pressable>
+      {open &&
+        members.map((m, i) => (
+          <View key={i} style={styles.member}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>{m.you ? 'You' : m.name.slice(0, 1)}</Text>
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={s.bold}>
+                {m.you ? 'You' : m.display_name}
+                {m.id_verified ? '  ✓ ID verified' : ''}
+              </Text>
+              <Text style={s.small}>
+                {m.started ? 'Started this group · ' : ''}
+                {m.shares} share{m.shares === 1 ? '' : 's'} · on Ahia since{' '}
+                {sinceText(m.member_since)}
+              </Text>
+              <Text style={s.small}>
+                {m.orders} completed order{m.orders === 1 ? '' : 's'}
+                {m.groups_done
+                  ? ` · ${m.groups_done} group buy${m.groups_done === 1 ? '' : 's'} done`
+                  : ''}
+              </Text>
+            </View>
+          </View>
+        ))}
+    </View>
+  );
+}
+
+type ChatMessage = Awaited<ReturnType<typeof loadChat>>[number];
+const loadChat = (id: string) => request('get', '/group-buys/{id}/messages', { params: { id } });
+
+/**
+ * Members-only group chat: agree when and where to collect and how to share out. Checks for new
+ * messages every 10 seconds while open. Messages from people you blocked are hidden.
+ */
+function GroupChat({ groupId, canSend }: { groupId: string; canSend: boolean }) {
+  const { busy, run } = useApp();
+  const [open, setOpen] = useState(false),
+    [messages, setMessages] = useState<ChatMessage[]>([]),
+    [text, setText] = useState('');
+  const load = useCallback(
+    () =>
+      void loadChat(groupId)
+        .then(setMessages)
+        .catch(() => {}),
+    [groupId],
+  );
+  useEffect(() => {
+    if (!open) return;
+    load();
+    const t = setInterval(load, 10000);
+    return () => clearInterval(t);
+  }, [open, load]);
+  if (!open)
+    return <Button secondary title="💬 Group chat" onPress={() => setOpen(true)} disabled={busy} />;
+  return (
+    <View style={styles.chat}>
+      <View style={s.rowBetween}>
+        <Text style={s.bold}>💬 Group chat</Text>
+        <Pressable accessibilityRole="button" onPress={() => setOpen(false)}>
+          <Text style={styles.membersToggle}>Close</Text>
+        </Pressable>
+      </View>
+      <Text style={s.small}>
+        Only people in this group see this. Agree on collection and sharing here. Never pay anyone
+        outside Ahia.
+      </Text>
+      <ScrollView style={{ maxHeight: 320 }} contentContainerStyle={{ gap: 10 }}>
+        {!messages.length && <Text style={s.small}>No messages yet. Say hello.</Text>}
+        {messages.map((m) => (
+          <View key={m.id} style={[styles.bubble, m.you && styles.bubbleMine]}>
+            <Text style={styles.bubbleWho}>
+              {m.sender}
+              {m.started ? ' · started the group' : ''} ·{' '}
+              {new Date(m.created_at).toLocaleTimeString('en-NG', {
+                hour: 'numeric',
+                minute: '2-digit',
+              })}
+            </Text>
+            <Text style={s.body}>{m.body}</Text>
+            {!!m.warning && <Text style={styles.warning}>⚠️ {m.warning}</Text>}
+            {!m.you && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() =>
+                  void run(async () => {
+                    await request('post', '/group-buys/{id}/messages/{messageId}/report', {
+                      params: { id: groupId, messageId: m.id },
+                      body: { reason: 'Reported from the group buy chat.' },
+                    });
+                  }, 'Thanks. Our team will look at this message.')
+                }
+              >
+                <Text style={styles.report}>Report</Text>
+              </Pressable>
+            )}
+          </View>
+        ))}
+      </ScrollView>
+      {canSend ? (
+        <View style={{ gap: 10 }}>
+          <TextInput
+            accessibilityLabel="Message the group"
+            placeholder="Message the group…"
+            value={text}
+            onChangeText={setText}
+            maxLength={1000}
+            multiline
+            style={[s.input, { minHeight: 48 }]}
+          />
+          <Button
+            title="Send"
+            disabled={busy || !text.trim()}
+            onPress={() =>
+              void run(async () => {
+                const sent = await request('post', '/group-buys/{id}/messages', {
+                  params: { id: groupId },
+                  body: { body: text.trim() },
+                });
+                setText('');
+                setMessages((list) => [...list, sent]);
+              })
+            }
+          />
+        </View>
+      ) : (
+        <Text style={s.small}>This group buy has ended, so the chat is closed.</Text>
+      )}
+    </View>
+  );
+}
+
 /** One group buy: who's in, share price, join / invite / leave. */
 export function GroupCard({ g, onChanged }: { g: any; onChanged: () => void }) {
   const { busy, run } = useApp();
@@ -115,9 +278,10 @@ export function GroupCard({ g, onChanged }: { g: any; onChanged: () => void }) {
                 .replaceAll('_', ' ')}).`
             : g.status.toLowerCase()}
       </Text>
-      <Text style={s.small}>
-        In: {g.members.map((m: any) => (m.you ? 'you' : m.name)).join(', ')}
-      </Text>
+      <GroupMembers members={g.members} />
+      {g.joined && (
+        <GroupChat groupId={g.id} canSend={['OPEN', 'ORDERED', 'DONE'].includes(g.status)} />
+      )}
       {g.note && <Text style={s.small}>“{g.note}”</Text>}
       {g.is_creator && g.status === 'ORDERED' && (
         <Text style={s.small}>
@@ -358,13 +522,57 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     overflow: 'hidden',
   },
+  chat: {
+    gap: 12,
+    padding: 14,
+    borderRadius: 10,
+    backgroundColor: '#faf7fd',
+    borderWidth: 1,
+    borderColor: '#eee7f4',
+  },
+  bubble: {
+    gap: 4,
+    padding: 11,
+    borderRadius: 10,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#eee7f4',
+    maxWidth: '88%',
+    alignSelf: 'flex-start',
+  },
+  bubbleMine: { alignSelf: 'flex-end', backgroundColor: '#efe6f7', borderColor: '#e3d4f0' },
+  bubbleWho: { fontSize: 11, fontWeight: '700', color: '#6a3d9a' },
+  warning: { fontSize: 11, color: '#9b553c', lineHeight: 16 },
+  report: { fontSize: 11, color: '#8a8a8a', textDecorationLine: 'underline' },
+  membersHead: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
+  membersToggle: { fontSize: 13, fontWeight: '700', color: '#6a3d9a' },
+  avatars: { flexDirection: 'row' },
+  avatar: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#efe6f7',
+    borderWidth: 2,
+    borderColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: { fontSize: 11, fontWeight: '800', color: '#6a3d9a' },
+  member: {
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'flex-start',
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#eee7f4',
+  },
   group: {
-    padding: 12,
+    padding: 16,
     borderRadius: 12,
     backgroundColor: '#fff',
     borderWidth: 1,
     borderColor: '#e1efe7',
-    gap: 6,
+    gap: 10,
   },
 });
 

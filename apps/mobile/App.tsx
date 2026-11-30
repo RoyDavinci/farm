@@ -248,7 +248,7 @@ function Main() {
   /**
    * Opens where a notification came from. Links: "booking:<id>", "planner" or "planner:<plan id>",
    * "messages", "riders", "drive", "wallet", "sell" / "sell:requests", "account" /
-   * "account:requests", "business", "orders", "home" / "home:groups", "listing:<id>".
+   * "account:requests", "business", "orders", "home" / "home:groups", "group:<id>", "listing:<id>".
    */
   const openLink = (link: string | null | undefined) => {
     if (!link) return;
@@ -273,8 +273,9 @@ function Main() {
     else if (where === 'local') {
       setLocalService('ride');
       changeTab('Riders');
-    } else if (where === 'home') {
-      setMarketTool(id === 'groups' ? 'groups' : '');
+    } else if (where === 'home' || where === 'group') {
+      // "group:<id>": a group buy chat message; the group shows under Group buys.
+      setMarketTool(id === 'groups' || where === 'group' ? 'groups' : '');
       changeTab('Market');
     } else {
       const tabs: Record<string, Tab> = {

@@ -14,7 +14,7 @@ import { ledger, lockedBalance } from './ledger.service.js';
 import { verifiedSql } from './business-verification.service.js';
 import { bookableSql } from './retention.service.js';
 import { haversineKm } from './routing.service.js';
-import { ensureNotFrozen } from './risk.service.js';
+import { ensureNotFrozen, looksOffPlatform, OFF_PLATFORM_WARNING } from './risk.service.js';
 
 /**
  * Group buying, like sharing a goat at the market: someone starts a group for one purchase and
@@ -167,7 +167,11 @@ export function createGroupBuyService(deps: AppDeps) {
     );
     ensure(g, 404, 'NOT_FOUND', 'Group buy not found.');
     const list = await q.query(
-      'SELECT m.user_id,m.shares,u.name FROM group_buy_members m JOIN users u ON u.id=m.user_id WHERE m.group_id=$1 ORDER BY m.joined_at',
+      `SELECT m.user_id,m.shares,m.joined_at,u.name,u.created_at AS member_since,u.bvn_verified_at IS NOT NULL AS id_verified,
+         (SELECT COUNT(*)::int FROM bookings b WHERE b.buyer_id=u.id AND b.status='COMPLETED') AS orders,
+         (SELECT COUNT(*)::int FROM group_buy_members x JOIN group_buys gx ON gx.id=x.group_id
+           WHERE x.user_id=u.id AND gx.status IN ('ORDERED','DONE')) AS groups_done
+       FROM group_buy_members m JOIN users u ON u.id=m.user_id WHERE m.group_id=$1 ORDER BY m.joined_at`,
       [id],
     );
     const mine = list.find((m: any) => m.user_id === userId);
@@ -192,12 +196,24 @@ export function createGroupBuyService(deps: AppDeps) {
       expires_at: g.expires_at,
       creator_name: g.creator_name,
       is_creator: g.creator_id === userId,
-      // First names only: enough to recognise neighbours, not to profile them.
-      members: list.map((m: any) => ({
-        name: String(m.name).split(' ')[0],
-        shares: m.shares,
-        you: m.user_id === userId,
-      })),
+      // A light profile only: first name and initial, how long they've been on Ahia, completed
+      // orders and whether their ID is verified. Never a phone number, email or address.
+      members: list.map((m: any) => {
+        const [first, ...rest] = String(m.name).trim().split(/\s+/);
+        const last = rest.at(-1);
+        return {
+          name: first,
+          display_name: last ? `${first} ${last[0].toUpperCase()}.` : first,
+          shares: m.shares,
+          you: m.user_id === userId,
+          started: m.user_id === g.creator_id,
+          joined_at: m.joined_at,
+          member_since: m.member_since,
+          id_verified: !!m.id_verified,
+          orders: m.orders,
+          groups_done: m.groups_done,
+        };
+      }),
       joined: !!mine,
       booking_status: g.booking_status ?? null,
       // The starter collects for the group.
@@ -574,5 +590,121 @@ export function createGroupBuyService(deps: AppDeps) {
       .slice(0, 8)
       .map(({ score: _s, ...r }: any) => r);
   }
-  return { startGroup, joinGroup, leaveGroup, invite, listGroups, getGroup, searchGroupProducts };
+  // ---- Group chat (members only) --------------------------------------------------------
+  const shortName = (name: string) => {
+    const [first, ...rest] = String(name).trim().split(/\s+/);
+    const last = rest.at(-1);
+    return last ? `${first} ${last[0].toUpperCase()}.` : first;
+  };
+  async function memberGroup(q: Query, groupId: string, userId: string) {
+    const [g] = await q.query(
+      `SELECT g.*,l.title FROM group_buys g JOIN listings l ON l.id=g.listing_id
+       WHERE g.id=$1 AND EXISTS(SELECT 1 FROM group_buy_members m WHERE m.group_id=g.id AND m.user_id=$2)`,
+      [groupId, userId],
+    );
+    ensure(g, 403, 'NOT_A_MEMBER', 'Only people in this group buy can see its chat.');
+    return g;
+  }
+  /** Latest 100 messages, oldest first; messages from people you blocked are left out. */
+  async function listMessages(user: any, input: RequestInput) {
+    const g = await memberGroup(db, String(input.params.id), user.id);
+    const rows = await db.query(
+      `SELECT * FROM (SELECT m.id,m.body,m.warning,m.created_at,m.sender_id,u.name,
+           m.sender_id=$3 AS started
+         FROM group_buy_messages m JOIN users u ON u.id=m.sender_id
+         WHERE m.group_id=$1 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE b.blocker_id=$2 AND b.blocked_id=m.sender_id)
+         ORDER BY m.created_at DESC,m.id DESC LIMIT 100) x ORDER BY created_at,id`,
+      [g.id, user.id, g.creator_id],
+    );
+    return rows.map((m: any) => ({
+      id: m.id as string,
+      body: m.body as string,
+      warning: (m.warning as string | null) ?? null,
+      created_at: new Date(m.created_at).toISOString(),
+      sender: m.sender_id === user.id ? 'You' : shortName(m.name),
+      you: m.sender_id === user.id,
+      started: !!m.started,
+    }));
+  }
+  /** Post to the group chat; other members hear about it (at most once per 10 minutes each). */
+  async function sendMessage(q: Query, user: any, input: RequestInput) {
+    const d = z.object({ body: z.string().trim().min(1).max(1000) }).parse(input.body);
+    const g = await memberGroup(q, String(input.params.id), user.id);
+    ensure(
+      ['OPEN', 'ORDERED', 'DONE'].includes(g.status),
+      409,
+      'GROUP_CLOSED',
+      'This group buy has ended, so its chat is closed.',
+    );
+    await ensureNotFrozen(q, user.id);
+    const [recent] = await q.query(
+      "SELECT COUNT(*)::int AS n FROM group_buy_messages WHERE sender_id=$1 AND group_id=$2 AND created_at>now()-interval '1 hour'",
+      [user.id, g.id],
+    );
+    ensure(
+      recent.n < 30,
+      429,
+      'TOO_MANY_MESSAGES',
+      'You’ve sent a lot of messages. Try again later.',
+    );
+    const id = randomUUID();
+    const warning = looksOffPlatform(d.body) ? OFF_PLATFORM_WARNING : null;
+    await q.query(
+      'INSERT INTO group_buy_messages(id,group_id,sender_id,body,warning) VALUES($1,$2,$3,$4,$5)',
+      [id, g.id, user.id, d.body, warning],
+    );
+    const others = await q.query(
+      `SELECT m.user_id FROM group_buy_members m WHERE m.group_id=$1 AND m.user_id<>$2
+         AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE b.blocker_id=m.user_id AND b.blocked_id=$2)
+         AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.user_id=m.user_id AND n.kind='group_buy'
+           AND n.link=$3 AND n.created_at>now()-interval '10 minutes')`,
+      [g.id, user.id, `group:${g.id}`],
+    );
+    for (const o of others)
+      await notify(
+        q,
+        o.user_id,
+        'group_buy',
+        `New message in your ${g.title} group`,
+        `${shortName(user.name)}: ${d.body.length > 80 ? `${d.body.slice(0, 77)}…` : d.body}`,
+        { link: `group:${g.id}` },
+      );
+    return {
+      id,
+      body: d.body,
+      warning,
+      created_at: new Date().toISOString(),
+      sender: 'You',
+      you: true,
+      started: g.creator_id === user.id,
+    };
+  }
+  /** A member reports a message (it goes to the staff Reports queue). */
+  async function reportMessage(q: Query, user: any, input: RequestInput) {
+    const d = z.object({ reason: z.string().trim().min(5).max(1000) }).parse(input.body);
+    const g = await memberGroup(q, String(input.params.id), user.id);
+    const [m] = await q.query(
+      'SELECT id,sender_id FROM group_buy_messages WHERE id=$1 AND group_id=$2',
+      [input.params.messageId, g.id],
+    );
+    ensure(m && m.sender_id !== user.id, 404, 'NOT_FOUND', 'Message not found.');
+    const [report] = await q.query(
+      "INSERT INTO reports(id,reporter_id,subject_type,subject_id,reason) VALUES($1,$2,'group_message',$3,$4) RETURNING id",
+      [randomUUID(), user.id, m.id, d.reason],
+    );
+    await audit(q, user.id, 'report.create', report.id);
+    return { ok: true as const };
+  }
+  return {
+    startGroup,
+    joinGroup,
+    leaveGroup,
+    invite,
+    listGroups,
+    getGroup,
+    searchGroupProducts,
+    listMessages,
+    sendMessage,
+    reportMessage,
+  };
 }
