@@ -11,6 +11,7 @@ export type Page =
   | 'Vouchers'
   | 'Offers'
   | 'Fleets'
+  | 'Payment protection'
   | 'Shop payments'
   | 'Shipping'
   | 'Brands'

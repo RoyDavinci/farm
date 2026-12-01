@@ -895,7 +895,8 @@ export function createDeliveriesService(deps: AppDeps) {
       );
       await cancelDelivery(q, d, 'Buyer cancelled the delivery.', u.id);
     } else if (action === 'pay') {
-      if (deps.config.demo && d.pay_on_delivery && d.progress_stage === 'ARRIVED_DROPOFF')
+      // Pay on delivery: the buyer checks the goods at the door before paying (all deployments).
+      if (d.pay_on_delivery && d.progress_stage === 'ARRIVED_DROPOFF')
         ensure(
           d.inspection_accepted_at,
           409,

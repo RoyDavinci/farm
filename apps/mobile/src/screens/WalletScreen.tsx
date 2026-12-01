@@ -20,6 +20,8 @@ export interface WalletData {
   sendable_kobo?: number;
   /** Seller, rider or fleet owner: has earnings to see and withdraw. */
   earner?: boolean;
+  /** Payment Protection: a seller's money that isn't available yet, by state. */
+  protection?: { pending_kobo: number; on_hold_kobo: number; reserve_kobo: number };
   held_until?: string | null;
   entries: any[];
   funding: FundingRow[];
@@ -70,6 +72,13 @@ export default function WalletScreen({ wallet }: { wallet: WalletData }) {
           </Text>
         )}
       </View>
+      {!!seller && wallet.protection && (
+        <ProtectedMoney
+          protection={wallet.protection}
+          available={wallet.seller_payable_kobo}
+          hidden={hidden}
+        />
+      )}
       <View style={styles.actions}>
         <Pressable
           accessibilityRole="button"
@@ -359,3 +368,117 @@ const styles = StyleSheet.create({
   actionText: { fontSize: 15, fontWeight: '800', color: '#0c3a25' },
   actionTextOn: { color: '#fff' },
 });
+
+/**
+ * Ahia Payment Protection in the seller's wallet: available earnings, and money that isn't
+ * available yet (pending the buyer's check, on hold for a complaint, or a direct-route reserve),
+ * with the orders behind it. Only Available can be withdrawn.
+ */
+function ProtectedMoney({
+  protection: p,
+  available,
+  hidden,
+}: {
+  protection: { pending_kobo: number; on_hold_kobo: number; reserve_kobo: number };
+  available: number;
+  hidden: boolean;
+}) {
+  const [open, setOpen] = useState(false),
+    [rows, setRows] = useState<any[] | null>(null);
+  const show = (kobo: number) => masked(money(kobo), hidden);
+  const cards: [string, number, string, string][] = [
+    ['Available', available, 'Yours to withdraw', '#1f754a'],
+    [
+      'Pending (protected)',
+      p.pending_kobo,
+      'Paid by buyers, released after their check',
+      '#8a6d1d',
+    ],
+    [
+      'Disputed / on hold',
+      p.on_hold_kobo,
+      'A buyer reported a problem; Ahia is reviewing',
+      '#9b553c',
+    ],
+  ];
+  if (p.reserve_kobo)
+    cards.push(['Reserve', p.reserve_kobo, 'Kept for refunds, released after 7 days', '#4f6458']);
+  return (
+    <View style={s.orderCard}>
+      <Text style={s.cardTitle}>🛡️ Your sales money</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        {cards.map(([label, kobo, hint, colour]) => (
+          <View
+            key={label}
+            style={{
+              flexGrow: 1,
+              minWidth: 140,
+              padding: 12,
+              borderRadius: 10,
+              backgroundColor: '#f3faf6',
+              gap: 2,
+            }}
+          >
+            <Text style={s.small}>{label}</Text>
+            <Text style={{ fontSize: 18, fontWeight: '800', color: colour }}>{show(kobo)}</Text>
+            <Text style={s.small}>{hint}</Text>
+          </View>
+        ))}
+      </View>
+      <Text style={s.small}>
+        Only Available can be withdrawn. Pending and on-hold money isn’t added to it until it’s
+        released.
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => {
+          setOpen(!open);
+          if (!open && rows === null)
+            void request('get', '/wallet/protected')
+              .then((r) => setRows(r as any[]))
+              .catch(() => setRows([]));
+        }}
+      >
+        <Text style={s.link}>{open ? 'Hide protected orders' : 'See protected orders →'}</Text>
+      </Pressable>
+      {open && rows === null && <Text style={s.small}>Loading…</Text>}
+      {open && rows?.length === 0 && <Text style={s.small}>No protected orders yet.</Text>}
+      {open &&
+        rows?.map((r) => (
+          <View key={r.id} style={s.locationBox}>
+            <View style={s.rowBetween}>
+              <Text style={[s.bold, { flex: 1 }]}>
+                {r.reference} · {r.title}
+              </Text>
+              <Text style={s.bold}>{show(r.paid_kobo)}</Text>
+            </View>
+            <Text style={s.small}>
+              {(
+                {
+                  HELD: 'Pending',
+                  INSPECTION: 'Buyer checking',
+                  ON_HOLD: 'On hold',
+                  RELEASED: 'Released',
+                  REFUNDED: 'Refunded',
+                  DIRECT: 'Paid directly',
+                  RIDER_SETTLED: 'Paid by rider',
+                } as Record<string, string>
+              )[r.state] ?? r.state}
+              {r.payment_secured_at
+                ? ` · paid ${new Date(r.payment_secured_at).toLocaleString()}`
+                : ''}
+              {r.delivery_status
+                ? ` · delivery ${String(r.delivery_status).toLowerCase().replaceAll('_', ' ')}`
+                : ''}
+            </Text>
+            <Text style={s.small}>
+              Fee {show(r.fee_kobo)} · you receive {show(r.expected_kobo)}
+              {r.reserve_kobo ? ` (+${show(r.reserve_kobo)} reserve later)` : ''}
+              {r.on_hold_kobo ? ` · ${show(r.on_hold_kobo)} on hold` : ''}
+            </Text>
+            <Text style={s.small}>{r.next_step}</Text>
+          </View>
+        ))}
+    </View>
+  );
+}

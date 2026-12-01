@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { useApp } from '../AppContext';
 import BookingSupport, { MessageButton } from '../BookingSupport';
+import ProtectionPanel from '../ProtectionPanel';
 import CollectorPanel from '../CollectorPanel';
 import ShipmentPanel from '../ShipmentPanel';
 import { useVoucherBalance } from '../Vouchers';
@@ -40,6 +41,9 @@ export default function BookingCard({
   const { busy, run, refresh, openHistory, openListing, openGroup, settings, me } = useApp();
   // A group buy's order: the members' shares pay for it (held safely) when the seller accepts.
   const groupId = (b as any).group_buy_id as string | null;
+  // "Report a problem" on the protection panel opens the support form below.
+  const [reportSignal, setReportSignal] = useState(0);
+  const complaints = (b as any).buyer_complaints_last10 as number | null;
   const wallet = featureOn(settings, 'wallet');
   const [code, setCode] = useState('');
   // Flexible amount: what the buyer's amount gets them, confirmed by the seller before payment.
@@ -204,6 +208,18 @@ export default function BookingCard({
                 : t('booking.awaitingPayment')}
         </Text>
       </View>
+      {b.paid && (
+        <ProtectionPanel
+          booking={b}
+          isSeller={isSeller}
+          onReport={() => setReportSignal((n) => n + 1)}
+        />
+      )}
+      {isSeller && !!complaints && ['REQUESTED', 'ACCEPTED'].includes(b.status) && (
+        <Text style={s.small}>
+          ⚠️ This buyer complained about {complaints} of their last 10 orders.
+        </Text>
+      )}
       {groupId && (
         <View style={s.locationBox}>
           <Text style={s.bold}>👥 Group buy</Text>
@@ -302,7 +318,12 @@ export default function BookingCard({
           />
         )}
       {(['ACCEPTED', 'READY_FOR_PICKUP', 'COMPLETED'].includes(b.status) || !!b.dispute_status) && (
-        <BookingSupport booking={b} isSeller={isSeller} onRefresh={refresh} />
+        <BookingSupport
+          booking={b}
+          isSeller={isSeller}
+          onRefresh={refresh}
+          openSignal={reportSignal}
+        />
       )}
       {b.dispute_status === 'OPEN' && (
         <Text style={s.fine}>

@@ -20,6 +20,7 @@ const KIND: Record<string, string> = {
   BVN_NAME_MISMATCH: 'BVN name doesn’t match',
   BVN_WATCHLISTED: 'BVN on bank watch-list',
   NIN_MISMATCH: 'NIN doesn’t match BVN',
+  COMPLAINT_PATTERN: 'Complains about many orders',
 };
 
 /**

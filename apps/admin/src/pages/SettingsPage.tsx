@@ -81,6 +81,19 @@ export default function SettingsPage({ settings }: { settings: MarketSettings })
                     status_lifetime_hours: Number(f.get('statusHours')),
                     status_radius_km: Number(f.get('statusRadius')),
                     status_max_active: Number(f.get('statusMax')),
+                    inspection_minutes: Number(f.get('inspectMin')),
+                    inspection_category_minutes: Object.fromEntries(
+                      String(f.get('inspectCats') || '')
+                        .split(',')
+                        .map((x) => x.split('='))
+                        .filter(([k, v]) => k?.trim() && Number(v) > 0)
+                        .map(([k, v]) => [k.trim(), Math.round(Number(v))]),
+                    ),
+                    inspection_extension_minutes: Number(f.get('inspectExtra')),
+                    shipping_inspection_hours: Number(f.get('shipHours')),
+                    hidden_fault_hours: Number(f.get('faultHours')),
+                    direct_reserve_bps: Math.round(Number(f.get('reservePct')) * 100),
+                    direct_reserve_days: Number(f.get('reserveDays')),
                   },
                 }),
               'Marketplace rules saved.',
@@ -207,6 +220,88 @@ export default function SettingsPage({ settings }: { settings: MarketSettings })
               step="0.01"
               defaultValue={(s.delivery_commission_bps ?? 1000) / 100}
               required
+            />
+          </label>
+          <label>
+            Buyer’s check after handover (minutes)
+            <input
+              key={`inspectMin${s.inspection_minutes}`}
+              name="inspectMin"
+              type="number"
+              min="1"
+              max="1440"
+              defaultValue={s.inspection_minutes ?? 5}
+              required
+            />
+          </label>
+          <label>
+            Extra time a buyer can ask for once (minutes)
+            <input
+              key={`inspectExtra${s.inspection_extension_minutes}`}
+              name="inspectExtra"
+              type="number"
+              min="0"
+              max="120"
+              defaultValue={s.inspection_extension_minutes ?? 10}
+              required
+            />
+          </label>
+          <label>
+            Check for shipped orders (hours)
+            <input
+              key={`shipHours${s.shipping_inspection_hours}`}
+              name="shipHours"
+              type="number"
+              min="1"
+              max="168"
+              defaultValue={s.shipping_inspection_hours ?? 24}
+              required
+            />
+          </label>
+          <label>
+            Hidden faults can be reported for (hours after handover)
+            <input
+              key={`faultHours${s.hidden_fault_hours}`}
+              name="faultHours"
+              type="number"
+              min="0"
+              max="720"
+              defaultValue={s.hidden_fault_hours ?? 48}
+              required
+            />
+          </label>
+          <label>
+            Direct settlement reserve (%)
+            <input
+              key={`reservePct${s.direct_reserve_bps}`}
+              name="reservePct"
+              type="number"
+              min="0"
+              max="50"
+              defaultValue={(s.direct_reserve_bps ?? 1000) / 100}
+              required
+            />
+          </label>
+          <label>
+            Reserve released after (days)
+            <input
+              key={`reserveDays${s.direct_reserve_days}`}
+              name="reserveDays"
+              type="number"
+              min="0"
+              max="90"
+              defaultValue={s.direct_reserve_days ?? 7}
+              required
+            />
+          </label>
+          <label>
+            Longer checks by category (Category=minutes, comma-separated)
+            <input
+              key={`cats${JSON.stringify(s.inspection_category_minutes)}`}
+              name="inspectCats"
+              defaultValue={Object.entries(s.inspection_category_minutes ?? {})
+                .map(([k, v]) => `${k}=${v}`)
+                .join(', ')}
             />
           </label>
           <label>

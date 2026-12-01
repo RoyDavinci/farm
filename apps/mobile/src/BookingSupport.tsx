@@ -30,17 +30,26 @@ export default function BookingSupport({
   booking: b,
   isSeller,
   onRefresh,
+  openSignal = 0,
 }: {
   booking: Booking;
   isSeller: boolean;
   onRefresh: () => Promise<void>;
+  /** Changes when "Report a problem" is tapped elsewhere on the order: opens the form. */
+  openSignal?: number;
 }) {
+  const [part, setPart] = useState('');
   const [open, setOpen] = useState(false),
     [record, setRecord] = useState<any>(null),
     [code, setCode] = useState('OTHER'),
     [description, setDescription] = useState(''),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!openSignal) return;
+    setOpen(true);
+    void run(load);
+  }, [openSignal]); // eslint-disable-line react-hooks/exhaustive-deps
   async function load() {
     const d = await request('get', '/bookings/{id}/dispute', { params: { id: b.id } });
     setRecord(d ? await request('get', '/disputes/{id}', { params: { id: d.id } }) : null);
@@ -194,6 +203,22 @@ export default function BookingSupport({
                 </Pressable>
               ))}
             </View>
+            {!isSeller && b.status === 'COMPLETED' && (
+              <>
+                <Text style={s.small}>
+                  Only part of the order is wrong? Enter that amount and the rest is paid to the
+                  seller. Leave it empty for the whole order.
+                </Text>
+                <TextInput
+                  accessibilityLabel="Amount of the order with the problem, in naira"
+                  style={s.input}
+                  keyboardType="number-pad"
+                  value={part}
+                  onChangeText={(v) => setPart(v.replace(/[^0-9]/g, ''))}
+                  placeholder={`Amount with the problem (₦, up to ${Math.round(Number(b.total_kobo) / 100).toLocaleString()})`}
+                />
+              </>
+            )}
             <TextInput
               accessibilityLabel="Support case description"
               style={s.input}
@@ -213,9 +238,11 @@ export default function BookingSupport({
                     body: {
                       reason_code: code,
                       description,
+                      ...(Number(part) > 0 ? { amount_kobo: Math.round(Number(part) * 100) } : {}),
                     },
                   });
                   setDescription('');
+                  setPart('');
                 })
               }
             >

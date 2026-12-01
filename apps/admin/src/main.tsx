@@ -4,6 +4,7 @@ import RidesPage from './pages/RidesPage';
 import VouchersPage from './pages/VouchersPage';
 import OffersPage from './pages/OffersPage';
 import FleetsPage from './pages/FleetsPage';
+import ProtectionPage from './pages/ProtectionPage';
 import ShopCheckoutPage from './pages/ShopCheckoutPage';
 import ShippingPage from './pages/ShippingPage';
 import BrandsPage from './pages/BrandsPage';
@@ -177,6 +178,7 @@ const pageArea: Record<Page, string> = {
   Advertising: 'ads',
   'Delivery partners': 'delivery-partners',
   Fleets: 'fleets',
+  'Payment protection': 'protection',
   'Planner content': 'planner',
   Growth: 'subscriptions',
   Promotions: 'promotions',
@@ -242,6 +244,7 @@ const navGroups: { label: string; items: (readonly [Page, LucideIcon])[] }[] = [
     items: [
       ['Revenue', ChartColumn],
       ['Growth', Sparkles],
+      ['Payment protection', ShieldCheck],
       ['Payouts', Banknote],
       ['Vouchers', Gift],
       ['Shop payments', QrCode],
@@ -575,6 +578,8 @@ function App() {
                       Revenue: 'Income by stream, revenue switches and promotion prices.',
                       Advertising: 'Adverts from local businesses and featured shops.',
                       'Delivery partners': 'Logistics companies, their riders and agreed rates.',
+                      'Payment protection':
+                        'Buyers’ payments held until they check the goods, holds for complaints, and store reserves.',
                       Fleets:
                         'Delivery companies that registered in the app: review and set their rate.',
                       'Planner content': 'Plan types, recipes and ingredients the planner uses.',
@@ -673,6 +678,7 @@ function App() {
             {page === 'Vouchers' && <VouchersPage />}
             {page === 'Offers' && <OffersPage />}
             {page === 'Fleets' && <FleetsPage />}
+            {page === 'Payment protection' && <ProtectionPage />}
             {page === 'Shop payments' && <ShopCheckoutPage />}
             {page === 'Shipping' && <ShippingPage />}
             {page === 'Brands' && <BrandsPage />}
