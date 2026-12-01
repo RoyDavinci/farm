@@ -23,6 +23,7 @@ import { rewardsOnCompletion } from './rewards.service.js';
 import { cancelDelivery } from './deliveries.service.js';
 import { ledger, lockedBalance } from './ledger.service.js';
 import { bookableSql, listingAvailable, notifyIfRestocked } from './retention.service.js';
+import { securePayment, startInspection, refundDirect } from './protection.service.js';
 
 const id = () => randomUUID();
 
@@ -122,12 +123,19 @@ export async function release(q: Query, b: any, to: string, actor: string | null
     await notifyIfRestocked(q, b.listing_id, wasAvailable);
     await returnOutletStock(q, b);
     if (b.paid && !b.group_buy_id) {
+      if (b.protection_state === 'DIRECT')
+        // An approved store was paid when the buyer paid: the refund comes back from the store.
+        await refundDirect(q, b, Number(b.total_kobo), actor);
       // Voucher-paid money goes back to the voucher balance, the rest to the wallet.
-      await ledger(q, b.id, [
-        { account: 'escrow', owner: b.id, amount: -b.total_kobo },
-        ...buyerRefund(b, Number(b.total_kobo)),
-      ]);
-      await q.query('UPDATE bookings SET paid=FALSE,voucher_kobo=0 WHERE id=$1', [b.id]);
+      else
+        await ledger(q, b.id, [
+          { account: 'escrow', owner: b.id, amount: -b.total_kobo },
+          ...buyerRefund(b, Number(b.total_kobo)),
+        ]);
+      await q.query(
+        "UPDATE bookings SET paid=FALSE,voucher_kobo=0,protection_state=CASE WHEN protection_state IS NULL THEN NULL ELSE 'REFUNDED' END,reserve_kobo=0 WHERE id=$1",
+        [b.id],
+      );
     }
   }
   // Group orders refund every member, not just the starter.
@@ -161,7 +169,9 @@ export async function readBookings(db: Database, u: any, bookingId?: string) {
   const rows = await db.query(
     `SELECT b.*,(SELECT lo.asking_kobo FROM listing_offers lo WHERE lo.id=b.listing_offer_id) AS offer_asking_kobo,EXISTS(SELECT 1 FROM ledger pl WHERE pl.account='escrow' AND pl.owner_id=b.id AND pl.amount_kobo>0) AS payment_recorded,(SELECT d.status FROM disputes d WHERE d.booking_id=b.id) AS dispute_status,
        (SELECT json_agg(json_build_object('title',bl.title,'quantity',bl.quantity,'unit',bl.unit,'price_kobo',bl.price_kobo,'needed',bl.needed)) FROM booking_lines bl WHERE bl.booking_id=b.id) AS lines,
-       (SELECT json_build_object('deliver_at',e.deliver_at,'dropoff_address',e.dropoff_address,'text',e.text) FROM errands e WHERE e.id=b.errand_id) AS errand,s.business_name,s.address,buyer.name AS buyer_name FROM bookings b JOIN sellers s ON s.user_id=b.seller_id JOIN users buyer ON buyer.id=b.buyer_id WHERE ${bookingId ? 'b.id=$2 AND ' : ''}(b.buyer_id=$1 OR b.seller_id=$1 ${u.admin ? 'OR TRUE' : ''}) ORDER BY b.created_at DESC LIMIT 100`,
+       (SELECT json_build_object('deliver_at',e.deliver_at,'dropoff_address',e.dropoff_address,'text',e.text) FROM errands e WHERE e.id=b.errand_id) AS errand,s.business_name,s.address,buyer.name AS buyer_name,
+       CASE WHEN b.seller_id=$1 THEN (SELECT COUNT(*) FILTER (WHERE EXISTS(SELECT 1 FROM disputes x WHERE x.booking_id=r.id AND x.opened_by=b.buyer_id))::int
+         FROM (SELECT id FROM bookings WHERE buyer_id=b.buyer_id AND id<>b.id ORDER BY created_at DESC LIMIT 10) r) END AS buyer_complaints_last10 FROM bookings b JOIN sellers s ON s.user_id=b.seller_id JOIN users buyer ON buyer.id=b.buyer_id WHERE ${bookingId ? 'b.id=$2 AND ' : ''}(b.buyer_id=$1 OR b.seller_id=$1 ${u.admin ? 'OR TRUE' : ''}) ORDER BY b.created_at DESC LIMIT 100`,
     bookingId ? [u.id, bookingId] : [u.id],
   );
   return rows.map((b) => {
@@ -876,7 +886,8 @@ export function createBookingsService(deps: AppDeps) {
         b.id,
       ]);
       await audit(q, u.id, 'booking.pay', b.id);
-      await notify(q, b.seller_id, 'payment', 'Booking paid', `${b.title} has been paid.`, b.id);
+      // Payment Protection: held until the buyer accepts, or settled now for approved stores.
+      await securePayment(q, { ...b, voucher_kobo: fromVoucher }, u.id);
     } else if (action === 'pickup') {
       ensure(
         b.pickup_available,
@@ -909,15 +920,9 @@ export function createBookingsService(deps: AppDeps) {
           },
         };
       }
-      await ledger(q, b.id, [
-        { account: 'escrow', owner: b.id, amount: -b.total_kobo },
-        {
-          account: 'seller_payable',
-          owner: b.seller_id,
-          amount: b.total_kobo - b.commission_kobo,
-        },
-        { account: 'platform_revenue', amount: b.commission_kobo },
-      ]);
+      // The code records handover; the buyer then has a short window to check the goods before
+      // the seller is paid (Payment Protection). Approved stores were paid when the buyer paid.
+      await startInspection(q, b, u.id);
       // Collection confirms who took the goods; it does not waive the buyer's complaint rights.
       await q.query('UPDATE bookings SET collected_by=$1,collector_code=NULL WHERE id=$2', [
         byCollector ? 'COLLECTOR' : 'BUYER',

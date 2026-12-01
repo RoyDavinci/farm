@@ -23,6 +23,7 @@ import { recoverFunding } from '../services/funding-recovery.service.js';
 import { recoverPayouts } from '../services/payouts.service.js';
 import { runCardRefunds } from '../services/card-refunds.service.js';
 import { deliverPush } from '../services/push.service.js';
+import { expireInspections, releaseReserves } from '../services/protection.service.js';
 interface Job {
   name: string;
   every: number;
@@ -49,6 +50,9 @@ export function startWorkers(db: Database, c: Config) {
     { name: 'shopping-expiry', every: 60000, run: () => expireShoppingRequests(db) },
     { name: 'voucher-expiry', every: 3600000, run: () => expireVouchers(db) },
     { name: 'offer-expiry', every: 600000, run: () => expireOffers(db) },
+    // Payment Protection: end buyers' checks that ran out (and remind at 1 minute), pay out reserves.
+    { name: 'inspection-expiry', every: 15000, run: () => expireInspections(db) },
+    { name: 'reserve-release', every: 3600000, run: () => releaseReserves(db) },
     { name: 'rider-offer-timeouts', every: 15000, run: () => releaseExpiredOffers(db) },
     { name: 'location-retention', every: 3600000, run: () => applyLocationRetention(db) },
     { name: 'reservation-expiry', every: 30000, run: () => expireReservations(db) },

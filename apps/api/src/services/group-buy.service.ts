@@ -15,6 +15,7 @@ import { verifiedSql } from './business-verification.service.js';
 import { bookableSql } from './retention.service.js';
 import { haversineKm } from './routing.service.js';
 import { ensureNotFrozen, looksOffPlatform, OFF_PLATFORM_WARNING } from './risk.service.js';
+import { securePayment } from './protection.service.js';
 
 /**
  * Group buying, like sharing a goat at the market: someone starts a group for one purchase and
@@ -82,6 +83,7 @@ export async function fundGroupBooking(q: Query, b: any) {
     { account: 'escrow', owner: b.id, amount: fromGroup + subsidy },
   ]);
   await q.query('UPDATE bookings SET paid=TRUE WHERE id=$1', [b.id]);
+  await securePayment(q, b, null, { escrowOnly: true });
   // If the price fell since the group started, the extra goes back to members.
   const left = have - fromGroup;
   if (left > 0) {

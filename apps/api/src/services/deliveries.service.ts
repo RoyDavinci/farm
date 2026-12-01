@@ -33,6 +33,7 @@ import { plainMediaUrl } from '../lib/private-media.js';
 
 import { createRouting, haversineKm } from './routing.service.js';
 import { earningsOwner, fleetPaused } from './fleets.service.js';
+import { logProtection, securePayment, startInspection } from './protection.service.js';
 export { haversineKm, ROAD_FACTOR } from './routing.service.js';
 
 export function fareFor(
@@ -945,6 +946,8 @@ export function createDeliveriesService(deps: AppDeps) {
           b.id,
         ]);
         b.paid = true;
+        if (!Number(d.rider_fronted_kobo))
+          await securePayment(q, { ...b, voucher_kobo: fromVoucher }, u.id);
       }
       if (!b.paid) {
         // When the rider already paid the seller's escrow, the buyer's money repays the rider.
@@ -962,6 +965,8 @@ export function createDeliveriesService(deps: AppDeps) {
               ],
         );
         await q.query('UPDATE bookings SET paid=TRUE WHERE id=$1', [b.id]);
+        // Paid at the door into protection (unless the rider already paid the seller).
+        if (!Number(d.rider_fronted_kobo)) await securePayment(q, b, u.id);
       }
       if (!d.fare_paid) {
         await ledger(q, d.id, [
@@ -1047,20 +1052,38 @@ export function createDeliveriesService(deps: AppDeps) {
         return { error: { status: 400, code: 'INVALID_PIN', message: 'That PIN is incorrect.' } };
       }
       if (handover) {
+        // A rider who paid the seller for the goods (pay on delivery) bought them at pickup, so the
+        // seller is paid now. A buyer's own payment stays protected until the buyer accepts.
+        const riderPaid = Number(d.rider_fronted_kobo || 0) > 0;
         await q.query(
-          "UPDATE deliveries SET status='PICKED_UP',picked_up_at=now(),pin_failures=0,seller_released_at=now() WHERE id=$1",
-          [d.id],
+          `UPDATE deliveries SET status='PICKED_UP',picked_up_at=now(),pin_failures=0,
+             seller_released_at=CASE WHEN $2 THEN now() ELSE seller_released_at END WHERE id=$1`,
+          [d.id, riderPaid || b.protection_state === 'DIRECT'],
         );
-        // Rider checked the goods and the seller confirmed handover: escrow goes to the seller.
-        await releaseToSeller(q, b);
-        await notify(
-          q,
-          d.seller_id,
-          'payout',
-          'Payment released',
-          `${Math.round((Number(b.total_kobo) - Number(b.commission_kobo)) / 100).toLocaleString()} naira for ${b.title} is now in your earnings.`,
-          b.id,
-        );
+        if (riderPaid) {
+          await releaseToSeller(q, b);
+          await q.query(
+            "UPDATE bookings SET protection_state='RIDER_SETTLED',settlement_route=COALESCE(settlement_route,'ESCROW'),released_at=now(),release_reason='RIDER' WHERE id=$1",
+            [b.id],
+          );
+          await logProtection(q, b.id, 'RIDER_SETTLED', Number(b.total_kobo), u.id);
+          await notify(
+            q,
+            d.seller_id,
+            'payout',
+            'Payment released',
+            `${Math.round((Number(b.total_kobo) - Number(b.commission_kobo)) / 100).toLocaleString()} naira for ${b.title} is now in your earnings.`,
+            b.id,
+          );
+        } else if (b.protection_state !== 'DIRECT')
+          await notify(
+            q,
+            d.seller_id,
+            'payment',
+            'Handed to the rider',
+            `${b.title} is on its way. Your payment stays protected and is released when the buyer accepts the goods, or shortly after delivery if they don’t report a problem.`,
+            b.id,
+          );
         await notify(
           q,
           d.buyer_id,
@@ -1101,7 +1124,8 @@ export function createDeliveriesService(deps: AppDeps) {
         if (partner)
           await q.query('UPDATE deliveries SET partner_id=$1 WHERE id=$2', [partner.id, d.id]);
         const driverShare = Math.round((Number(d.fare_kobo) * (10000 - deliveryBps)) / 10000);
-        if (!d.seller_released_at) await releaseToSeller(q, b);
+        // The buyer's PIN is the handover: protected orders start the buyer's short check.
+        if (!d.seller_released_at) await startInspection(q, b, u.id);
         // Driver earnings share the payable account, so drivers withdraw through payouts. A fleet
         // paid as a company receives its riders' earnings instead.
         await ledger(q, d.id, [

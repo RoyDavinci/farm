@@ -14,6 +14,8 @@ import type { AuthenticatedUser } from './auth.service.js';
 import { release } from './booking.service.js';
 import { notify } from './communications.service.js';
 import { ledger, lockedBalance } from './ledger.service.js';
+import { holdForDispute, logProtection, refundDirect, settleHold } from './protection.service.js';
+import { flag } from './risk.service.js';
 export async function getDisputeForUser(q: Query, disputeId: string, u: AuthenticatedUser) {
   const [d] = await q.query(
     'SELECT d.*,b.buyer_id,b.seller_id,b.title FROM disputes d JOIN bookings b ON b.id=d.booking_id WHERE d.id=$1',
@@ -69,21 +71,41 @@ export async function resolveSupportCase(
     'RESTOCK_NOT_ALLOWED',
     'Only fully refunded, confirmed returned goods can be restocked.',
   );
+  /** Takes a refund back from money already paid to the seller (after release). */
+  const clawBack = async (amount: number) => {
+    if (amount <= 0) return;
+    if (b.protection_state === 'DIRECT') return refundDirect(q, b, amount, u.id);
+    const fee = Math.round((amount * b.commission_kobo) / b.total_kobo),
+      sellerDebit = amount - fee;
+    ensure(
+      (await lockedBalance(q, b.seller_id, 'seller_payable')) >= sellerDebit,
+      409,
+      'SELLER_FUNDS_REQUIRED',
+      'Seller payable balance is insufficient. Escalate this case before refunding.',
+    );
+    await ledger(q, d.id, [
+      { account: 'seller_payable', owner: b.seller_id, amount: -sellerDebit },
+      { account: 'platform_revenue', amount: -fee },
+      ...buyerRefund(b, amount),
+    ]);
+  };
   if (data.refund_kobo) {
     if (b.status === 'COMPLETED') {
-      const fee = Math.round((data.refund_kobo * b.commission_kobo) / b.total_kobo),
-        sellerDebit = data.refund_kobo - fee;
-      ensure(
-        (await lockedBalance(q, b.seller_id, 'seller_payable')) >= sellerDebit,
-        409,
-        'SELLER_FUNDS_REQUIRED',
-        'Seller payable balance is insufficient. Escalate this case before refunding.',
-      );
-      await ledger(q, d.id, [
-        { account: 'seller_payable', owner: b.seller_id, amount: -sellerDebit },
-        { account: 'platform_revenue', amount: -fee },
-        ...buyerRefund(b, data.refund_kobo),
-      ]);
+      if (b.protection_state === 'ON_HOLD')
+        // Payment Protection: the refund comes out of the held amount; the rest of the hold goes
+        // to the seller. Anything beyond the hold is taken back from the seller's balance.
+        await clawBack(await settleHold(q, b, data.refund_kobo, u.id));
+      else if (b.protection_state === 'INSPECTION') {
+        const inEscrow = await lockedBalance(q, b.id, 'escrow');
+        const fromEscrow = Math.min(inEscrow, data.refund_kobo);
+        if (fromEscrow)
+          await ledger(q, d.id, [
+            { account: 'escrow', owner: b.id, amount: -fromEscrow },
+            ...buyerRefund(b, fromEscrow),
+          ]);
+        await logProtection(q, b.id, 'REFUNDED_DURING_CHECK', fromEscrow, u.id, { dispute: d.id });
+        await clawBack(data.refund_kobo - fromEscrow);
+      } else await clawBack(data.refund_kobo);
       if (data.restock && d.return_status === 'RECEIVED' && data.refund_kobo === b.total_kobo) {
         await q.query('SELECT id FROM listings WHERE id=$1 FOR UPDATE', [b.listing_id]);
         await q.query('UPDATE listing_variants SET stock=stock+$1 WHERE id=$2', [
@@ -105,6 +127,8 @@ export async function resolveSupportCase(
       await release(q, b, 'CANCELLED', u.id, 'Support approved a full refund.');
     }
   }
+  // No refund: money on hold goes to the seller.
+  if (!data.refund_kobo && b.protection_state === 'ON_HOLD') await settleHold(q, b, 0, u.id);
   if (!data.refund_kobo && ['ACCEPTED', 'READY_FOR_PICKUP'].includes(b.status))
     await q.query('UPDATE bookings SET reserved_until=$1 WHERE id=$2', [
       new Date(Date.now() + Number(d.reservation_remaining_ms || 168 * 3600000)),
@@ -165,6 +189,8 @@ export function createSupportService(deps: AppDeps) {
           'OTHER',
         ]),
         description: z.string().trim().min(10).max(4000),
+        /** Only part of the order is wrong: hold just this much (default: the whole order). */
+        amount_kobo: z.number().int().min(100).optional(),
       })
       .parse(input.body);
     const [b] = await q.query('SELECT * FROM bookings WHERE id=$1 FOR UPDATE', [input.params.id]);
@@ -182,6 +208,30 @@ export function createSupportService(deps: AppDeps) {
     );
     const [existing] = await q.query('SELECT id FROM disputes WHERE booking_id=$1', [b.id]);
     ensure(!existing, 409, 'CASE_EXISTS', 'A support case already exists for this booking.');
+    ensure(
+      !d.amount_kobo || d.amount_kobo <= Number(b.total_kobo),
+      400,
+      'INVALID_AMOUNT',
+      'That’s more than the order cost.',
+    );
+    // After the seller was paid, hidden faults can still be reported for a while (48 hours by
+    // default from handover); after that, buyers contact support directly.
+    if (
+      b.buyer_id === u.id &&
+      b.status === 'COMPLETED' &&
+      b.handed_over_at &&
+      ['RELEASED', 'DIRECT', 'RIDER_SETTLED'].includes(b.protection_state)
+    ) {
+      const [{ hidden_fault_hours: hours }] = await q.query(
+        'SELECT hidden_fault_hours FROM settings WHERE id=1',
+      );
+      ensure(
+        Date.now() - new Date(b.handed_over_at).getTime() <= hours * 3600000,
+        409,
+        'COMPLAINT_WINDOW_CLOSED',
+        `It’s been more than ${hours} hours since you received this order. Contact support from Account → Help.`,
+      );
+    }
     const remaining =
       b.status === 'COMPLETED'
         ? null
@@ -207,6 +257,26 @@ export function createSupportService(deps: AppDeps) {
     );
     await caseNote(q, record.id, null, 'SYSTEM', `Case opened: ${d.description}`);
     await audit(q, u.id, 'dispute.open', record.id);
+    if (b.buyer_id === u.id) {
+      // A complaint during the buyer's check stops the automatic release: the disputed amount
+      // goes on hold. (A seller's report is logged and reviewed but never moves money.)
+      const held = await holdForDispute(q, b, record.id, d.amount_kobo ?? null, u.id);
+      if (held) record.held_kobo = held;
+      // Buyers who complain about many of their orders are flagged for staff to look at.
+      const [pattern] = await q.query(
+        `SELECT COUNT(*) FILTER (WHERE EXISTS(SELECT 1 FROM disputes x WHERE x.booking_id=r.id AND x.opened_by=$1))::int AS n
+         FROM (SELECT id FROM bookings WHERE buyer_id=$1 ORDER BY created_at DESC LIMIT 10) r`,
+        [u.id],
+      );
+      if (pattern.n >= 3)
+        await flag(
+          q,
+          u.id,
+          'COMPLAINT_PATTERN',
+          `Complained about ${pattern.n} of their last 10 orders.`,
+          'MEDIUM',
+        );
+    }
     await notify(
       q,
       b.buyer_id === u.id ? b.seller_id : b.buyer_id,

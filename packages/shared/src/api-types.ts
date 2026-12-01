@@ -1444,6 +1444,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/admin/protection': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['protection.adminList'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/protection/{id}/log': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['protection.adminLog'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/admin/reconciliation': {
     parameters: {
       query?: never;
@@ -1870,6 +1902,22 @@ export interface paths {
     get?: never;
     put: operations['admin.updateSettings'];
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/settlement/sellers/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['protection.setSettlement'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2718,6 +2766,22 @@ export interface paths {
     get: operations['bookings.listBookingEvents'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/bookings/{id}/inspection': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['protection.inspection'];
     delete?: never;
     options?: never;
     head?: never;
@@ -7012,6 +7076,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/wallet/protected': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['protection.sellerOrders'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/wallet/transfers': {
     parameters: {
       query?: never;
@@ -7460,6 +7540,11 @@ export interface components {
       balance_kobo: number;
       seller_payable_kobo: number;
       sendable_kobo: number;
+      protection?: {
+        pending_kobo: number;
+        on_hold_kobo: number;
+        reserve_kobo: number;
+      };
       earner?: boolean;
       held_until: string | null;
       entries: ({
@@ -11479,6 +11564,85 @@ export interface operations {
       default: components['responses']['Error'];
     };
   };
+  'protection.adminList': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            totals: {
+              pending_kobo: number;
+              on_hold_kobo: number;
+              reserves_kobo: number;
+              owed_by_stores_kobo: number;
+            };
+            orders: {
+              id: string;
+              reference: string;
+              title: string;
+              business_name: string;
+              merchant_class: string;
+              buyer_name: string;
+              total_kobo: number;
+              state: string;
+              route: string | null;
+              in_escrow_kobo: number;
+              on_hold_kobo: number;
+              reserve_kobo: number;
+              dispute_id: string | null;
+              payment_secured_at: string | null;
+              handed_over_at: string | null;
+              inspection_ends_at: string | null;
+              released_at: string | null;
+              release_reason: string | null;
+            }[];
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'protection.adminLog': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            action: string;
+            amount_kobo: number;
+            detail: {
+              [key: string]: unknown;
+            };
+            actor_name: string | null;
+            created_at: string;
+          }[];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
   'admin.getReconciliation': {
     parameters: {
       query?: never;
@@ -12735,6 +12899,38 @@ export interface operations {
             reservation_hours: number;
           } & {
             [key: string]: unknown;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'protection.setSettlement': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            ok: true;
           };
         };
       };
@@ -14981,6 +15177,48 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['OrderEvent'][];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'protection.inspection': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            ok: true;
+            /** @enum {string} */
+            state:
+              | 'HELD'
+              | 'INSPECTION'
+              | 'RELEASED'
+              | 'ON_HOLD'
+              | 'REFUNDED'
+              | 'DIRECT'
+              | 'RIDER_SETTLED';
+            inspection_ends_at: string | null;
+          };
         };
       };
       default: components['responses']['Error'];
@@ -27253,6 +27491,55 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['Ok'];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'protection.sellerOrders': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            reference: string;
+            title: string;
+            paid_kobo: number;
+            fee_kobo: number;
+            expected_kobo: number;
+            /** @enum {string} */
+            state:
+              | 'HELD'
+              | 'INSPECTION'
+              | 'RELEASED'
+              | 'ON_HOLD'
+              | 'REFUNDED'
+              | 'DIRECT'
+              | 'RIDER_SETTLED';
+            route: ('ESCROW' | 'DIRECT') | null;
+            in_escrow_kobo: number;
+            on_hold_kobo: number;
+            reserve_kobo: number;
+            reserve_release_at: string | null;
+            booking_status: string;
+            delivery_status: string | null;
+            payment_secured_at: string | null;
+            handed_over_at: string | null;
+            inspection_ends_at: string | null;
+            released_at: string | null;
+            next_step: string;
+          }[];
         };
       };
       default: components['responses']['Error'];

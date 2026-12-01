@@ -16,6 +16,7 @@ import { rideRoutes, adminRideRoutes } from './rides.routes.js';
 import { voucherRoutes, adminVoucherRoutes } from './vouchers.routes.js';
 import { offerRoutes, adminOfferRoutes } from './offers.routes.js';
 import { fleetRoutes, adminFleetRoutes } from './fleets.routes.js';
+import { protectionRoutes, adminProtectionRoutes } from './protection.routes.js';
 import { staffMfaRoutes, adminStaffMfaRoutes } from './staff-mfa.routes.js';
 import { shopCheckoutRoutes, adminShopCheckoutRoutes } from './shop-checkout.routes.js';
 import { logisticsRoutes, adminLogisticsRoutes } from './logistics.routes.js';
@@ -121,6 +122,7 @@ export function apiRoutes(
   r.use(voucherRoutes(deps));
   r.use(offerRoutes(deps));
   r.use(fleetRoutes(deps));
+  r.use(protectionRoutes(deps));
   r.use(staffMfaRoutes(deps));
   r.use(shopCheckoutRoutes(deps));
   r.use(logisticsRoutes(deps));
@@ -157,6 +159,7 @@ export function apiRoutes(
   r.use('/admin', adminRideRoutes(deps));
   r.use('/admin', adminVoucherRoutes(deps));
   r.use('/admin', adminFleetRoutes(deps));
+  r.use('/admin', adminProtectionRoutes(deps));
   r.use('/admin', adminStaffMfaRoutes(deps));
   r.use('/admin', adminOfferRoutes(deps));
   r.use('/admin', adminShopCheckoutRoutes(deps));

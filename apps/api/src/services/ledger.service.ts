@@ -19,6 +19,9 @@ const spendableAccounts = new Set([
   'voucher_balance',
   'shipment_escrow',
   'group_escrow',
+  // Payment Protection: a disputed amount per order, and a direct-route store's reserve.
+  'dispute_hold',
+  'seller_reserve',
 ]);
 
 /**

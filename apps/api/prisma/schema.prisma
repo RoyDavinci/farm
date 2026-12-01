@@ -23,6 +23,17 @@ model AuditEntry {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model Booking {
+  settlement_route        String?
+  protection_state        String?
+  payment_secured_at      DateTime?            @db.Timestamptz(6)
+  handed_over_at          DateTime?            @db.Timestamptz(6)
+  inspection_ends_at      DateTime?            @db.Timestamptz(6)
+  inspection_extended     Boolean              @default(false)
+  inspection_reminded     Boolean              @default(false)
+  released_at             DateTime?            @db.Timestamptz(6)
+  release_reason          String?
+  reserve_kobo            BigInt               @default(0)
+  reserve_release_at      DateTime?            @db.Timestamptz(6)
   pickup_available        Boolean              @default(true)
   listing_offer_id        String?
   listing_offer           ListingOffer?        @relation("offer_booking", fields: [listing_offer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -212,6 +223,8 @@ model DisputeEvidence {
 }
 
 model Dispute {
+  held_kobo                BigInt            @default(0)
+  during_inspection        Boolean           @default(false)
   return_journeys          return_journeys?
   dispute_appeals          dispute_appeals[]
   id                       String            @id
@@ -392,7 +405,7 @@ model ListingVariant {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model Listing {
   /// Category-based product details (size, how to use, ingredients…), key → text.
-  details Json @default("{}")
+  details                  Json                 @default("{}")
   pickup_available         Boolean              @default(true)
   offers_open              Boolean              @default(false)
   offer_floor_kobo         BigInt?
@@ -763,6 +776,10 @@ model VerificationDocument {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model Seller {
+  merchant_class           String            @default("INDIVIDUAL")
+  direct_settlement        Boolean           @default(false)
+  settlement_updated_by    String?
+  settlement_updated_at    DateTime?         @db.Timestamptz(6)
   profile_details          Json              @default("{}")
   status_boosts            StatusBoost[]
   local_statuses           LocalStatus[]
@@ -821,6 +838,13 @@ model Session {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model Setting {
+  inspection_minutes             Int     @default(5)
+  inspection_category_minutes    Json    @default("{\"Phones & electronics\":30,\"Home & kitchen\":30,\"Furniture\":30}")
+  inspection_extension_minutes   Int     @default(10)
+  shipping_inspection_hours      Int     @default(24)
+  hidden_fault_hours             Int     @default(48)
+  direct_reserve_bps             Int     @default(1000)
+  direct_reserve_days            Int     @default(7)
   status_boost_hourly_kobo       Int     @default(2500)
   card_payment_max_kobo          Int     @default(10000000)
   card_payment_max_verified_kobo Int     @default(500000000)
@@ -2851,4 +2875,18 @@ model FleetMember {
 
   @@index([fleet_id, status], map: "fleet_members_fleet_idx")
   @@map("fleet_members")
+}
+
+/// Every money state change on a protected order (migration 20261201090000_payment_protection).
+model ProtectionLog {
+  id          String   @id
+  booking_id  String
+  action      String
+  amount_kobo BigInt   @default(0)
+  actor_id    String?
+  detail      Json     @default("{}")
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([booking_id, created_at], map: "protection_log_booking_idx")
+  @@map("protection_log")
 }

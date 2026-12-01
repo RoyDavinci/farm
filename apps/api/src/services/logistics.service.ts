@@ -11,6 +11,7 @@ import { audit } from './audit.service.js';
 import { notify } from './communications.service.js';
 import { ledger, lockedBalance } from './ledger.service.js';
 import { event } from './booking.service.js';
+import { startInspection } from './protection.service.js';
 
 /**
  * Nationwide shipping, staff-handled pilot. A buyer asks to ship an accepted, paid order to
@@ -481,18 +482,11 @@ export function createLogisticsService(deps: AppDeps) {
       await cancelShipment(q, s, u.id, d.note || 'Cancelled by Ahia operations.');
     } else {
       if (d.status === 'DELIVERED') {
-        // Delivery with proof completes the order: the seller is paid, and the shipping fee
-        // becomes payable to the delivery company (settled outside the app in this pilot).
+        // Delivery with proof completes the order. The buyer then has the shipping check window
+        // (24 hours by default) before the seller is paid (Payment Protection); the shipping
+        // fee becomes payable to the delivery company (settled outside the app in this pilot).
         const [b] = await q.query('SELECT * FROM bookings WHERE id=$1 FOR UPDATE', [s.booking_id]);
-        await ledger(q, b.id, [
-          { account: 'escrow', owner: b.id, amount: -Number(b.total_kobo) },
-          {
-            account: 'seller_payable',
-            owner: b.seller_id,
-            amount: Number(b.total_kobo) - Number(b.commission_kobo),
-          },
-          { account: 'platform_revenue', amount: Number(b.commission_kobo) },
-        ]);
+        await startInspection(q, b, u.id, { shipping: true });
         await ledger(q, s.id, [
           { account: 'shipment_escrow', owner: s.id, amount: -s.fee_kobo },
           { account: 'logistics_payable', owner: s.provider_id, amount: s.fee_kobo },

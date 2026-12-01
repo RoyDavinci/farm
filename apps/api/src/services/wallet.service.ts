@@ -15,6 +15,7 @@ import { paymentService, type Provider } from './payment-provider.service.js';
 import { handleTransferWebhook } from './payouts.service.js';
 import { handleBvnWebhook } from './kyc.service.js';
 import { walletHoldEnds, withdrawable } from './risk.service.js';
+import { protectedTotals } from './protection.service.js';
 
 /** Business logic for wallet requests. HTTP-free: callers pass plain input. */
 export function createWalletService(deps: AppDeps) {
@@ -30,6 +31,8 @@ export function createWalletService(deps: AppDeps) {
       seller_payable_kobo: await balance(db, uid, 'seller_payable'),
       // What can be sent or withdrawn now, and when the next held top-up or credit frees up.
       sendable_kobo: await withdrawable(db, uid, 'wallet'),
+      // Payment Protection: sellers' money by state (never part of the available balance).
+      protection: await protectedTotals(db, uid),
       // Sellers, riders and fleet owners earn (sales, delivery fares) and withdraw from earnings.
       earner: !!(
         await db.query(

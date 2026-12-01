@@ -145,6 +145,16 @@ export function createAdminService(deps: AppDeps) {
         status_max_active: z.number().int().min(1).max(30).optional(),
         card_payment_max_kobo: z.number().int().min(10000).max(2000000000).optional(),
         card_payment_max_verified_kobo: z.number().int().min(10000).max(2000000000).optional(),
+        // Payment Protection
+        inspection_minutes: z.number().int().min(1).max(1440).optional(),
+        inspection_category_minutes: z
+          .record(z.string().max(60), z.number().int().min(1).max(1440))
+          .optional(),
+        inspection_extension_minutes: z.number().int().min(0).max(120).optional(),
+        shipping_inspection_hours: z.number().int().min(1).max(168).optional(),
+        hidden_fault_hours: z.number().int().min(0).max(720).optional(),
+        direct_reserve_bps: z.number().int().min(0).max(5000).optional(),
+        direct_reserve_days: z.number().int().min(0).max(90).optional(),
       })
       .parse(input.body);
     ensure(
@@ -178,7 +188,25 @@ export function createAdminService(deps: AppDeps) {
       'UPDATE settings SET card_payment_max_kobo=COALESCE($1,card_payment_max_kobo),card_payment_max_verified_kobo=COALESCE($2,card_payment_max_verified_kobo) WHERE id=1 RETURNING card_payment_max_kobo,card_payment_max_verified_kobo',
       [d.card_payment_max_kobo ?? null, d.card_payment_max_verified_kobo ?? null],
     );
-    Object.assign(s, extra, localStatus, boostRate, limits);
+    const [protection] = await q.query(
+      `UPDATE settings SET inspection_minutes=COALESCE($1,inspection_minutes),
+         inspection_category_minutes=COALESCE($2,inspection_category_minutes),
+         inspection_extension_minutes=COALESCE($3,inspection_extension_minutes),
+         shipping_inspection_hours=COALESCE($4,shipping_inspection_hours),hidden_fault_hours=COALESCE($5,hidden_fault_hours),
+         direct_reserve_bps=COALESCE($6,direct_reserve_bps),direct_reserve_days=COALESCE($7,direct_reserve_days)
+       WHERE id=1 RETURNING inspection_minutes,inspection_category_minutes,inspection_extension_minutes,
+         shipping_inspection_hours,hidden_fault_hours,direct_reserve_bps,direct_reserve_days`,
+      [
+        d.inspection_minutes ?? null,
+        d.inspection_category_minutes ? JSON.stringify(d.inspection_category_minutes) : null,
+        d.inspection_extension_minutes ?? null,
+        d.shipping_inspection_hours ?? null,
+        d.hidden_fault_hours ?? null,
+        d.direct_reserve_bps ?? null,
+        d.direct_reserve_days ?? null,
+      ],
+    );
+    Object.assign(s, extra, localStatus, boostRate, limits, protection);
     await audit(q, u.id, 'settings.update', '1', d);
     return s;
   }

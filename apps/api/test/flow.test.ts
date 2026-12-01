@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
+import { expireInspections, releaseReserves } from '../src/services/protection.service.js';
 import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -362,6 +363,13 @@ describe('seller registration to pickup confirmation', () => {
     expect(completed.pickup_address).toBeUndefined();
     expect(completed.pickup_code).toBeUndefined();
     expect((await call('buyer', 'get', '/wallet')).body.balance_kobo).toBe(800000);
+    // Payment Protection: handover starts the buyer's check; the money stays protected.
+    const during = (await call('seller', 'get', '/wallet')).body;
+    expect(during.seller_payable_kobo).toBe(0);
+    expect(during.protection).toMatchObject({ pending_kobo: 200000, on_hold_kobo: 0 });
+    expect(
+      (await call('buyer', 'post', `/bookings/${b}/inspection`, { action: 'accept' })).body.state,
+    ).toBe('RELEASED');
     expect((await call('seller', 'get', '/wallet')).body.seller_payable_kobo).toBe(190000);
     expect(
       (
@@ -604,6 +612,10 @@ async function completedSale() {
   const [row] = await db.query('SELECT pickup_code FROM bookings WHERE id=$1', [b]);
   expect(
     (await call('seller', 'post', `/bookings/${b}/pickup`, { code: row.pickup_code })).status,
+  ).toBe(200);
+  // Payment Protection: the seller is paid once the buyer accepts the goods.
+  expect(
+    (await call('buyer', 'post', `/bookings/${b}/inspection`, { action: 'accept' })).status,
   ).toBe(200);
   return b;
 }
@@ -1667,8 +1679,10 @@ describe('delivery network', () => {
         })
       ).body.status,
     ).toBe('PICKED_UP');
-    // Rider checked + seller confirmed: escrow is released to the seller at handover.
-    expect((await call('seller', 'get', '/payouts')).body.available_kobo).toBe(190000);
+    // Payment Protection: the buyer paid, so the money stays protected until the buyer checks
+    // the goods at the door (it was paid at rider pickup before).
+    expect((await call('seller', 'get', '/payouts')).body.available_kobo).toBe(0);
+    expect((await call('seller', 'get', '/wallet')).body.protection.pending_kobo).toBe(200000);
     await call('other', 'put', '/drivers/me/status', {
       online: true,
       latitude: 6.58,
@@ -1691,6 +1705,11 @@ describe('delivery network', () => {
     expect(new Date(timeline.inspection_deadline).getTime()).toBeGreaterThan(Date.now());
     const earnings = Math.round(quote.fare_kobo * 0.9);
     expect((await call('other', 'get', '/payouts')).body.available_kobo).toBe(earnings);
+    // The delivery PIN starts the buyer's check; accepting pays the seller.
+    const [held] = await db.query('SELECT protection_state FROM bookings WHERE id=$1', [b]);
+    expect(held.protection_state).toBe('INSPECTION');
+    await call('buyer', 'post', `/bookings/${b}/inspection`, { action: 'accept' });
+    expect((await call('seller', 'get', '/payouts')).body.available_kobo).toBe(190000);
     expect(await ledgerBalances()).toBe(0);
   });
   it('lets the rider pay the seller into escrow and the buyer pay on delivery', async () => {
@@ -6698,6 +6717,11 @@ describe('nationwide shipping pilot', () => {
     ).toBe(200);
     const [booking] = await db.query('SELECT status FROM bookings WHERE id=$1', [b]);
     expect(booking.status).toBe('COMPLETED');
+    // Shipped orders get a longer check (24 hours by default) before the seller is paid.
+    const [check] = await db.query('SELECT protection_state FROM bookings WHERE id=$1', [b]);
+    expect(check.protection_state).toBe('INSPECTION');
+    expect(await ledgerOf('seller', 'seller_payable')).toBe(0);
+    await call('buyer', 'post', `/bookings/${b}/inspection`, { action: 'accept' });
     expect(await ledgerOf('seller', 'seller_payable')).toBe(190000);
     expect(await ledgerOf(p, 'logistics_payable')).toBe(450000);
     const done = (await call('buyer', 'get', '/shipments')).body[0];
@@ -8490,5 +8514,225 @@ describe('brand consent and joining with a code', () => {
     });
     const [final] = (await call('other', 'get', '/brands/mine')).body;
     expect(final.authorisations.find((a: any) => a.id === inv.body.id).status).toBe('DECLINED');
+  });
+});
+
+describe('Ahia Payment Protection and the dual payment route', () => {
+  const sellerPayable = async () =>
+    Number(
+      (
+        await db.query(
+          "SELECT COALESCE(SUM(amount_kobo),0)::bigint AS n FROM ledger WHERE account='seller_payable' AND owner_id='seller'",
+        )
+      )[0].n,
+    );
+  const state = async (b: string) => (await db.query('SELECT * FROM bookings WHERE id=$1', [b]))[0];
+  async function handedOver() {
+    const { b } = await accepted();
+    await funded(b);
+    const paid = await state(b);
+    expect(paid).toMatchObject({ settlement_route: 'ESCROW', protection_state: 'HELD' });
+    const [note] = await db.query(
+      "SELECT title FROM notifications WHERE user_id='seller' AND booking_id=$1 AND title='Payment protected'",
+      [b],
+    );
+    expect(note).toBeTruthy();
+    await call('seller', 'post', `/bookings/${b}/ready`);
+    expect(
+      (await call('seller', 'post', `/bookings/${b}/pickup`, { code: paid.pickup_code })).status,
+    ).toBe(200);
+    return b;
+  }
+  it('starts a short check at handover and releases once when the time runs out', async () => {
+    const b = await handedOver();
+    const row = await state(b);
+    expect(row.protection_state).toBe('INSPECTION');
+    // Vegetables use the default 5 minutes.
+    const minutes =
+      (new Date(row.inspection_ends_at).getTime() - new Date(row.handed_over_at).getTime()) / 60000;
+    expect(Math.round(minutes)).toBe(5);
+    expect(await sellerPayable()).toBe(0);
+    // Nothing happens before the window ends.
+    await expireInspections(db);
+    expect(await sellerPayable()).toBe(0);
+    await db.query("UPDATE bookings SET inspection_ends_at=now()-interval '1 second' WHERE id=$1", [
+      b,
+    ]);
+    await expireInspections(db);
+    await expireInspections(db);
+    expect(await sellerPayable()).toBe(190000);
+    expect((await state(b)).release_reason).toBe('TIMER');
+    expect(
+      (await call('buyer', 'post', `/bookings/${b}/inspection`, { action: 'accept' })).body.error
+        .code,
+    ).toBe('NOT_IN_INSPECTION');
+    expect(await ledgerBalances()).toBe(0);
+  });
+
+  it('pays the seller exactly once when the buyer accepts as the timer fires', async () => {
+    const b = await handedOver();
+    await db.query("UPDATE bookings SET inspection_ends_at=now()-interval '1 second' WHERE id=$1", [
+      b,
+    ]);
+    await Promise.allSettled([
+      call('buyer', 'post', `/bookings/${b}/inspection`, { action: 'accept' }),
+      expireInspections(db),
+    ]);
+    expect(await sellerPayable()).toBe(190000);
+    expect((await state(b)).protection_state).toBe('RELEASED');
+  });
+
+  it('lets the buyer take more time once', async () => {
+    const b = await handedOver();
+    const before = new Date((await state(b)).inspection_ends_at).getTime();
+    const more = await call('buyer', 'post', `/bookings/${b}/inspection`, { action: 'extend' });
+    expect(new Date(more.body.inspection_ends_at).getTime() - before).toBe(10 * 60000);
+    expect(
+      (await call('buyer', 'post', `/bookings/${b}/inspection`, { action: 'extend' })).body.error
+        .code,
+    ).toBe('ALREADY_EXTENDED');
+    expect(
+      (await call('seller', 'post', `/bookings/${b}/inspection`, { action: 'accept' })).status,
+    ).toBe(404);
+  });
+
+  it('holds only the disputed part, releases the rest, and refunds from the hold', async () => {
+    const b = await handedOver();
+    // A seller's report is logged but never moves money.
+    const own = await call('seller', 'post', `/bookings/${b}/dispute`, {
+      reason_code: 'OTHER',
+      description: 'Buyer was rude at collection',
+    });
+    expect(own.status).toBe(200);
+    expect((await state(b)).protection_state).toBe('INSPECTION');
+    await db.query('DELETE FROM case_notes WHERE dispute_id=$1', [own.body.id]);
+    await db.query('DELETE FROM disputes WHERE id=$1', [own.body.id]);
+    // The buyer: 1 of the 2 kg was spoilt.
+    const d = await call('buyer', 'post', `/bookings/${b}/dispute`, {
+      reason_code: 'DAMAGED',
+      description: 'Half of the tomatoes were rotten',
+      amount_kobo: 100000,
+    });
+    expect(d.status).toBe(200);
+    expect((await state(b)).protection_state).toBe('ON_HOLD');
+    // The undisputed half (less 5% commission) is the seller's now; the timer can't touch the hold.
+    expect(await sellerPayable()).toBe(95000);
+    await db.query("UPDATE bookings SET inspection_ends_at=now()-interval '1 second' WHERE id=$1", [
+      b,
+    ]);
+    await expireInspections(db);
+    expect(await sellerPayable()).toBe(95000);
+    const wallet = (await call('seller', 'get', '/wallet')).body.protection;
+    expect(wallet).toMatchObject({ pending_kobo: 0, on_hold_kobo: 100000 });
+    // Staff decide for the buyer: the refund comes out of the hold, not the seller's balance.
+    const buyerBefore = (await call('buyer', 'get', '/wallet')).body.balance_kobo;
+    expect(
+      (
+        await call('admin', 'post', `/admin/disputes/${d.body.id}/resolve`, {
+          resolution: 'Photos show spoilt tomatoes; half refunded.',
+          refund_kobo: 100000,
+        })
+      ).status,
+    ).toBe(200);
+    expect((await call('buyer', 'get', '/wallet')).body.balance_kobo).toBe(buyerBefore + 100000);
+    expect(await sellerPayable()).toBe(95000);
+    expect((await call('seller', 'get', '/wallet')).body.protection.on_hold_kobo).toBe(0);
+    expect(await ledgerBalances()).toBe(0);
+  });
+
+  it('releases a held amount to the seller when the complaint is not upheld', async () => {
+    const b = await handedOver();
+    const d = await call('buyer', 'post', `/bookings/${b}/dispute`, {
+      reason_code: 'POOR_QUALITY',
+      description: 'Not as fresh as I hoped',
+    });
+    expect(await sellerPayable()).toBe(0);
+    await call('admin', 'post', `/admin/disputes/${d.body.id}/resolve`, {
+      resolution: 'Goods matched the listing.',
+      refund_kobo: 0,
+    });
+    expect(await sellerPayable()).toBe(190000);
+    expect((await state(b)).protection_state).toBe('RELEASED');
+  });
+
+  it('closes complaints 48 hours after handover once the seller was paid', async () => {
+    const b = await handedOver();
+    await call('buyer', 'post', `/bookings/${b}/inspection`, { action: 'accept' });
+    await db.query("UPDATE bookings SET handed_over_at=now()-interval '49 hours' WHERE id=$1", [b]);
+    expect(
+      (
+        await call('buyer', 'post', `/bookings/${b}/dispute`, {
+          reason_code: 'DAMAGED',
+          description: 'It stopped working after two days',
+        })
+      ).body.error.code,
+    ).toBe('COMPLAINT_WINDOW_CLOSED');
+  });
+
+  it('settles approved stores at payment, keeps a reserve, and refunds from the store', async () => {
+    const l = await setup();
+    // Only finance or owners set the route, and only for superstores or authorised merchants.
+    expect(
+      (
+        await call('admin', 'post', '/admin/settlement/sellers/seller', {
+          merchant_class: 'INDIVIDUAL',
+          direct_settlement: true,
+          reason: 'Trying it out',
+        })
+      ).body.error.code,
+    ).toBe('DIRECT_NOT_ALLOWED');
+    await db.query("UPDATE users SET staff_role='support' WHERE id='admin'");
+    expect(
+      (
+        await call('admin', 'post', '/admin/settlement/sellers/seller', {
+          merchant_class: 'VERIFIED_SUPERSTORE',
+          direct_settlement: true,
+          reason: 'Merchant agreement signed',
+        })
+      ).status,
+    ).toBe(403);
+    await db.query("UPDATE users SET staff_role='owner' WHERE id='admin'");
+    expect(
+      (
+        await call('admin', 'post', '/admin/settlement/sellers/seller', {
+          merchant_class: 'VERIFIED_SUPERSTORE',
+          direct_settlement: true,
+          reason: 'Merchant agreement signed',
+        })
+      ).status,
+    ).toBe(200);
+    // Paid: 200,000 − 5% commission = 190,000; 10% reserve = 19,000; 171,000 available now.
+    const b = await book(l);
+    await call('seller', 'post', `/bookings/${b}/accept`);
+    await funded(b);
+    expect(await state(b)).toMatchObject({
+      settlement_route: 'DIRECT',
+      protection_state: 'DIRECT',
+    });
+    expect(await sellerPayable()).toBe(171000);
+    expect((await call('seller', 'get', '/wallet')).body.protection.reserve_kobo).toBe(19000);
+    // Handover records the time but there's no check window.
+    await call('seller', 'post', `/bookings/${b}/ready`);
+    const row = await state(b);
+    await call('seller', 'post', `/bookings/${b}/pickup`, { code: row.pickup_code });
+    expect((await state(b)).protection_state).toBe('DIRECT');
+    // The reserve is paid out after its holding period.
+    await db.query("UPDATE bookings SET reserve_release_at=now()-interval '1 second' WHERE id=$1", [
+      b,
+    ]);
+    await releaseReserves(db);
+    expect(await sellerPayable()).toBe(190000);
+    // A cancelled direct order is refunded from the store's balance.
+    const b2 = await book(l);
+    await call('seller', 'post', `/bookings/${b2}/accept`);
+    await funded(b2);
+    const buyerBefore = (await call('buyer', 'get', '/wallet')).body.balance_kobo;
+    expect((await call('buyer', 'post', `/bookings/${b2}/cancel`)).status).toBe(200);
+    expect((await call('buyer', 'get', '/wallet')).body.balance_kobo).toBe(buyerBefore + 200000);
+    expect(await ledgerBalances()).toBe(0);
+    const [log] = await db.query(
+      "SELECT COUNT(*)::int AS n FROM audit WHERE action='seller.settlement'",
+    );
+    expect(log.n).toBe(1);
   });
 });

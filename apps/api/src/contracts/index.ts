@@ -6,6 +6,7 @@ import { rideResponses } from './rides.js';
 import { voucherResponses } from './vouchers.js';
 import { offerResponses } from './offers.js';
 import { fleetResponses } from './fleets.js';
+import { protectionResponses } from './protection.js';
 import { staffMfaResponses } from './staff-mfa.js';
 import { shopCheckoutResponses } from './shop-checkout.js';
 import { logisticsResponses } from './logistics.js';
@@ -50,6 +51,7 @@ export const responses: Record<string, z.ZodType> = {
   ...voucherResponses,
   ...offerResponses,
   ...fleetResponses,
+  ...protectionResponses,
   ...staffMfaResponses,
   ...shopCheckoutResponses,
   ...logisticsResponses,

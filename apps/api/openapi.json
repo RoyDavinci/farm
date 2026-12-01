@@ -8757,6 +8757,252 @@
         }
       }
     },
+    "/v1/admin/protection": {
+      "get": {
+        "operationId": "protection.adminList",
+        "tags": [
+          "protection"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "totals": {
+                      "type": "object",
+                      "properties": {
+                        "pending_kobo": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "on_hold_kobo": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "reserves_kobo": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "owed_by_stores_kobo": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "pending_kobo",
+                        "on_hold_kobo",
+                        "reserves_kobo",
+                        "owed_by_stores_kobo"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "orders": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "reference": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "business_name": {
+                            "type": "string"
+                          },
+                          "merchant_class": {
+                            "type": "string"
+                          },
+                          "buyer_name": {
+                            "type": "string"
+                          },
+                          "total_kobo": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "route": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "in_escrow_kobo": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "on_hold_kobo": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "reserve_kobo": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "dispute_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "payment_secured_at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "handed_over_at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "inspection_ends_at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "released_at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "release_reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "reference",
+                          "title",
+                          "business_name",
+                          "merchant_class",
+                          "buyer_name",
+                          "total_kobo",
+                          "state",
+                          "route",
+                          "in_escrow_kobo",
+                          "on_hold_kobo",
+                          "reserve_kobo",
+                          "dispute_id",
+                          "payment_secured_at",
+                          "handed_over_at",
+                          "inspection_ends_at",
+                          "released_at",
+                          "release_reason"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "totals",
+                    "orders"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/admin/protection/{id}/log": {
+      "get": {
+        "operationId": "protection.adminLog",
+        "tags": [
+          "protection"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string"
+                      },
+                      "amount_kobo": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "detail": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      },
+                      "actor_name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "created_at": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "amount_kobo",
+                      "detail",
+                      "actor_name",
+                      "created_at"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/admin/reconciliation": {
       "get": {
         "operationId": "admin.getReconciliation",
@@ -11809,6 +12055,61 @@
                     "reservation_hours"
                   ],
                   "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/settlement/sellers/{id}": {
+      "post": {
+        "operationId": "protection.setSettlement",
+        "tags": [
+          "protection"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -16700,6 +17001,81 @@
           },
           "default": {
             "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/bookings/{id}/inspection": {
+      "post": {
+        "operationId": "protection.inspection",
+        "tags": [
+          "protection"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "HELD",
+                        "INSPECTION",
+                        "RELEASED",
+                        "ON_HOLD",
+                        "REFUNDED",
+                        "DIRECT",
+                        "RIDER_SETTLED"
+                      ]
+                    },
+                    "inspection_ends_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "state",
+                    "inspection_ends_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
           }
         }
       }
@@ -46326,6 +46702,164 @@
         }
       }
     },
+    "/v1/wallet/protected": {
+      "get": {
+        "operationId": "protection.sellerOrders",
+        "tags": [
+          "protection"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "reference": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "paid_kobo": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "fee_kobo": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "expected_kobo": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "HELD",
+                          "INSPECTION",
+                          "RELEASED",
+                          "ON_HOLD",
+                          "REFUNDED",
+                          "DIRECT",
+                          "RIDER_SETTLED"
+                        ]
+                      },
+                      "route": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "ESCROW",
+                              "DIRECT"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "in_escrow_kobo": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "on_hold_kobo": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "reserve_kobo": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "reserve_release_at": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "booking_status": {
+                        "type": "string"
+                      },
+                      "delivery_status": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "payment_secured_at": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "handed_over_at": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "inspection_ends_at": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "released_at": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "next_step": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "reference",
+                      "title",
+                      "paid_kobo",
+                      "fee_kobo",
+                      "expected_kobo",
+                      "state",
+                      "route",
+                      "in_escrow_kobo",
+                      "on_hold_kobo",
+                      "reserve_kobo",
+                      "reserve_release_at",
+                      "booking_status",
+                      "delivery_status",
+                      "payment_secured_at",
+                      "handed_over_at",
+                      "inspection_ends_at",
+                      "released_at",
+                      "next_step"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/wallet/transfers": {
       "get": {
         "operationId": "rewards.listTransfers",
@@ -48318,6 +48852,32 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
+          },
+          "protection": {
+            "type": "object",
+            "properties": {
+              "pending_kobo": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "on_hold_kobo": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "reserve_kobo": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "pending_kobo",
+              "on_hold_kobo",
+              "reserve_kobo"
+            ],
+            "additionalProperties": false
           },
           "earner": {
             "type": "boolean"
