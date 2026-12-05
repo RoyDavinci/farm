@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   AccessibilityInfo,
   Animated,
   Easing,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -15,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import type { Tab } from './AppContext';
 import { useI18n } from './i18n';
+import LineIcon from './Icon';
 
 const primary: Tab[] = ['Market', 'Categories', 'Bookings', 'Inbox'];
 const extra: {
@@ -87,6 +89,8 @@ export default function BottomNavigation({
   const [visible, setVisible] = useState(false),
     [reducedMotion, setReducedMotion] = useState(false);
   const progress = useRef(new Animated.Value(0)).current;
+  // Dragging the sheet's top edge down closes it, like any phone sheet.
+  const drag = useRef(new Animated.Value(0)).current;
   const closeButton = useRef<ComponentRef<typeof Pressable>>(null);
   // The cart lives inside Orders (its first tab), so Orders stays lit there.
   const shown: Tab = tab === 'Cart' ? 'Bookings' : tab;
@@ -126,18 +130,43 @@ export default function BottomNavigation({
   }, [visible, reducedMotion, progress]);
   // Closes the sheet; `then` runs once it's gone. Opening a screen only after the sheet has
   // closed stops the same tap landing on the new screen too (it once pressed "Copy ID").
-  const dismiss = useCallback((then?: unknown) => {
-    Animated.timing(progress, {
-      toValue: 0,
-      duration: reducedMotion ? 0 : 160,
-      easing: Easing.out(Easing.quad),
-      useNativeDriver: Platform.OS !== 'web',
-    }).start(({ finished }) => {
-      if (!finished) return;
-      setVisible(false);
-      if (typeof then === 'function') setTimeout(then as () => void, 0);
-    });
-  }, [progress, reducedMotion]);
+  const dismiss = useCallback(
+    (then?: unknown) => {
+      Animated.timing(progress, {
+        toValue: 0,
+        duration: reducedMotion ? 0 : 160,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: Platform.OS !== 'web',
+      }).start(({ finished }) => {
+        if (!finished) return;
+        setVisible(false);
+        if (typeof then === 'function') setTimeout(then as () => void, 0);
+      });
+    },
+    [progress, reducedMotion],
+  );
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_e, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+        onPanResponderMove: (_e, g) => drag.setValue(Math.max(0, g.dy)),
+        onPanResponderRelease: (_e, g) => {
+          if (g.dy > 90 || g.vy > 0.8) dismiss(() => drag.setValue(0));
+          else
+            Animated.spring(drag, {
+              toValue: 0,
+              speed: 20,
+              bounciness: 6,
+              useNativeDriver: Platform.OS !== 'web',
+            }).start();
+        },
+        onPanResponderTerminate: () => drag.setValue(0),
+      }),
+    [dismiss, drag],
+  );
+  useEffect(() => {
+    if (visible) drag.setValue(0);
+  }, [visible, drag]);
   useEffect(() => {
     if (!visible || Platform.OS !== 'web') return;
     const onKey = (event: KeyboardEvent) => {
@@ -219,30 +248,35 @@ export default function BottomNavigation({
                 opacity: progress,
                 transform: [
                   {
-                    translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [44, 0] }),
+                    translateY: Animated.add(
+                      progress.interpolate({ inputRange: [0, 1], outputRange: [44, 0] }),
+                      drag,
+                    ),
                   },
                 ],
               },
             ]}
           >
             <SafeAreaView>
-              <View style={styles.handle} />
-              <View style={styles.heading}>
-                <View style={styles.itemCopy}>
-                  <Text accessibilityRole="header" style={styles.title}>
-                    {t('nav.moreTitle')}
-                  </Text>
-                  <Text style={styles.subtitle}>{t('nav.moreSubtitle')}</Text>
+              <View {...pan.panHandlers}>
+                <View style={styles.handle} />
+                <View style={styles.heading}>
+                  <View style={styles.itemCopy}>
+                    <Text accessibilityRole="header" style={styles.title}>
+                      {t('nav.moreTitle')}
+                    </Text>
+                    <Text style={styles.subtitle}>{t('nav.moreSubtitle')}</Text>
+                  </View>
+                  <Pressable
+                    ref={closeButton}
+                    accessibilityRole="button"
+                    accessibilityLabel="Close more menu"
+                    onPress={dismiss}
+                    style={({ pressed }) => [styles.close, pressed && styles.pressed]}
+                  >
+                    <LineIcon name="x" size={20} color="#18432e" />
+                  </Pressable>
                 </View>
-                <Pressable
-                  ref={closeButton}
-                  accessibilityRole="button"
-                  accessibilityLabel="Close more menu"
-                  onPress={dismiss}
-                  style={({ pressed }) => [styles.close, pressed && styles.pressed]}
-                >
-                  <Text style={styles.closeText}>×</Text>
-                </Pressable>
               </View>
             </SafeAreaView>
             <ScrollView contentContainerStyle={styles.items} keyboardShouldPersistTaps="handled">

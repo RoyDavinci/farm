@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Image,
@@ -253,7 +254,7 @@ export default function LocalStatusFeed({
             >
               <View style={[styles.ring, styles.ringSeen]}>
                 <View style={[styles.avatar, styles.addAvatar]}>
-                  <Text style={styles.addInitial}>📍</Text>
+                  <Icon name="pin" size={20} />
                 </View>
               </View>
               <Text numberOfLines={1} style={styles.name}>
@@ -497,7 +498,7 @@ function FeaturedStory({
                 {ago(story.created_at)}
               </Text>
               <Text numberOfLines={1} style={styles.sellerMeta}>
-                👁 {compact(story.view_count)} · ♥ {compact(story.like_count)}
+                {compact(story.view_count)} · ♥ {compact(story.like_count)}
               </Text>
             </View>
           </View>

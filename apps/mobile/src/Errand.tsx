@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import { marketMeasure, money } from '@ahia/shared';
 import { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -44,12 +45,12 @@ function slots() {
  */
 /** Ready-made shopping lists: Buy it & bring it is for anything, not just cooking. */
 const LISTS: [string, string][] = [
-  ['🍼 Baby things', 'diapers size 3, baby wipes, 2 tins of baby milk'],
-  ['🧴 Toiletries', 'toothpaste, bathing soap, toilet roll, detergent'],
-  ['🍞 Breakfast', 'bread, 12 eggs, tin of milk, Milo'],
-  ['🥤 Party drinks', '2 packs of soft drinks, 12 bottles of water, disposable cups'],
-  ['🧹 Cleaning', 'bleach, detergent, mop, dishwashing liquid'],
-  ['🔌 Phone bits', 'phone charger, earphones, power bank'],
+  ['Baby things', 'diapers size 3, baby wipes, 2 tins of baby milk'],
+  ['Toiletries', 'toothpaste, bathing soap, toilet roll, detergent'],
+  ['Breakfast', 'bread, 12 eggs, tin of milk, Milo'],
+  ['Party drinks', '2 packs of soft drinks, 12 bottles of water, disposable cups'],
+  ['Cleaning', 'bleach, detergent, mop, dishwashing liquid'],
+  ['Phone bits', 'phone charger, earphones, power bank'],
 ];
 
 export default function ErrandPanel({
@@ -110,7 +111,7 @@ export default function ErrandPanel({
   if (!open)
     return (
       <Pressable accessibilityRole="button" onPress={() => setOpen(true)} style={styles.teaser}>
-        <Text style={styles.teaserTitle}>🛵 Buy it & bring it</Text>
+        <Text style={styles.teaserTitle}>Buy it & bring it</Text>
         <Text style={styles.teaserText}>
           Type what you need, e.g. “I want to make egusi for 6”. We find it nearby and deliver at
           your time.
@@ -121,7 +122,7 @@ export default function ErrandPanel({
     return (
       <View style={s.locationBox}>
         <Text style={s.bold}>
-          ✅ Sent to {placed.orders.length} shop{placed.orders.length === 1 ? '' : 's'}
+          Sent to {placed.orders.length} shop{placed.orders.length === 1 ? '' : 's'}
         </Text>
         <Text style={s.small}>
           Each shop confirms its basket, then a rider brings it{' '}
@@ -203,7 +204,7 @@ export default function ErrandPanel({
           <Image source={{ uri: i.listing.image_url }} style={styles.photo} />
         ) : (
           <View style={[styles.photo, styles.noPhoto]}>
-            <Text>{i.listing ? '🛍️' : '🔎'}</Text>
+            <Icon name={i.listing ? 'basket' : 'search'} size={20} />
           </View>
         )}
         <View style={{ flex: 1, gap: 1 }}>
@@ -214,7 +215,7 @@ export default function ErrandPanel({
           </Text>
           {i.diet && (
             <Text style={i.diet.status === 'AVOID' ? styles.avoid : styles.caution}>
-              {i.diet.status === 'AVOID' ? '🚫' : '⚠️'} {i.diet.reason}
+              {i.diet.status === 'AVOID' ? 'Avoid:' : 'Careful:'} {i.diet.reason}
             </Text>
           )}
           {i.listing ? (
@@ -286,7 +287,7 @@ export default function ErrandPanel({
   };
   return (
     <View style={s.locationBox}>
-      <Text style={s.bold}>🛵 Buy it & bring it</Text>
+      <Text style={s.bold}>Buy it & bring it</Text>
       <View style={styles.how}>
         {[
           ['1', 'Say what you need: a meal or any list'],
@@ -368,7 +369,7 @@ export default function ErrandPanel({
       <Text style={s.small}>Deliver to</Text>
       <Button
         secondary
-        title={point ? '📍 Location set · use my location again' : '📍 Use my location'}
+        title={point ? 'Location set · use my location again' : 'Use my location'}
         disabled={busy}
         onPress={() => void run(async () => setPoint(await currentPosition()))}
       />
@@ -392,8 +393,8 @@ export default function ErrandPanel({
         <View style={{ gap: 8 }}>
           {!!plan.recipes.length && (
             <Text style={s.small}>
-              🍲 {plan.recipes.map((r: any) => r.name).join(', ')} for {plan.servings}. Remove
-              anything you already have.
+              {plan.recipes.map((r: any) => r.name).join(', ')} for {plan.servings}. Remove anything
+              you already have.
             </Text>
           )}
           {kept.map(row)}
@@ -411,8 +412,8 @@ export default function ErrandPanel({
             <Text style={styles.total}>About {money(total)}</Text>
             {shops.size > 1 && (
               <Text style={s.fine}>
-                🛵 One rider collects from all {shops.size} shops on one trip, so each extra shop
-                costs only a small stop fee.
+                One rider collects from all {shops.size} shops on one trip, so each extra shop costs
+                only a small stop fee.
               </Text>
             )}
             {!!limit && (
@@ -467,25 +468,25 @@ export default function ErrandPanel({
           {!!notFound.length && (
             <View style={styles.missing}>
               <Text style={s.bold}>
-                🔎 {notFound.length} item{notFound.length === 1 ? '' : 's'} not sold nearby yet
+                {notFound.length} item{notFound.length === 1 ? '' : 's'} not sold nearby yet
               </Text>
               <Text style={s.small}>{notFound.map((i) => i.name).join(', ')}</Text>
               {asked ? (
                 <Text style={s.small}>
-                  ✅ Sent. If nobody close sells them, we ask further away, and tell you when a
-                  seller lists them. Quotes come to Account.
+                  Sent. If nobody close sells them, we ask further away, and tell you when a seller
+                  lists them. Quotes come to Account.
                 </Text>
               ) : (
                 <Button
                   secondary
-                  title="📣 Ask sellers for these"
+                  title="Ask sellers for these"
                   disabled={busy}
                   onPress={askSellers}
                 />
               )}
               {featureOn(settings, 'shopping') && (
                 <Pressable onPress={() => setTab('Riders')}>
-                  <Text style={s.link}>🛵 Or have a rider buy them at the market ›</Text>
+                  <Text style={s.link}>Or have a rider buy them at the market ›</Text>
                 </Pressable>
               )}
             </View>

@@ -11,6 +11,7 @@ import MapPanel from './MapPanel';
 import DirectPay from './DirectPay';
 import { featureOn } from './features';
 import { request } from './request';
+import { saveAddress, useSavedAddresses } from './history';
 import { Badge, Button, Chip, Field, s } from './ui';
 import { PinQr, PinScanner } from './PinCode';
 
@@ -41,8 +42,10 @@ export default function DeliveryPanel({
   // Voucher credit pays for the goods at the door (not the delivery fare).
   const voucherAtDoor = useVoucherBalance(!isSeller);
   const wallet = featureOn(settings, 'wallet');
+  const saved = useSavedAddresses();
   async function submitDelivery() {
     if (!quote || !drop) return;
+    void saveAddress({ address, ...drop });
     setDelivery(
       await request('post', '/bookings/{id}/{action}', {
         params: { id: b.id, action: 'delivery' },
@@ -170,6 +173,25 @@ export default function DeliveryPanel({
             />
           ))}
         </View>
+        {saved.length > 0 && (
+          <View style={{ gap: 6 }}>
+            <Text style={s.small}>Your addresses</Text>
+            <View style={s.chipWrap}>
+              {saved.map((a) => (
+                <Chip
+                  key={a.address}
+                  title={a.address.length > 38 ? `${a.address.slice(0, 37)}…` : a.address}
+                  active={address === a.address}
+                  onPress={() => {
+                    setAddress(a.address);
+                    setDrop({ latitude: a.latitude, longitude: a.longitude });
+                    setQuote(null);
+                  }}
+                />
+              ))}
+            </View>
+          </View>
+        )}
         <Field
           label="Delivery address"
           value={address}
@@ -179,7 +201,7 @@ export default function DeliveryPanel({
         />
         <Button
           secondary
-          title={drop ? '📍 Pin set · use my location again' : '📍 Use my location'}
+          title={drop ? 'Pin set · use my location again' : 'Use my location'}
           disabled={busy}
           onPress={() =>
             void run(async () => {

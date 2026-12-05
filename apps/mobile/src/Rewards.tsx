@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import { money } from '@ahia/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { Image, Platform, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -291,7 +292,7 @@ function ProductNoteField({ value, onChange }: { value: string; onChange: (v: st
     <View style={{ gap: 6 }}>
       <Text style={s.label}>What it’s for (optional)</Text>
       <View style={styles.noteBox} {...({ dataSet: { focusring: 'pill' } } as any)}>
-        <Text style={{ fontSize: 16 }}>🔎</Text>
+        <Icon name="search" size={18} />
         <TextInput
           style={styles.noteInput}
           value={value}
@@ -335,7 +336,7 @@ function ProductNoteField({ value, onChange }: { value: string; onChange: (v: st
                 <Image source={{ uri: r.photo }} style={styles.notePhoto} />
               ) : (
                 <View style={[styles.notePhoto, styles.notePhotoEmpty]}>
-                  <Text>🛍️</Text>
+                  <Icon name="basket" size={20} />
                 </View>
               )}
               <View style={{ flex: 1 }}>
@@ -377,7 +378,7 @@ export function PromoCodeCard() {
   const waiting = mine.filter((p) => p.status === 'PENDING');
   return (
     <View style={s.orderCard}>
-      <Text style={s.cardTitle}>🎟️ Have a promo code?</Text>
+      <Text style={s.cardTitle}>Have a promo code?</Text>
       <View style={styles.promoRow}>
         <TextInput
           style={styles.promoInput}
@@ -410,7 +411,7 @@ export function PromoCodeCard() {
       {!!done && <Text style={styles.done}>{done}</Text>}
       {waiting.map((p) => (
         <Text key={p.id} style={s.small}>
-          ⏳ {p.code}: {p.percent}% back
+          {p.code}: {p.percent}% back
           {p.max_kobo ? ` (up to ${money(p.max_kobo)})` : ''} on your next completed order
           {p.min_order_kobo ? ` of ${money(p.min_order_kobo)}+` : ''}
           {p.ends_at ? `, until ${new Date(p.ends_at).toLocaleDateString()}` : ''}.
@@ -446,15 +447,15 @@ export function InviteCard() {
   if (!data) return null;
   const message = `Join me on Ahia: buy from sellers near you and get it delivered. Sign up with my link and get ${money(data.welcome_kobo)} after your first order: ${data.link}`;
   const steps = [
-    ['🔗', 'Share your link'],
-    ['🛒', `Friend orders ${money(data.min_order_kobo)}+`],
-    ['🎉', `You both get ${money(data.reward_kobo)}`],
+    ['', 'Share your link'],
+    ['', `Friend orders ${money(data.min_order_kobo)}+`],
+    ['', `You both get ${money(data.reward_kobo)}`],
   ];
   return (
     <View style={styles.invite}>
       <View style={styles.inviteHead}>
         <View style={styles.giftCircle}>
-          <Text style={{ fontSize: 26 }}>🎁</Text>
+          <Icon name="gift" size={26} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.inviteTitle}>Invite friends, earn {money(data.reward_kobo)}</Text>
@@ -509,7 +510,7 @@ export function InviteCard() {
       {showPeople &&
         data.people.map((p, i) => (
           <Text key={i} style={styles.person}>
-            {p.rewarded ? '✅' : '⏳'} {p.name} · joined{' '}
+            {p.rewarded ? 'Rewarded ·' : 'Pending ·'} {p.name} · joined{' '}
             {new Date(p.joined_at).toLocaleDateString()}
             {p.rewarded ? '' : ' · waiting for their first order'}
           </Text>

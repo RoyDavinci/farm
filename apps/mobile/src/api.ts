@@ -24,8 +24,9 @@ export const API_URL =
   Platform.OS === 'android'
     ? configuredApi.replace(/\/\/(localhost|127\.0\.0\.1)(?=[:/]|$)/, '//10.0.2.2')
     : configuredApi;
-let expiredHandler: () => void = () => {};
-export function onSessionExpired(handler: () => void) {
+let expiredHandler: (method: string, path: string) => void = () => {};
+/** Called when the server says “sign in” (401): the session ended, or a guest tried to act. */
+export function onSessionExpired(handler: (method: string, path: string) => void) {
   expiredHandler = handler;
   return () => {
     expiredHandler = () => {};
@@ -172,7 +173,7 @@ async function renew(expectedEpoch: number) {
   if (!res.ok) {
     if (res.status === 401) {
       await saveToken('');
-      expiredHandler();
+      expiredHandler('POST', '/auth/refresh');
     }
     throw new Error(d.error?.message || 'Could not renew your session. Please retry.');
   }
@@ -307,8 +308,8 @@ async function authenticatedFetch(
   }
   if (expected !== sessionEpoch) throw new SessionChangedError();
   if (res.status === 401 && !path.startsWith('/auth/')) {
-    await saveToken('');
-    expiredHandler();
+    if (token) await saveToken('');
+    expiredHandler(String(options.method || 'GET').toUpperCase(), path);
   }
   return res;
 }

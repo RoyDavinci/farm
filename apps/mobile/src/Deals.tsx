@@ -21,8 +21,8 @@ export function WatchPrice({
   return watch ? (
     <View style={s.locationBox}>
       <Text style={s.small}>
-        🔔 Watching{watch.watched_price_kobo ? ` from ${money(watch.watched_price_kobo)}` : ''}.
-        We’ll tell you when a seller cuts the price or runs a sale.
+        Watching{watch.watched_price_kobo ? ` from ${money(watch.watched_price_kobo)}` : ''}. We’ll
+        tell you when a seller cuts the price or runs a sale.
       </Text>
       <Pressable
         onPress={() =>
@@ -38,7 +38,7 @@ export function WatchPrice({
   ) : (
     <Button
       secondary
-      title={label ?? '🔔 Tell me when it’s cheaper'}
+      title={label ?? 'Tell me when it’s cheaper'}
       disabled={busy}
       onPress={() =>
         void run(async () =>
@@ -87,13 +87,13 @@ export function WantIt({
   if (q.length < 2) return null;
   return (
     <View style={{ gap: 10 }}>
-      <WatchPrice key={q} target={{ query: q }} label={`🔔 Watch prices for “${q}”`} />
+      <WatchPrice key={q} target={{ query: q }} label={`Watch prices for “${q}”`} />
       {few && (
         <View style={s.locationBox}>
           <Text style={s.bold}>Can’t find what you need?</Text>
           {asked ? (
             <Text style={s.small}>
-              ✅ We asked {asked.sellers.length} seller{asked.sellers.length === 1 ? '' : 's'} for “
+              We asked {asked.sellers.length} seller{asked.sellers.length === 1 ? '' : 's'} for “
               {asked.text}”. Offers will show in Account → Price alerts & requests.
             </Text>
           ) : (
@@ -106,7 +106,7 @@ export function WantIt({
               {hint?.sellers?.slice(0, 5).map((x: any) => (
                 <Pressable key={x.seller_id} onPress={() => openSeller(x.seller_id)}>
                   <Text style={s.bold}>
-                    {x.verified ? '✅ ' : ''}
+                    {x.verified ? '✓ ' : ''}
                     {x.business_name}
                   </Text>
                   <Text style={s.small}>{x.reason}</Text>
@@ -155,7 +155,7 @@ export function DealsInbox({
       {watches.map((w) => (
         <View key={w.id} style={s.walletEntry}>
           <View style={s.flex}>
-            <Text style={s.bold}>🔔 {w.label}</Text>
+            <Text style={s.bold}>{w.label}</Text>
             <Text style={s.small}>
               {w.lowest
                 ? `Lowest now ${money(w.lowest.price_kobo)} at ${w.lowest.business_name}${w.lowest.on_sale ? ' · on sale' : ''}`
@@ -179,7 +179,7 @@ export function DealsInbox({
       {requests.map((r) => (
         <View key={r.id} style={{ gap: 6, paddingTop: 6 }}>
           <Text style={s.bold}>
-            🙋 “{r.quantity ? `${r.quantity} ${r.unit ?? ''} ` : ''}
+            “{r.quantity ? `${r.quantity} ${r.unit ?? ''} ` : ''}
             {r.text}”{r.area ? ` near ${r.area}` : ''} ·{' '}
             {r.status === 'OPEN' ? `asked ${r.sellers_alerted} sellers` : 'closed'}
           </Text>
@@ -242,7 +242,7 @@ export function SellerRequests({ listings }: { listings: any[] }) {
   const live = listings.filter((l) => l.status === 'ACTIVE' && !l.archived_at);
   return (
     <View style={s.orderCard}>
-      <Text style={s.sectionTitle}>🙋 Buyers are looking for</Text>
+      <Text style={s.sectionTitle}>Buyers are looking for</Text>
       <Text style={s.small}>
         Buyers near you want these. Pick the listing, add a price per unit if you’ll do a deal, and
         send.
@@ -265,7 +265,7 @@ export function SellerRequests({ listings }: { listings: any[] }) {
           </Text>
           {r.offered_listing_id ? (
             <Text style={s.small}>
-              ✅ You offered {live.find((l) => l.id === r.offered_listing_id)?.title ?? 'an item'}.
+              You offered {live.find((l) => l.id === r.offered_listing_id)?.title ?? 'an item'}.
             </Text>
           ) : open === r.id ? (
             <>
@@ -422,7 +422,7 @@ export function WasPrice({ listing }: { listing: any }) {
   const off = Math.round((1 - listing.price_kobo / listing.was_price_kobo) * 100);
   return (
     <Text style={s.small}>
-      🏷️ Sale −{off}% · was{' '}
+      Sale −{off}% · was{' '}
       <Text style={{ textDecorationLine: 'line-through' }}>{money(listing.was_price_kobo)}</Text> ·
       until {new Date(listing.sale_until).toLocaleDateString()}
     </Text>

@@ -158,7 +158,7 @@ export default function ListingEditor({
       />
       <Button
         secondary
-        title="🖼 Choose from phone"
+        title="Choose from phone"
         disabled={busy || draft.image_urls.length >= MAX_PHOTOS}
         onPress={() => void choosePhotos()}
       />

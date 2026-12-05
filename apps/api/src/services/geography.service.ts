@@ -279,6 +279,8 @@ export function createGeographyService(deps: AppDeps) {
   }
   async function search(user: any, input: RequestInput) {
     const d = searchInput.parse(input.query);
+    // Signed-out visitors are not recorded (there is no account to tie the search to).
+    if (user.guest) return await searchListings(db, d);
     await discoveryEvent(db, user.id, 'SEARCH', undefined, d.category);
     // Remembered for a while so people looking for the same thing can be invited to group buys.
     const words = (d.q || '').trim().toLowerCase().slice(0, 100);

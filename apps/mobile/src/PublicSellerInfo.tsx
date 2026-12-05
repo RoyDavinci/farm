@@ -16,6 +16,9 @@ export default function PublicSellerInfo({ sellerId }: { sellerId: string }) {
   return (
     <View style={s.locationBox}>
       {profile.description && <Text style={s.body}>{profile.description}</Text>}
+      {!!(profile.replies || profile.active) && (
+        <Text style={s.small}>{[profile.replies, profile.active].filter(Boolean).join(' · ')}</Text>
+      )}
       {profile.categories?.length > 0 && (
         <Text style={s.small}>{profile.categories.join(' · ')}</Text>
       )}

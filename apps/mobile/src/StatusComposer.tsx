@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -181,7 +182,7 @@ export default function StatusComposer({
                   disabled={!!busy}
                   onPress={() => void pick('camera')}
                 >
-                  <Text style={styles.sourceIcon}>📷</Text>
+                  <Icon name="camera" size={20} />
                   <Text style={styles.sourceText}>Camera</Text>
                 </Pressable>
                 <Pressable
@@ -190,7 +191,7 @@ export default function StatusComposer({
                   disabled={!!busy}
                   onPress={() => void pick('library')}
                 >
-                  <Text style={styles.sourceIcon}>🖼️</Text>
+                  <Icon name="image" size={20} />
                   <Text style={styles.sourceText}>Photo or video</Text>
                 </Pressable>
                 {!!media && (
@@ -221,7 +222,7 @@ export default function StatusComposer({
                         <Image source={{ uri: l.image_url }} style={styles.productImage} />
                       ) : (
                         <View style={[styles.productImage, styles.noImage]}>
-                          <Text style={{ fontSize: 26 }}>🛍️</Text>
+                          <Icon name="basket" size={26} />
                         </View>
                       )}
                       <Text numberOfLines={1} style={styles.productTitle}>
@@ -238,7 +239,7 @@ export default function StatusComposer({
                 onChangeText={setCaption}
                 maxLength={500}
                 multiline
-                placeholder="Add a caption — e.g. Fresh tomatoes just arrived 🍅"
+                placeholder="Add a caption — e.g. Fresh tomatoes just arrived"
                 placeholderTextColor="#8aa396"
                 style={styles.caption}
               />

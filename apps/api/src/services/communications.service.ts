@@ -186,7 +186,7 @@ export function createCommunicationsService(deps: AppDeps) {
   }
   async function listConversations(user: any, input: RequestInput) {
     return await db.query(
-      `SELECT c.id,c.buyer_id,c.seller_id,c.listing_id,c.created_at,l.title,buyer.name AS buyer_name,s.business_name,
+      `SELECT c.id,c.buyer_id,c.seller_id,c.listing_id,c.created_at,l.title,l.image_url AS listing_image_url,l.price_kobo AS listing_price_kobo,buyer.name AS buyer_name,s.business_name,
  (SELECT m.body FROM messages m WHERE m.conversation_id=c.id ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS last_message,
  (SELECT COUNT(*)::int FROM messages m WHERE m.conversation_id=c.id AND m.sender_id<>$1 AND m.created_at>CASE WHEN c.buyer_id=$1 THEN c.buyer_read_at ELSE c.seller_read_at END) AS unread,
  EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$1 AND b.blocked_id=CASE WHEN c.buyer_id=$1 THEN c.seller_id ELSE c.buyer_id END) OR (b.blocked_id=$1 AND b.blocker_id=CASE WHEN c.buyer_id=$1 THEN c.seller_id ELSE c.buyer_id END)) AS blocked,

@@ -37,6 +37,9 @@ import {
 } from './src/api';
 import { AppContext, type AppState, type Tab } from './src/AppContext';
 import AuthScreen from './src/AuthScreen';
+import { CartCount, FlyHost, useCartTarget } from './src/cartFeedback';
+import { ToastHost, toast } from './src/toast';
+import { rememberViewed } from './src/history';
 import { GroupBuyFocus } from './src/Offers';
 import CommunityScreen from './src/CommunityScreen';
 import DiscoveryPanel from './src/DiscoveryPanel';
@@ -57,7 +60,7 @@ import SellerShop from './src/screens/SellerShop';
 import SellScreen from './src/screens/SellScreen';
 import WalletScreen, { type WalletData } from './src/screens/WalletScreen';
 import { sellerFromUrl } from './src/share';
-import { Alert, Brand, Button, FadeIn, s, useLayout } from './src/ui';
+import { Alert, Brand, Button, FadeIn, s, SkeletonRows, useLayout } from './src/ui';
 import DesktopNav from './src/DesktopNav';
 import Icon from './src/Icon';
 import { FooterHost } from './src/footer';
@@ -99,6 +102,10 @@ function linkForKind(kind: string) {
   };
   return byKind[kind] || null;
 }
+/** Signed out: browsing as a guest (no account, so no orders, cart, chats or wallet). */
+const GUEST = { id: 'guest', name: '', guest: true };
+/** Pages a guest can open: Home, search, categories, products, shops and group buys. */
+const guestMay = (r: Route) => r.tab === 'Market' || r.tab === 'Categories';
 function shortMoney(kobo: number) {
   const n = kobo / 100;
   if (n >= 1_000_000)
@@ -122,7 +129,7 @@ function Main() {
     null,
   );
   const { width } = useWindowDimensions();
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [me, setMe] = useState<any>(null),
     [seller, setSeller] = useState<Seller | null>(null),
     [initializing, setInitializing] = useState(true),
@@ -155,8 +162,17 @@ function Main() {
     // The order a notification opened; Orders shows it first, on its tab.
     [focusBooking, setFocusBooking] = useState<string | null>(null),
     // The search on Home (its own page and address: /search?q=…).
-    [query, setQuery] = useState('');
+    [query, setQuery] = useState(''),
+    // Signed out: the sign-in screen is showing (with why), over the market a guest can browse.
+    [signIn, setSignIn] = useState<string | null>(null),
+    // Orders, wallet and own listings have loaded at least once (placeholders until then).
+    [ready, setReady] = useState(false);
+  // Where to go once a guest signs in (the page that asked them to).
+  const afterSignIn = useRef<Route | null>(null);
+  const meRef = useRef<any>(null);
+  meRef.current = me;
   const layout = useLayout();
+  const cartIcon = useCartTarget();
   const refreshUnread = useCallback(() => {
     Promise.all([request('get', '/notifications'), request('get', '/conversations')])
       .then(([n, c]) =>
@@ -173,6 +189,12 @@ function Main() {
       .then((c) => setCartCount(c.line_count))
       .catch(() => {});
   }, []);
+  // Confirmations show as a toast at the bottom, near the thumb (not a banner off-screen).
+  useEffect(() => {
+    if (!notice) return;
+    toast(notice);
+    setNotice('');
+  }, [notice]);
   const [offline, setOfflineBanner] = useState(false);
   useEffect(() => onConnectivity(setOfflineBanner), []);
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -198,14 +220,31 @@ function Main() {
   );
   useEffect(
     () =>
-      onSessionExpired(() => {
-        setMe(null);
-        setSeller(null);
-        setError('');
+      onSessionExpired((method) => {
+        if (meRef.current) {
+          setMe(null);
+          setTab((t) => (guestMay({ tab: t }) ? t : 'Market'));
+          setSeller(null);
+          setError('');
+          setSignIn('Your session ended. Please sign in again.');
+        } else if (method !== 'GET') setSignIn('');
       }),
     [],
   );
+  /** Signed out: only what browsing needs (categories, features, payment mode). */
+  const refreshGuest = useCallback(async () => {
+    setLoading(true);
+    try {
+      setSettings(await request('get', '/settings'));
+      setMarketRefresh((v) => v + 1);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
   const refresh = useCallback(async () => {
+    if (!meRef.current) return refreshGuest();
     setLoading(true);
     try {
       // Each part loads on its own: one failing request (e.g. during a server restart) must not
@@ -227,6 +266,7 @@ function Main() {
         setWallet(w.value ?? { balance_kobo: 0, seller_payable_kobo: 0, entries: [], funding: [] });
       if (st.status === 'fulfilled') setSettings(st.value);
       if (own.status === 'fulfilled') setMine(own.value);
+      if (o.status === 'fulfilled') setReady(true);
       const failed = [m, o, w, st, own].find((r) => r.status === 'rejected');
       if (failed) setError((failed.reason as Error).message);
       refreshCart();
@@ -250,17 +290,21 @@ function Main() {
         if (exists) {
           try {
             const m = await request('get', '/me');
+            meRef.current = m.user;
             setMe(m.user);
             await refresh();
+            return;
           } catch {
             await saveToken('');
           }
         }
+        await refreshGuest();
       })
       .finally(() => setInitializing(false));
-  }, [refresh]);
+  }, [refresh, refreshGuest]);
   // Shared links: https://…/p/<product>, /shop/<shop>, … (web), older …/?seller=ID links and
-  // ahia://seller/ID (app). Opened once signed in, so a link survives the sign-in screen.
+  // ahia://seller/ID (app). Products, shops and search open for guests too; anything personal
+  // asks them to sign in first and opens afterwards.
   const [linked, setLinked] = useState<Route | null>(null);
   useEffect(() => {
     const fromUrl = (url: string | null | undefined) => {
@@ -275,11 +319,16 @@ function Main() {
     return () => sub.remove();
   }, []);
   useEffect(() => {
-    if (!me || !linked) return;
+    if (initializing || !linked) return;
+    setLinked(null);
+    if (!me && !guestMay(linked)) {
+      afterSignIn.current = linked;
+      setSignIn('');
+      return;
+    }
     routing.current = Platform.OS === 'web';
     applyRoute(linked);
-    setLinked(null);
-  }, [me?.id, linked]);
+  }, [me?.id, linked, initializing]);
   /**
    * Opens where a notification came from. Links: "booking:<id>", "planner" or "planner:<plan id>",
    * "messages", "riders", "drive", "wallet", "sell" / "sell:requests", "account" /
@@ -351,6 +400,11 @@ function Main() {
     };
   }, [me?.id, refresh]);
   async function run(fn: () => Promise<unknown>, message = '') {
+    // Guests browse freely; doing anything (book, cart, message, follow, join) needs an account.
+    if (!me) {
+      setSignIn('');
+      return;
+    }
     setBusy(true);
     setError('');
     setNotice('');
@@ -365,6 +419,11 @@ function Main() {
     }
   }
   const changeTab = (t: Tab) => {
+    if (!me && !guestMay({ tab: t })) {
+      afterSignIn.current = { tab: t };
+      setSignIn('');
+      return;
+    }
     // Each tab opens at its top, not at the scroll position of the previous one.
     scrollRef.current?.scrollTo({ y: 0, animated: false });
     if (t === 'Inbox') setConversationId(null);
@@ -413,7 +472,7 @@ function Main() {
     setTimeout(() => scrollRef.current?.scrollTo({ y, animated: false }), 120);
   };
   useEffect(() => {
-    if (!me || path === null || path === lastPath.current) return;
+    if (initializing || path === null || path === lastPath.current) return;
     if (lastPath.current !== null) scrollMemory.current.set(lastPath.current, scrollY.current);
     const back = goingBack.current;
     lastPath.current = path;
@@ -435,15 +494,40 @@ function Main() {
     if (path.startsWith('/search') && here.startsWith('/search'))
       window.history.replaceState({ depth: depth.current }, '', path);
     else window.history.pushState({ depth: ++depth.current }, '', path);
-  }, [path, me?.id]);
+  }, [path, me?.id, initializing]);
+  // Screen readers and browser tabs: each page gets its own title, and the page its language.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const name = selected
+      ? selected.listing.title
+      : shop
+        ? 'Shop'
+        : groupFocus
+          ? 'Group buy'
+          : tab === 'Market'
+            ? query
+              ? `Search: ${query}`
+              : category || ''
+            : tab === 'Inbox' && inboxSection === 'updates'
+              ? 'Updates'
+              : t(`tab.${tab}` as any);
+    document.title = name ? `${name} · Ahia` : 'Ahia · Buy, sell and deliver nearby';
+    document.documentElement.lang = language === 'pcm' ? 'pcm' : language;
+  }, [selected?.listing.id, shop, groupFocus, tab, query, category, inboxSection, language]);
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const onPop = (e: PopStateEvent) => {
       depth.current = e.state?.depth ?? 0;
+      const to = parsePath(window.location.pathname, window.location.search);
+      if (!meRef.current && !guestMay(to)) {
+        afterSignIn.current = to;
+        setSignIn('');
+        return;
+      }
       routing.current = goingBack.current = true;
       // Never stay stuck if the screen can't match the address (a product that was removed).
       setTimeout(() => (routing.current = goingBack.current = false), 4000);
-      applyRoute(parsePath(window.location.pathname, window.location.search));
+      applyRoute(to);
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -476,7 +560,10 @@ function Main() {
     if (!r.listing) return setSelected(null);
     if (selected?.listing.id === r.listing.id) return;
     void request('get', '/listings/{id}', { params: { id: r.listing.id } })
-      .then((l) => setSelected({ listing: l as Listing }))
+      .then((l) => {
+        void rememberViewed(l as Listing);
+        setSelected({ listing: l as Listing });
+      })
       .catch(() => {
         setSelected(null);
         setNotice('That product is no longer available.');
@@ -494,6 +581,7 @@ function Main() {
     else goingBack.current = false;
   };
   const search = (q: string) => {
+    setSignIn(null);
     setSelected(null);
     setShop(null);
     setGroupFocus(null);
@@ -523,7 +611,8 @@ function Main() {
       changeTab('Market');
       setCategory(c);
     },
-    me,
+    // Guests get a stand-in with an id that matches nobody, so screens never meet a null user.
+    me: me ?? GUEST,
     seller,
     settings,
     busy,
@@ -545,6 +634,7 @@ function Main() {
         setHistory({ booking, events });
       }),
     openConversation: (id) => {
+      if (!me) return setSignIn('');
       setSelected(null);
       setConversationId(id);
       setTab('Inbox');
@@ -563,6 +653,7 @@ function Main() {
       setGroupFocus(groupId);
     },
     openListing: (listing, options) => {
+      void rememberViewed(listing);
       setSelected({ listing, ...options });
       setError('');
       setNotice('');
@@ -575,17 +666,31 @@ function Main() {
         <Text style={s.muted}>Opening your market…</Text>
       </SafeAreaView>
     );
-  if (!me)
+  if (signIn !== null && !me)
     return (
       <AuthScreen
+        reason={
+          signIn || 'Sign in or create a free account to book, use your cart and message sellers.'
+        }
+        onCancel={() => {
+          afterSignIn.current = null;
+          setSignIn(null);
+        }}
         onSignedIn={async (user) => {
+          meRef.current = user;
           setMe(user);
+          setSignIn(null);
+          const next = afterSignIn.current;
+          afterSignIn.current = null;
+          if (next) applyRoute(next);
           await refresh();
         }}
       />
     );
-  const incoming = bookings.filter((b) => b.seller_id === me.id),
-    outgoing = bookings.filter((b) => b.buyer_id === me.id);
+  // Signed out, people browse as a guest: everything personal asks them to sign in first.
+  const user = me ?? GUEST;
+  const incoming = bookings.filter((b) => b.seller_id === user.id),
+    outgoing = bookings.filter((b) => b.buyer_id === user.id);
   // Home stays mounted under a product, shop or group, so Back returns to the same spot.
   const market =
     tab === 'Market' ? (
@@ -593,7 +698,7 @@ function Main() {
         key={marketTool || 'home'}
         initialTool={marketTool}
         refreshVersion={marketRefresh}
-        name={me.name}
+        name={user.name}
         onSelect={ctx.openListing}
         category={category}
         onCategory={setCategory}
@@ -622,7 +727,7 @@ function Main() {
   else if (tab === 'Inbox')
     screen = (
       <CommunityScreen
-        user={me}
+        user={user}
         key={inboxSection}
         initialSection={inboxSection}
         initialConversation={conversationId}
@@ -645,6 +750,8 @@ function Main() {
         }}
       />
     );
+  else if (!ready && ['Bookings', 'Wallet', 'Sell'].includes(tab))
+    screen = <SkeletonRows rows={4} />;
   else if (tab === 'Bookings')
     screen = (
       <BookingsScreen
@@ -696,8 +803,15 @@ function Main() {
     screen = (
       <AccountScreen
         onSignedOut={() => {
+          meRef.current = null;
           setMe(null);
           setSeller(null);
+          setBookings([]);
+          setMine([]);
+          setCartCount(0);
+          setUnread({ updates: 0, messages: 0 });
+          setReady(false);
+          setTab('Market');
         }}
       />
     );
@@ -706,7 +820,11 @@ function Main() {
   const hiddenTabs: Tab[] =
     featureOn(settings, 'shopping') || featureOn(settings, 'rides') ? [] : ['Riders'];
   const walletLabel =
-    !actingAs() && wallet ? (balanceHidden ? '₦ ••••' : shortMoney(wallet.balance_kobo)) : null;
+    me && !actingAs() && wallet
+      ? balanceHidden
+        ? '₦ ••••'
+        : shortMoney(wallet.balance_kobo)
+      : null;
   const openUpdates = () => {
     changeTab('Inbox');
     setInboxSection('updates');
@@ -731,7 +849,8 @@ function Main() {
             unread={unread}
             walletLabel={walletLabel}
             hidden={hiddenTabs}
-            initial={me.name.slice(0, 1).toUpperCase()}
+            initial={me ? me.name.slice(0, 1).toUpperCase() : ''}
+            onSignIn={me ? undefined : () => setSignIn('')}
             onUpdates={openUpdates}
             updatesOpen={tab === 'Inbox' && inboxSection === 'updates'}
           />
@@ -739,7 +858,7 @@ function Main() {
           <View style={s.topbar}>
             <Brand size={38} tagline={narrow ? undefined : 'Buy · Sell · Discover nearby'} />
             <View style={s.topActions}>
-              {!actingAs() && wallet && (
+              {!!me && !actingAs() && wallet && (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={
@@ -761,6 +880,7 @@ function Main() {
                 accessibilityLabel={`Cart, ${cartCount} item${cartCount === 1 ? '' : 's'}`}
                 onPress={() => changeTab('Cart')}
                 style={s.iconButton}
+                ref={cartIcon}
               >
                 <Svg
                   width={22}
@@ -774,11 +894,7 @@ function Main() {
                 >
                   <Path d="M3 4h2l2.4 11h10.2L20 8H6.2M9 20.5h.01M17 20.5h.01" />
                 </Svg>
-                {cartCount > 0 && (
-                  <View style={s.countBadge}>
-                    <Text style={s.countText}>{cartCount > 99 ? '99+' : cartCount}</Text>
-                  </View>
-                )}
+                <CartCount count={cartCount} style={s.countBadge} />
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -806,17 +922,27 @@ function Main() {
                   </View>
                 )}
               </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Open account"
-                onPress={() => changeTab('Account')}
-              >
-                <View style={s.avatar}>
-                  <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>
-                    {me.name.slice(0, 1).toUpperCase()}
-                  </Text>
-                </View>
-              </Pressable>
+              {me ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Open account"
+                  onPress={() => changeTab('Account')}
+                >
+                  <View style={s.avatar}>
+                    <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>
+                      {me.name.slice(0, 1).toUpperCase()}
+                    </Text>
+                  </View>
+                </Pressable>
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setSignIn('')}
+                  style={s.signInPill}
+                >
+                  <Text style={s.signInText}>Sign in</Text>
+                </Pressable>
+              )}
             </View>
           </View>
         )}
@@ -831,8 +957,10 @@ function Main() {
           refreshControl={
             <RefreshControl
               refreshing={loading}
-              onRefresh={() => void refresh()}
+              onRefresh={() => void refresh().then(() => toast('Updated just now.'))}
               tintColor="#1f754a"
+              colors={['#1f754a']}
+              progressBackgroundColor="#ffffff"
             />
           }
           keyboardShouldPersistTaps="handled"
@@ -865,19 +993,24 @@ function Main() {
             <Alert text="You’re offline. Showing your last saved bookings and wallet; changes will need a connection." />
           )}
           {!!error && <Alert error text={error} />}
-          {!!notice && <Alert text={notice} />}
           {/* Screens built from loose sections get even spacing between them. */}
           {/* Cart is a tab inside Orders: the same page, so its tabs don't reset. */}
-          <FadeIn key={tab === 'Cart' ? 'Bookings' : tab} style={{ gap: 16 }}>
-            {market && <View style={[{ gap: 16 }, overlay && { display: 'none' }]}>{market}</View>}
-            {overlay ? screen : tab !== 'Market' && screen}
-          </FadeIn>
+          <View {...({ role: 'main' } as any)} style={{ gap: 16 }}>
+            <FadeIn key={tab === 'Cart' ? 'Bookings' : tab} style={{ gap: 16 }}>
+              {market && (
+                <View style={[{ gap: 16 }, overlay && { display: 'none' }]}>{market}</View>
+              )}
+              {overlay ? screen : tab !== 'Market' && screen}
+            </FadeIn>
+          </View>
           {/* The tagline belongs on Home only, not under forms and empty pages. */}
           {tab === 'Market' && !overlay && !query && (
             <Text style={s.bottomNote}>{t('footer.note')}</Text>
           )}
         </KeyboardScroll>
         {!layout.desktop && <FooterHost />}
+        <ToastHost bottom={layout.desktop ? 24 : 96} />
+        <FlyHost />
         <Modal
           visible={!!popup}
           transparent
@@ -887,7 +1020,7 @@ function Main() {
           <View style={s.popupBackdrop}>
             <View style={s.popup} accessibilityRole="alert">
               <Text style={s.popupTitle}>
-                {/wallet/i.test(popup) ? '👛 Not enough in your wallet' : 'That didn’t go through'}
+                {/wallet/i.test(popup) ? 'Not enough in your wallet' : 'That didn’t go through'}
               </Text>
               <Text style={s.body}>{popup}</Text>
               <View style={{ gap: 10 }}>

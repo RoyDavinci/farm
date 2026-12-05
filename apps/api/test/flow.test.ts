@@ -344,6 +344,62 @@ describe('seller registration to pickup confirmation', () => {
     ).toBe(403);
     expect((await call('buyer', 'get', '/listings')).body).toEqual([]);
   });
+  it('lets signed-out visitors browse products and shops but nothing else', async () => {
+    const l = await setup();
+    const guest = (path: string) => request(app).get(`/v1${path}`);
+    const found = await guest('/search?q=yam');
+    expect(found.status).toBe(200);
+    const product = await guest(`/listings/${l}`);
+    expect(product.status).toBe(200);
+    expect(product.body.id).toBe(l);
+    expect(product.body.stock_alert).toBe(false);
+    expect((await guest('/sellers/seller')).status).toBe(200);
+    expect((await guest('/sellers/seller/listings')).status).toBe(200);
+    const profile = await guest('/sellers/seller/public-profile');
+    expect(profile.status).toBe(200);
+    // Rough bands only; too few chats to judge reply speed yet.
+    expect(profile.body.active).toBe('Active today');
+    expect(profile.body.replies).toBeNull();
+    for (const path of ['/offers', '/group-buys', '/featured-sellers', '/ads', '/markets'])
+      expect((await guest(path)).status, path).toBe(200);
+    // Personal pages and every change still need an account.
+    for (const path of [
+      '/me',
+      '/cart',
+      '/bookings',
+      '/wallet',
+      '/sellers/me/analytics',
+      '/group-buys/search',
+    ])
+      expect((await guest(path)).status, path).toBe(401);
+    expect((await request(app).post('/v1/cart').send({ listing_id: l, quantity: 1 })).status).toBe(
+      401,
+    );
+    expect(
+      (await request(app).post('/v1/bookings').send({ listing_id: l, quantity: 1 })).status,
+    ).toBe(401);
+    // A wrong token is refused rather than treated as a guest.
+    expect((await guest('/search').set('Authorization', 'Bearer not-a-real-token')).status).toBe(
+      401,
+    );
+  });
+  it('gives product and shop links a preview with the photo, name and price', async () => {
+    const l = await setup();
+    const page = await request(app).get(`/share/p/fresh-yams-${l}`);
+    expect(page.status).toBe(200);
+    expect(page.headers['content-type']).toContain('text/html');
+    expect(page.headers['content-security-policy']).toBeUndefined();
+    expect(page.text).toMatch(/<meta property="og:title" content="[^"]+ – ₦[\d,.]+ \| Ahia">/);
+    expect(page.text).toContain('"@type":"Product"');
+    expect(page.text).toContain(`/p/fresh-yams-${l}`);
+    const shop = await request(app).get('/share/shop/seller');
+    expect(shop.status).toBe(200);
+    expect(shop.text).toContain('on Ahia');
+    // Unknown or hidden things get the plain page, never an error or someone's details.
+    const missing = await request(app).get('/share/p/nothing-00000000-0000-0000-0000-000000000000');
+    expect(missing.status).toBe(200);
+    expect(missing.text).not.toContain('og:title');
+  });
   it('completes the entire flow with one-week reservation, wallet payment, 5% commission and balanced ledger', async () => {
     const { l, b } = await accepted();
     const buyer = (await call('buyer', 'get', `/bookings/${b}`)).body;

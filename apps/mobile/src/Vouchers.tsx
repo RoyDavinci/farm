@@ -240,7 +240,7 @@ export default function VoucherCard() {
       ))}
       {data.received.map((v) => (
         <Text key={v.id} style={s.small}>
-          🎁 {money(v.amount_kobo)} from {v.sender_name}
+          {money(v.amount_kobo)} from {v.sender_name}
           {v.message ? ` · “${v.message}”` : ''}
         </Text>
       ))}

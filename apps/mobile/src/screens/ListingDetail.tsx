@@ -2,6 +2,8 @@ import { BrandBadge, ReportListing } from '../Brands';
 import { money, type Listing } from '@ahia/shared';
 import { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
+  Animated,
   Image,
   Platform,
   Pressable,
@@ -22,12 +24,17 @@ import { OfferOnListing } from '../ListingOffers';
 import { SellerTrust } from '../TrustPanels';
 import AllergenReport, { isFood } from '../AllergenReport';
 import { VerifiedBadge } from '../BusinessTools';
-import { placeLabel } from '../DiscoveryPanel';
+import { placeLabel, ProductGrid } from '../DiscoveryPanel';
 import Icon from '../Icon';
 import { useFooter } from '../footer';
+import { flyToCart } from '../cartFeedback';
+import { haptic, reduceMotion } from '../motion';
+import { toast } from '../toast';
 import { productPath } from '../routes';
 import { shareOnWhatsApp, WEB_URL } from '../share';
-import { Back, Button, Chip, produceIcon, s, useLayout } from '../ui';
+import { Back, Button, Chip, FadeImage, ProduceIcon, s, useLayout } from '../ui';
+import PhotoViewer from '../PhotoViewer';
+import { useLowData } from '../dataSaver';
 
 /** Categories where people usually split one purchase, and an example from each (PP-3). */
 const GROUP_EXAMPLES: Record<string, string> = {
@@ -70,7 +77,8 @@ export default function ListingDetail({
   quote?: { id: string; price_kobo: number; business_name: string };
 }) {
   const { me, busy, run, openConversation, openSeller, openCategory, setTab, settings } = useApp();
-  const { desktop } = useLayout();
+  const layout = useLayout(),
+    { desktop } = layout;
   const x = selected as any;
   const inStock = (v: any) => v.active && v.stock >= v.min_quantity;
   const initial =
@@ -136,6 +144,11 @@ export default function ListingDetail({
               ? `Only ${limit} ${unit} available. Lower the quantity.`
               : '';
   const [orderError, setOrderError] = useState('');
+  const [saved, setSaved] = useState(false);
+  // Book: spinner while sending, a tick when it's in, then Orders. Cart: the photo flies there.
+  const [stage, setStage] = useState<'' | 'booking' | 'booked' | 'adding'>('');
+  const cartFrom = useRef<any>(null),
+    footerCartFrom = useRef<any>(null);
   const order = (fn: () => Promise<unknown>, message: string) =>
     void run(async () => {
       setOrderError('');
@@ -147,25 +160,37 @@ export default function ListingDetail({
       }
     }, message);
   const total = flexible ? Math.round((naira || 0) * 100) : selectedPrice * (qty || 0);
-  const bookTitle = busy
-    ? 'Requesting…'
-    : flexible
-      ? `Ask for ${money(total)} worth`
-      : selected.pickup_available
-        ? t('listing.request')
-        : 'Book now';
+  const bookTitle =
+    stage === 'booked'
+      ? 'Request sent'
+      : stage === 'booking'
+        ? 'Requesting…'
+        : flexible
+          ? `Ask for ${money(total)} worth`
+          : selected.pickup_available
+            ? t('listing.request')
+            : 'Book now';
   const book = () =>
     order(
       async () => {
-        await request('post', '/bookings', {
-          body: {
-            listing_id: selected.id,
-            variant_id: selectedVariant?.id,
-            ...(flexible ? { amount_kobo: total } : { quantity: qty }),
-            ...(attributionToken ? { source_status_click_id: attributionToken } : {}),
-            ...(quote && !flexible ? { request_offer_id: quote.id } : {}),
-          },
-        });
+        setStage('booking');
+        try {
+          await request('post', '/bookings', {
+            body: {
+              listing_id: selected.id,
+              variant_id: selectedVariant?.id,
+              ...(flexible ? { amount_kobo: total } : { quantity: qty }),
+              ...(attributionToken ? { source_status_click_id: attributionToken } : {}),
+              ...(quote && !flexible ? { request_offer_id: quote.id } : {}),
+            },
+          });
+        } catch (e) {
+          setStage('');
+          throw e;
+        }
+        setStage('booked');
+        haptic('success');
+        await new Promise((done) => setTimeout(done, 900));
         setTab('Bookings');
       },
       flexible
@@ -174,14 +199,23 @@ export default function ListingDetail({
     );
   const addToCart = () =>
     order(async () => {
-      await request('post', '/cart', {
-        body: {
-          listing_id: selected.id,
-          variant_id: selectedVariant?.id,
-          ...(flexible ? { amount_kobo: total } : { quantity: qty }),
-        },
+      setStage('adding');
+      try {
+        await request('post', '/cart', {
+          body: {
+            listing_id: selected.id,
+            variant_id: selectedVariant?.id,
+            ...(flexible ? { amount_kobo: total } : { quantity: qty }),
+          },
+        });
+      } finally {
+        setStage('');
+      }
+      void flyToCart(footerCartFrom.current ?? cartFrom.current, photos[0]);
+      toast('Added to your cart.', {
+        action: { label: 'View cart', onPress: () => setTab('Cart') },
       });
-    }, 'Added to your cart. Open Cart to send all your requests at once.');
+    }, '');
   const message = () =>
     void run(async () => {
       const c = await request('post', '/conversations', { body: { listing_id: selected.id } });
@@ -223,9 +257,28 @@ export default function ListingDetail({
   // ---- Parts -----------------------------------------------------------------------------
   const titleBlock = (
     <View style={{ gap: 8 }}>
-      <Text style={styles.title} accessibilityRole="header">
-        {selected.title}
-      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+        <Text style={[styles.title, { flex: 1 }]} accessibilityRole="header">
+          {selected.title}
+        </Text>
+        {!own && (
+          <SaveHeart
+            saved={saved}
+            onPress={() =>
+              void run(async () => {
+                await request('post', '/listings/{id}/interest', {
+                  params: { id: selected.id },
+                  body: { quantity: Number.isInteger(qty) && qty > 0 ? qty : minimum },
+                });
+                setSaved(true);
+                toast('Saved for later.', {
+                  action: { label: 'View', onPress: () => setTab('Bookings') },
+                });
+              })
+            }
+          />
+        )}
+      </View>
       <View style={styles.priceRow}>
         <Text style={s.price}>
           {flexible ? `${money(lo * 100)}–${money(hi * 100)}` : money(selectedPrice)}
@@ -370,6 +423,7 @@ export default function ListingDetail({
     <View style={styles.panel}>
       {titleBlock}
       <Text style={s.small}>{notes}</Text>
+      {selected.delivery_available && <DeliveryEstimate />}
       {optionsBlock}
       {stockLine}
       {preorderBox}
@@ -381,8 +435,22 @@ export default function ListingDetail({
       </View>
       {!own && (
         <>
-          <Button title={bookTitle} disabled={busy || !!blocked} onPress={book} />
-          <Button secondary title="Add to cart" disabled={busy || !!blocked} onPress={addToCart} />
+          <Button
+            title={bookTitle}
+            disabled={busy || !!blocked}
+            loading={stage === 'booking'}
+            done={stage === 'booked'}
+            onPress={book}
+          />
+          <View ref={cartFrom}>
+            <Button
+              secondary
+              title={stage === 'adding' ? 'Adding…' : 'Add to cart'}
+              loading={stage === 'adding'}
+              disabled={busy || !!blocked}
+              onPress={addToCart}
+            />
+          </View>
         </>
       )}
       {problem}
@@ -407,6 +475,7 @@ export default function ListingDetail({
           accessibilityLabel="Add to cart"
           disabled={busy || !!blocked}
           onPress={addToCart}
+          ref={footerCartFrom}
           style={[styles.footerCart, (busy || !!blocked) && { opacity: 0.45 }]}
         >
           <Icon name="cart" size={22} />
@@ -415,8 +484,14 @@ export default function ListingDetail({
           accessibilityRole="button"
           disabled={busy || !!blocked}
           onPress={book}
-          style={[styles.footerBook, (busy || !!blocked) && styles.footerBookOff]}
+          style={[
+            styles.footerBook,
+            (busy || !!blocked) && !stage && styles.footerBookOff,
+            stage === 'booked' && { backgroundColor: '#17643d' },
+          ]}
         >
+          {stage === 'booking' && <ActivityIndicator size="small" color="#fff" />}
+          {stage === 'booked' && <Icon name="check" size={18} color="#fff" strokeWidth={2.6} />}
           <Text style={styles.footerBookText} numberOfLines={1}>
             {bookTitle}
           </Text>
@@ -550,7 +625,7 @@ export default function ListingDetail({
     </View>
   ) : (
     <View style={s.detailHero}>
-      <Text style={s.detailEmoji}>{produceIcon(selected.category)}</Text>
+      <ProduceIcon category={selected.category} size={84} />
     </View>
   );
 
@@ -569,6 +644,7 @@ export default function ListingDetail({
           </View>
           <View style={styles.right}>{buyPanel}</View>
         </View>
+        <Related listing={selected} columns={layout.columns} />
       </>
     );
 
@@ -584,15 +660,136 @@ export default function ListingDetail({
       {!own && available && quantityBlock}
       {problem}
       <Text style={s.small}>{notes}</Text>
+      {selected.delivery_available && <DeliveryEstimate />}
       {sellerCard}
       {about}
       <SellerTrust sellerId={selected.seller_id} />
       {moreOptions}
       <Text style={s.fine}>{t('listing.noCharge')}</Text>
       {footerBits}
+      <Related listing={selected} columns={layout.columns} />
       {/* Room for the pinned bar. */}
       {!own && <View style={{ height: 76 }} />}
     </>
+  );
+}
+
+/** "More from this shop" and "Similar items", under the product. */
+function Related({ listing, columns }: { listing: Listing; columns: number }) {
+  const { openListing } = useApp();
+  const saver = useLowData();
+  const [shop, setShop] = useState<Listing[]>([]),
+    [similar, setSimilar] = useState<Listing[]>([]);
+  useEffect(() => {
+    if (saver) return;
+    let live = true;
+    void request('get', '/sellers/{id}/listings', { params: { id: listing.seller_id } })
+      .then((rows: any) => live && setShop((rows as Listing[]).filter((l) => l.id !== listing.id)))
+      .catch(() => {});
+    void request('get', '/search', { query: { category: listing.category } as any })
+      .then(
+        (r: any) =>
+          live &&
+          setSimilar(
+            (r.items as Listing[]).filter(
+              (l) => l.id !== listing.id && l.seller_id !== listing.seller_id,
+            ),
+          ),
+      )
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [listing.id, saver]);
+  const count = Math.max(2, Math.min(columns, 4));
+  if (saver) return null;
+  const block = (title: string, items: Listing[]) =>
+    items.length > 0 && (
+      <View style={{ gap: 10 }}>
+        <Text style={styles.relatedTitle} accessibilityRole="header">
+          {title}
+        </Text>
+        <ProductGrid
+          items={items.slice(0, count)}
+          columns={count}
+          onSelect={(l) => openListing(l)}
+        />
+      </View>
+    );
+  return (
+    <View style={{ gap: 22, marginTop: 8 }}>
+      {block(`More from ${listing.business_name || 'this shop'}`, shop)}
+      {block('Similar items', similar)}
+    </View>
+  );
+}
+
+// Delivery prices change rarely: fetched once per visit.
+let deliveryFrom: Promise<number | null> | null = null;
+/** "Rider delivery from ₦…": the cheapest vehicle's minimum fare, before an address is known. */
+function DeliveryEstimate() {
+  const [from, setFrom] = useState<number | null>(null);
+  useEffect(() => {
+    deliveryFrom ??= request('get', '/delivery/options')
+      .then((o: any) => {
+        const fares = (o.vehicle_types || []).map((v: any) => Number(v.min_fare_kobo) || 0);
+        return fares.length ? Math.min(...fares) : null;
+      })
+      .catch(() => {
+        deliveryFrom = null;
+        return null;
+      });
+    void deliveryFrom.then(setFrom);
+  }, []);
+  return (
+    <View style={styles.delivery}>
+      <Icon name="bike" size={20} />
+      <Text style={[s.small, { flex: 1 }]}>
+        {from ? `Rider delivery from ${money(from)}, ` : 'Rider delivery, '}
+        usually the same day nearby. You’ll see the exact fee for your address before you pay.
+      </Text>
+    </View>
+  );
+}
+
+/** The Save heart: pops and fills when saved (no booking or payment). */
+function SaveHeart({ saved, onPress }: { saved: boolean; onPress: () => void }) {
+  const scale = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (!saved || reduceMotion()) return;
+    haptic('light');
+    Animated.sequence([
+      Animated.timing(scale, {
+        toValue: 1.35,
+        duration: 110,
+        useNativeDriver: Platform.OS !== 'web',
+      }),
+      Animated.spring(scale, {
+        toValue: 1,
+        speed: 16,
+        bounciness: 16,
+        useNativeDriver: Platform.OS !== 'web',
+      }),
+    ]).start();
+  }, [saved]);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={saved ? 'Saved for later' : 'Save for later'}
+      accessibilityState={{ selected: saved }}
+      disabled={saved}
+      onPress={onPress}
+      style={({ hovered }: any) => [styles.heart, hovered && { backgroundColor: '#eef7f2' }]}
+    >
+      <Animated.View style={{ transform: [{ scale }] }}>
+        <Icon
+          name="heart"
+          size={24}
+          color={saved ? '#d63a2c' : '#2c4d3c'}
+          fill={saved ? '#d63a2c' : 'none'}
+        />
+      </Animated.View>
+    </Pressable>
   );
 }
 
@@ -609,28 +806,44 @@ function Stepper({
   less: () => void;
   more: () => void;
 }) {
+  // A small nudge on the number when + or − changes it.
+  const nudge = useRef(new Animated.Value(1)).current;
+  const bump = (then: () => void) => () => {
+    then();
+    haptic('light');
+    if (reduceMotion()) return;
+    nudge.setValue(1.12);
+    Animated.spring(nudge, {
+      toValue: 1,
+      speed: 30,
+      bounciness: 10,
+      useNativeDriver: Platform.OS !== 'web',
+    }).start();
+  };
   return (
     <View style={styles.qtyRow}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Less, ${label.toLowerCase()}`}
         style={styles.qtyButton}
-        onPress={less}
+        onPress={bump(less)}
       >
         <Text style={styles.qtySign}>−</Text>
       </Pressable>
-      <TextInput
-        accessibilityLabel={label}
-        value={value}
-        onChangeText={(v) => onChange(v.replace(/[^0-9]/g, ''))}
-        keyboardType="number-pad"
-        style={styles.qtyInput}
-      />
+      <Animated.View style={{ transform: [{ scale: nudge }] }}>
+        <TextInput
+          accessibilityLabel={label}
+          value={value}
+          onChangeText={(v) => onChange(v.replace(/[^0-9]/g, ''))}
+          keyboardType="number-pad"
+          style={styles.qtyInput}
+        />
+      </Animated.View>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`More, ${label.toLowerCase()}`}
         style={styles.qtyButton}
-        onPress={more}
+        onPress={bump(more)}
       >
         <Text style={styles.qtySign}>+</Text>
       </Pressable>
@@ -682,6 +895,14 @@ function SellerCard({
             <Icon name="pin" size={14} color="#4a6858" />
             <Text style={s.small}>{placeLabel(listing.area, listing.city)}</Text>
           </View>
+          {!!(profile?.replies || profile?.active) && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Icon name="clock" size={14} color="#4a6858" />
+              <Text style={s.small}>
+                {[profile.replies, profile.active].filter(Boolean).join(' · ')}
+              </Text>
+            </View>
+          )}
         </View>
       </View>
       {badges.length > 0 && (
@@ -764,7 +985,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  relatedTitle: { fontSize: 18, fontWeight: '800', color: '#143022' },
+  delivery: {
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'center',
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: '#f4fbf7',
+  },
+  heart: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#dcebe3',
+  },
   footerBook: {
+    flexDirection: 'row',
+    gap: 8,
     flexShrink: 1,
     minWidth: 130,
     height: 48,
@@ -856,7 +1097,10 @@ function Gallery({
   focus?: string | null;
 }) {
   const [index, setIndex] = useState(0),
-    [width, setWidth] = useState(0);
+    [width, setWidth] = useState(0),
+    [full, setFull] = useState(false),
+    [shown, setShown] = useState<Set<string>>(new Set());
+  const saver = useLowData();
   const pager = useRef<{ scrollTo: (o: { x: number; animated: boolean }) => void } | null>(null);
   const go = (i: number) => {
     const next = Math.max(0, Math.min(images.length - 1, i));
@@ -887,13 +1131,24 @@ function Gallery({
             }}
           >
             {images.map((url, i) => (
-              <Image
+              <Pressable
                 key={url}
-                source={{ uri: url }}
-                accessibilityLabel={`${title}, photo ${i + 1} of ${images.length}`}
-                style={{ width, height }}
-                resizeMode="contain"
-              />
+                accessibilityRole="imagebutton"
+                accessibilityLabel={`${title}, photo ${i + 1} of ${images.length}. Open full screen`}
+                onPress={() =>
+                  saver && !shown.has(url) ? setShown(new Set([...shown, url])) : setFull(true)
+                }
+                style={{ width, height, cursor: 'zoom-in' } as any}
+              >
+                {saver && !shown.has(url) ? (
+                  <View style={[{ width, height }, g.saver]}>
+                    <Icon name="image" size={34} color="#2f8a5c" />
+                    <Text style={s.small}>Data saver: tap to load this photo</Text>
+                  </View>
+                ) : (
+                  <FadeImage uri={url} style={{ width, height }} resizeMode="contain" />
+                )}
+              </Pressable>
             ))}
           </ScrollView>
         )}
@@ -923,6 +1178,9 @@ function Gallery({
           </>
         )}
       </View>
+      {full && (
+        <PhotoViewer images={images} start={index} title={title} onClose={() => setFull(false)} />
+      )}
       {many && (
         <ScrollView
           horizontal
@@ -947,6 +1205,7 @@ function Gallery({
 }
 
 const g = StyleSheet.create({
+  saver: { alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#eef6f1' },
   frame: {
     width: '100%',
     height: 300,

@@ -160,7 +160,7 @@ export function VerificationPanel({
           ) : (
             <Button
               secondary
-              title="📍 Share my current location"
+              title="Share my current location"
               disabled={busy}
               onPress={() => void run(async () => setPoint(await currentPosition()))}
             />
@@ -172,7 +172,7 @@ export function VerificationPanel({
           ) : (
             <Button
               secondary
-              title="🤳 Take a selfie"
+              title="Take a selfie"
               disabled={busy}
               onPress={() => upload('selfie', true)}
             />
@@ -199,7 +199,7 @@ export function VerificationPanel({
                 <View style={s.inlineActions}>
                   <Button
                     secondary
-                    title="📷 Photograph card"
+                    title="Photograph card"
                     disabled={busy}
                     onPress={() => upload('government_id', false)}
                   />

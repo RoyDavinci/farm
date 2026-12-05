@@ -80,7 +80,7 @@ export default function ParcelPanel({
             : driverMode
               ? 'Parcel delivery invitations'
               : shopMode
-                ? '🛵 Send a delivery to a customer'
+                ? 'Send a delivery to a customer'
                 : 'Send a package without buying a product'
         }
         onPress={() => {

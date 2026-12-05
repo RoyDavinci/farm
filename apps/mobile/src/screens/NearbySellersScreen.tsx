@@ -1,3 +1,4 @@
+import Icon from '../Icon';
 import * as Location from 'expo-location';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -72,7 +73,7 @@ export default function NearbySellersScreen() {
                 {r.image_url ? (
                   <Image source={{ uri: r.image_url }} style={StyleSheet.absoluteFill} />
                 ) : (
-                  <Text style={{ fontSize: 28 }}>🏪</Text>
+                  <Icon name="store" size={28} />
                 )}
               </View>
               <View style={{ flex: 1, gap: 3 }}>

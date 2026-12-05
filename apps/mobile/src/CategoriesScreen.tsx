@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { useApp } from './AppContext';
-import { FadeIn, PressScale, produceIcon } from './ui';
+import { FadeIn, PressScale, ProduceIcon } from './ui';
 
 // Soft tile colours, repeated in order; the brand blue and market orange stay for actions.
 const tints = ['#e8faf1', '#fdf1dc', '#e6f4ee', '#f6e8ef', '#ebfaf2', '#e5f7ee'];
@@ -35,7 +35,7 @@ export default function CategoriesScreen({
                 current === c && styles.selected,
               ]}
             >
-              <Text style={styles.icon}>{c ? produceIcon(c) : '🛍️'}</Text>
+              <ProduceIcon category={c || 'Other'} size={30} />
               <Text numberOfLines={2} style={styles.name}>
                 {c || 'Everything'}
               </Text>

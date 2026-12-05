@@ -15,6 +15,45 @@ const PUBLIC = [
 ];
 
 /**
+ * Browsing that also works signed out (Home, search, products, shops, deals): with a token the
+ * request runs as that user as usual; without one it runs as GUEST. Everything that changes data,
+ * and anything personal, still needs an account.
+ */
+const sellerId = '(?!me(?:/|$))[^/]+';
+const BROWSE = [
+  '/search',
+  '/markets',
+  '/maps/config',
+  '/delivery/options',
+  '/featured-sellers',
+  '/ads',
+  '/offers',
+  '/group-buys',
+  '/group-buys/[^/]+',
+  '/local-status',
+  '/listings/[^/]+',
+  '/listings/[^/]+/badge',
+  `/sellers/${sellerId}`,
+  `/sellers/${sellerId}/listings`,
+  `/sellers/${sellerId}/public-profile`,
+].map((p) => new RegExp(`^${p}/?$`));
+const RESERVED = /^\/(group-buys|listings)\/(search|mine)\/?$/;
+export const isBrowsePath = (method: string, path: string) =>
+  (method === 'GET' || method === 'HEAD') &&
+  !RESERVED.test(path) &&
+  BROWSE.some((re) => re.test(path));
+
+/** The signed-out visitor: an id that matches no account, and no rights. */
+export const GUEST = Object.freeze({
+  id: 'guest',
+  guest: true,
+  name: 'Guest',
+  admin: false,
+  staff_role: null,
+  roles: [] as string[],
+});
+
+/**
  * Resolves the Bearer access token to an active user and stores it on res.locals.user.
  *
  * A shop's team member can work on the shop account by sending X-Act-As-Seller: <shop owner id>.
@@ -25,6 +64,10 @@ export function authenticate(db: Database): RequestHandler {
   return async (req, res, next) => {
     if (PUBLIC.some((allowed) => allowed(req.method, req.path))) return next();
     const token = req.headers.authorization?.replace(/^Bearer /, '');
+    if (!token && isBrowsePath(req.method, req.path)) {
+      res.locals.user = GUEST;
+      return next();
+    }
     ensure(token, 401, 'UNAUTHENTICATED', 'Please sign in.');
     const session = await db.prisma.session.findFirst({
       where: {

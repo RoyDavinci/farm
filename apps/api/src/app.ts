@@ -11,6 +11,7 @@ import { requireStaff } from './middleware/require-staff.js';
 import { signPrivateMediaInResponses } from './lib/private-media.js';
 import { applySecurity, corsPolicy } from './middleware/security.js';
 import { healthRoutes } from './routes/health.routes.js';
+import { shareRoutes } from './routes/share.routes.js';
 import { apiRoutes, publicFileRoutes } from './routes/index.js';
 import type { AppDeps } from './types/deps.js';
 
@@ -34,6 +35,8 @@ export function createApp(db: Database, config: Config, redis?: RedisClient | nu
   app.use(healthRoutes(deps));
   // Public images and short-lived signed file links (no CORS needed: loaded as resources).
   app.use(publicFileRoutes(deps));
+  // Product and shop pages with link previews (Caddy sends app /p/… and /shop/… here).
+  app.use(shareRoutes(deps));
 
   app.use(corsPolicy(config));
   app.use(

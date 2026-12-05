@@ -2,8 +2,10 @@ import { money } from '@ahia/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../AppContext';
+import { haptic } from '../motion';
 import { request } from '../request';
-import { Button, Empty, FadeIn, produceIcon } from '../ui';
+import { toast } from '../toast';
+import { Button, Empty, FadeIn, ProduceIcon } from '../ui';
 
 type Cart = Awaited<ReturnType<typeof loadCart>>;
 const loadCart = () => request('get', '/cart');
@@ -20,19 +22,81 @@ export default function CartScreen({ onChanged }: { onChanged: () => void }) {
     void reload().catch(() => setCart(null));
   }, [reload]);
 
-  const setQuantity = (id: string, quantity: number) =>
-    void run(async () => {
-      if (quantity < 1) await request('delete', '/cart/{id}', { params: { id } });
-      else await request('patch', '/cart/{id}', { params: { id }, body: { quantity } });
-      await reload();
+  // Changes show at once (optimistic) and are sent in the background; if the server says no,
+  // the cart is reloaded and the reason shown. Removing a line offers Undo.
+  const patchLocal = (id: string, change: (line: any) => any | null) =>
+    setCart((c) => {
+      if (!c) return c;
+      const sellers = c.sellers
+        .map((g: any) => {
+          const lines = g.lines.map((l: any) => (l.id === id ? change(l) : l)).filter(Boolean);
+          return {
+            ...g,
+            lines,
+            subtotal_kobo: lines.reduce((sum: number, l: any) => sum + (l.total_kobo || 0), 0),
+          };
+        })
+        .filter((g: any) => g.lines.length);
+      const lines = sellers.flatMap((g: any) => g.lines);
+      return {
+        ...c,
+        sellers,
+        line_count: lines.length,
+        total_kobo: lines.reduce(
+          (sum: number, l: any) => sum + (l.available === false ? 0 : l.total_kobo || 0),
+          0,
+        ),
+      } as Cart;
     });
+  const send = (work: () => Promise<unknown>) =>
+    void work()
+      .then(() => reload())
+      .catch((e: Error) => {
+        toast(e.message || 'That didn’t go through.', { tone: 'error' });
+        void reload().catch(() => {});
+      });
+  const removeLine = (line: any) => {
+    haptic('light');
+    patchLocal(line.id, () => null);
+    send(() => request('delete', '/cart/{id}', { params: { id: line.id } }));
+    toast(`Removed ${line.title}.`, {
+      action: {
+        label: 'Undo',
+        onPress: () =>
+          send(() =>
+            request('post', '/cart', {
+              body: {
+                listing_id: line.listing_id,
+                variant_id: line.variant_id,
+                ...(line.flexible
+                  ? { amount_kobo: line.amount_kobo }
+                  : { quantity: line.quantity }),
+                ...(line.plan_item_id ? { plan_item_id: line.plan_item_id } : {}),
+              } as any,
+            }),
+          ),
+      },
+    });
+  };
+  const setQuantity = (line: any, quantity: number) => {
+    if (quantity < 1) return removeLine(line);
+    haptic('light');
+    patchLocal(line.id, (l) => ({
+      ...l,
+      quantity,
+      total_kobo: Math.round((l.total_kobo / Math.max(1, l.quantity)) * quantity),
+    }));
+    send(() => request('patch', '/cart/{id}', { params: { id: line.id }, body: { quantity } }));
+  };
   // Flexible-amount lines step the amount; going below the minimum removes the line.
-  const setAmount = (id: string, amount: number, min: number) =>
-    void run(async () => {
-      if (amount < min) await request('delete', '/cart/{id}', { params: { id } });
-      else await request('patch', '/cart/{id}', { params: { id }, body: { amount_kobo: amount } });
-      await reload();
-    });
+  const setAmount = (line: any, amount: number, min: number) => {
+    if (amount < min) return removeLine(line);
+    haptic('light');
+    patchLocal(line.id, (l) => ({ ...l, amount_kobo: amount, total_kobo: amount }));
+    send(() =>
+      request('patch', '/cart/{id}', { params: { id: line.id }, body: { amount_kobo: amount } }),
+    );
+  };
 
   if (!cart) return <ActivityIndicator color="#1f754a" style={{ marginTop: 40 }} />;
   if (!cart.line_count)
@@ -77,7 +141,7 @@ export default function CartScreen({ onChanged }: { onChanged: () => void }) {
                     style={StyleSheet.absoluteFill}
                   />
                 ) : (
-                  <Text style={{ fontSize: 26 }}>{produceIcon('Other')}</Text>
+                  <ProduceIcon category="Other" size={26} />
                 )}
               </View>
               <View style={{ flex: 1, gap: 2 }}>
@@ -100,11 +164,11 @@ export default function CartScreen({ onChanged }: { onChanged: () => void }) {
                     onPress={() =>
                       line.flexible
                         ? setAmount(
-                            line.id,
+                            line,
                             (line.amount_kobo || 0) - line.flexible.step_kobo,
                             line.flexible.min_kobo,
                           )
-                        : setQuantity(line.id, line.quantity - 1)
+                        : setQuantity(line, line.quantity - 1)
                     }
                     style={styles.step}
                   >
@@ -132,11 +196,11 @@ export default function CartScreen({ onChanged }: { onChanged: () => void }) {
                     onPress={() =>
                       line.flexible
                         ? setAmount(
-                            line.id,
+                            line,
                             (line.amount_kobo || 0) + line.flexible.step_kobo,
                             line.flexible.min_kobo,
                           )
-                        : setQuantity(line.id, line.quantity + 1)
+                        : setQuantity(line, line.quantity + 1)
                     }
                     style={styles.step}
                   >

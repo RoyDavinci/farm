@@ -8,7 +8,7 @@ import { useI18n } from '../i18n';
 import PayoutPanel from '../PayoutPanel';
 import { TransactionPinCard } from '../TransactionPin';
 import { request } from '../request';
-import { Badge, Button, Chip, Field, s } from '../ui';
+import { Badge, Button, Chip, Field, s, useLayout } from '../ui';
 import { BalanceEye, masked, useBalanceHidden } from '../balanceVisibility';
 import { AhiaIdCard, InviteCard, PromoCodeCard, SendMoneyPanel } from '../Rewards';
 import VoucherCard from '../Vouchers';
@@ -35,6 +35,7 @@ export interface WalletData {
 }
 export default function WalletScreen({ wallet }: { wallet: WalletData }) {
   const { seller, settings, busy, run, refresh } = useApp();
+  const { desktop } = useLayout();
   const earner = !!seller || !!wallet.earner || Number(wallet.seller_payable_kobo) > 0;
   const [fund, setFund] = useState('5000');
   const [panel, setPanel] = useState<'deposit' | 'withdraw' | 'send' | null>(null);
@@ -51,7 +52,8 @@ export default function WalletScreen({ wallet }: { wallet: WalletData }) {
   );
   const [hidden] = useBalanceHidden();
   if (!featureOn(settings, 'wallet')) return <PaymentsView wallet={wallet} />;
-  return (
+  // Computers: money actions on the left, cards and history on the right.
+  const main = (
     <>
       <Text style={s.eyebrow}>{t('wallet.eyebrow')}</Text>
       <Text style={s.heading}>{t('wallet.heading')}</Text>
@@ -137,7 +139,7 @@ export default function WalletScreen({ wallet }: { wallet: WalletData }) {
           )}
           {settings?.providers.includes('paystack') && (
             <Button
-              title={`💳 Pay ${money(Math.round(Number(fund) * 100))} with card`}
+              title={`Pay ${money(Math.round(Number(fund) * 100))} with card`}
               disabled={busy || !(Number(fund) >= 100)}
               onPress={() => void deposit('paystack', 'card')}
             />
@@ -243,6 +245,10 @@ export default function WalletScreen({ wallet }: { wallet: WalletData }) {
             </View>
           );
         })}
+    </>
+  );
+  const side = (
+    <>
       <View style={{ gap: 16, marginVertical: 4 }}>
         <PayAtShop />
         <AhiaIdCard />
@@ -274,6 +280,17 @@ export default function WalletScreen({ wallet }: { wallet: WalletData }) {
       ) : (
         <Text style={s.muted}>Your wallet activity will appear here.</Text>
       )}
+    </>
+  );
+  return desktop ? (
+    <View style={{ flexDirection: 'row', gap: 28, alignItems: 'flex-start' }}>
+      <View style={{ flex: 3, gap: 16, minWidth: 0 }}>{main}</View>
+      <View style={{ flex: 2, gap: 16, minWidth: 0 }}>{side}</View>
+    </View>
+  ) : (
+    <>
+      {main}
+      {side}
     </>
   );
 }
@@ -405,7 +422,7 @@ function ProtectedMoney({
     cards.push(['Reserve', p.reserve_kobo, 'Kept for refunds, released after 7 days', '#4f6458']);
   return (
     <View style={s.orderCard}>
-      <Text style={s.cardTitle}>🛡️ Your sales money</Text>
+      <Text style={s.cardTitle}>Your sales money</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
         {cards.map(([label, kobo, hint, colour]) => (
           <View

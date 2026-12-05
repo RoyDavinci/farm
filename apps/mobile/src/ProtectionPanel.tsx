@@ -63,7 +63,7 @@ export default function ProtectionPanel({
     };
     return (
       <View style={[s.locationBox, styles.box]}>
-        <Text style={s.bold}>🛡️ Ahia Payment Protection</Text>
+        <Text style={s.bold}>Ahia Payment Protection</Text>
         <Text style={s.small}>{text[state] ?? ''}</Text>
       </View>
     );
@@ -72,7 +72,7 @@ export default function ProtectionPanel({
   if (state === 'HELD')
     return (
       <View style={[s.locationBox, styles.box]}>
-        <Text style={s.bold}>🛡️ Your payment is protected</Text>
+        <Text style={s.bold}>Your payment is protected</Text>
         <Text style={s.small}>
           The seller isn’t paid until you’ve received the goods and had a few minutes to check them.
         </Text>
@@ -81,7 +81,7 @@ export default function ProtectionPanel({
   if (state === 'INSPECTION' && until)
     return (
       <View style={[s.locationBox, styles.check]}>
-        <Text style={s.bold}>🛡️ Check your order</Text>
+        <Text style={s.bold}>Check your order</Text>
         <Text style={styles.timer}>{expired ? '0:00' : left(until, now)}</Text>
         <Text style={s.small}>
           Make sure everything is right. Accept to pay the seller now, or report a problem and the
@@ -93,12 +93,7 @@ export default function ProtectionPanel({
           disabled={busy || expired}
           onPress={() => act('accept', 'Thanks! The seller has been paid.')}
         />
-        <Button
-          secondary
-          title="⚠️ Report a problem"
-          disabled={busy || expired}
-          onPress={onReport}
-        />
+        <Button secondary title="Report a problem" disabled={busy || expired} onPress={onReport} />
         {!x.inspection_extended && !expired && (
           <Button
             secondary
@@ -112,7 +107,7 @@ export default function ProtectionPanel({
   if (state === 'ON_HOLD')
     return (
       <View style={[s.locationBox, styles.box]}>
-        <Text style={s.bold}>🛡️ Problem reported</Text>
+        <Text style={s.bold}>Problem reported</Text>
         <Text style={s.small}>
           The payment for the problem is on hold. Ahia reviews the evidence and decides; you’ll be
           told the outcome here.
@@ -122,14 +117,12 @@ export default function ProtectionPanel({
   if (state === 'RELEASED' && x.release_reason !== 'DECISION')
     return (
       <Text style={s.small}>
-        🛡️ {x.release_reason === 'ACCEPTED' ? 'You accepted the goods.' : 'Your check ended.'} Found
-        a hidden fault later? You can still report it for 48 hours from handover.
+        {x.release_reason === 'ACCEPTED' ? 'You accepted the goods.' : 'Your check ended.'} Found a
+        hidden fault later? You can still report it for 48 hours from handover.
       </Text>
     );
   if (state === 'REFUNDED')
-    return (
-      <Text style={s.small}>🛡️ Refunded {money(Number(b.total_kobo))} after Ahia’s review.</Text>
-    );
+    return <Text style={s.small}>Refunded {money(Number(b.total_kobo))} after Ahia’s review.</Text>;
   return null;
 }
 

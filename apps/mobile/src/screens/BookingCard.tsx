@@ -1,4 +1,5 @@
 import { useOutlets } from '../Outlets';
+import OrderProgress from './OrderProgress';
 import { biometricKey, biometricOn } from '../biometric';
 import MarketNavigationPanel from '../MarketNavigationPanel';
 import { money, type Booking } from '@ahia/shared';
@@ -74,6 +75,7 @@ export default function BookingCard({
         <Badge status={b.status} />
       </View>
       <Text style={s.cardTitle}>{b.title}</Text>
+      <OrderProgress booking={b} isSeller={isSeller} />
       <Text style={s.small}>
         {b.variant_name || 'Standard option'}
         {b.preorder ? ' · Pre-order' : ''}
@@ -179,7 +181,7 @@ export default function BookingCard({
       )}
       {!!(b as any).errand && (
         <Text style={s.small}>
-          🛵 Deliver{' '}
+          Deliver{' '}
           {new Date((b as any).errand.deliver_at).toLocaleString(undefined, {
             weekday: 'short',
             hour: 'numeric',
@@ -217,12 +219,12 @@ export default function BookingCard({
       )}
       {isSeller && !!complaints && ['REQUESTED', 'ACCEPTED'].includes(b.status) && (
         <Text style={s.small}>
-          ⚠️ This buyer complained about {complaints} of their last 10 orders.
+          This buyer complained about {complaints} of their last 10 orders.
         </Text>
       )}
       {groupId && (
         <View style={s.locationBox}>
-          <Text style={s.bold}>👥 Group buy</Text>
+          <Text style={s.bold}>Group buy</Text>
           <Text style={s.small}>
             {isSeller
               ? 'Ordered by a group. The members’ shares and Ahia’s discount pay for it as soon as you accept.'

@@ -1,16 +1,18 @@
 import { VerifiedBadge } from '../BusinessTools';
 import PublicSellerInfo from '../PublicSellerInfo';
-import { money, statusLabel, type Listing } from '@ahia/shared';
+import { statusLabel, type Listing } from '@ahia/shared';
 import { useEffect, useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Text } from 'react-native';
 import { useApp } from '../AppContext';
 import { request } from '../request';
 import { shareOnWhatsApp, shopMessage } from '../share';
 import { SellerTrust } from '../TrustPanels';
-import { Back, Button, Empty, produceIcon, s } from '../ui';
+import { Back, Button, Empty, s, SkeletonRows, useLayout } from '../ui';
+import { ProductGrid } from '../DiscoveryPanel';
 
 export default function SellerShop({ sellerId, onBack }: { sellerId: string; onBack: () => void }) {
   const { me, openListing } = useApp();
+  const { columns } = useLayout();
   const [seller, setSeller] = useState<any>(null),
     [listings, setListings] = useState<Listing[]>([]),
     [error, setError] = useState('');
@@ -31,7 +33,7 @@ export default function SellerShop({ sellerId, onBack }: { sellerId: string; onB
       {error ? (
         <Empty title="Shop unavailable" text={error} />
       ) : !seller ? (
-        <Text style={s.muted}>Opening shop…</Text>
+        <SkeletonRows rows={4} />
       ) : (
         <>
           <Text style={s.eyebrow}>
@@ -49,33 +51,7 @@ export default function SellerShop({ sellerId, onBack }: { sellerId: string; onB
           />
           <Text style={s.sectionTitle}>Products from this seller</Text>
           {listings.length ? (
-            <View style={s.productGrid}>
-              {listings.map((l) => (
-                <Pressable key={l.id} style={s.product} onPress={() => openListing(l)}>
-                  <View style={[s.productPicture, { backgroundColor: '#dcf4e8' }]}>
-                    {l.thumbnail_url || l.image_url ? (
-                      <Image
-                        source={{ uri: (l.thumbnail_url || l.image_url)! }}
-                        style={{ width: '100%', height: '100%' }}
-                      />
-                    ) : (
-                      <Text style={s.productEmoji}>{produceIcon(l.category)}</Text>
-                    )}
-                    {!l.in_stock && (
-                      <View style={s.freshTag}>
-                        <Text style={s.tagText}>OUT OF STOCK</Text>
-                      </View>
-                    )}
-                  </View>
-                  <View style={s.productBody}>
-                    <Text style={s.productName}>{l.title}</Text>
-                    <Text style={s.productPrice}>
-                      {money(l.price_kobo)} / {l.unit}
-                    </Text>
-                  </View>
-                </Pressable>
-              ))}
-            </View>
+            <ProductGrid items={listings} columns={columns} onSelect={(l) => openListing(l)} />
           ) : (
             <Empty
               title="Nothing listed right now"

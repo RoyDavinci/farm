@@ -758,7 +758,7 @@ export function MyTeams() {
   if (me?.acting_member || !teams.length) return null;
   return (
     <View style={styles.member}>
-      <Text style={styles.memberTitle}>🏪 Shops you work for</Text>
+      <Text style={styles.memberTitle}>Shops you work for</Text>
       {teams.map((t) => (
         <View key={t.seller_id} style={styles.rowBetween}>
           <Text style={styles.memberText}>
@@ -946,7 +946,7 @@ export function MembershipCard() {
   );
   return (
     <View style={styles.member}>
-      <Text style={styles.memberTitle}>⭐ {plans[0].name}</Text>
+      <Text style={styles.memberTitle}>{plans[0].name}</Text>
       <Text style={styles.memberText}>{plans[0].description}</Text>
       {mine ? (
         <Text style={styles.memberText}>

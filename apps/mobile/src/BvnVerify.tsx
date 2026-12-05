@@ -46,7 +46,7 @@ export default function BvnVerify({ onVerified }: { onVerified?: () => void }) {
   if (kyc.bvn_verified)
     return (
       <View style={s.locationBox}>
-        <Text style={s.bold}>✅ Identity verified</Text>
+        <Text style={s.bold}>Identity verified</Text>
         <Text style={s.small}>
           BVN confirmed as {kyc.verified_name}. Your withdrawal limits are higher.
         </Text>
@@ -54,14 +54,14 @@ export default function BvnVerify({ onVerified }: { onVerified?: () => void }) {
     );
   return (
     <View style={s.locationBox}>
-      <Text style={s.bold}>🪪 Verify your BVN</Text>
+      <Text style={s.bold}>Verify your BVN</Text>
       <Text style={s.small}>
         Confirms it’s really you, protects your account and raises your withdrawal limits. You
         approve the check on the official NIBSS page; we never see your bank details.
       </Text>
       {kyc.check?.status === 'MISMATCH' && (
         <Text style={s.fine}>
-          ⚠️ {kyc.check.reason} Use your own BVN, or contact support if your name changed.
+          {kyc.check.reason} Use your own BVN, or contact support if your name changed.
         </Text>
       )}
       {pending ? (

@@ -1,5 +1,5 @@
 import LocalStatusFeed from './LocalStatusFeed';
-import { PressScale, produceIcon, useLayout } from './ui';
+import { FadeImage, PressScale, ProduceIcon, useLayout } from './ui';
 import Icon from './Icon';
 import { VerifiedBadge } from './BusinessTools';
 import { Keyboard, Linking } from 'react-native';
@@ -21,6 +21,16 @@ import {
 import MapPanel from './MapPanel';
 import { request } from './request';
 import { WantIt } from './Deals';
+import { useNavSlot } from './navSlot';
+import { lowData } from './dataSaver';
+import {
+  didYouMean,
+  forgetSearches,
+  forgetViewed,
+  rememberSearch,
+  useRecentlyViewed,
+  useRecentSearches,
+} from './history';
 import { GroupBuysPanel, GroupFinder, OffersPanel } from './Offers';
 import RequestForm from './RequestForm';
 import ErrandPanel from './Errand';
@@ -244,24 +254,63 @@ export default function DiscoveryPanel({
   // A short row: the six most popular categories, the one chosen, and All (HP-5).
   const popular = [...new Set([...allCategories.slice(0, 6), ...(category ? [category] : [])])];
   const loading = busy && !items.length;
+  const recent = useRecentSearches(),
+    viewed = useRecentlyViewed();
+  // Product names seen on Home this visit: words for "Did you mean".
+  const seen = useRef(new Set<string>());
+  useEffect(() => {
+    if (!searching) items.forEach((l) => seen.current.add(l.title));
+  }, [items, searching]);
+  // A search counts once the person stops typing for a moment.
+  useEffect(() => {
+    if (!searching) return;
+    const t = setTimeout(() => void rememberSearch(q), 1500);
+    return () => clearTimeout(t);
+  }, [q, searching]);
+  const typed = q.trim().toLowerCase();
+  const suggestions = searching
+    ? [
+        ...allCategories
+          .filter((c) => c.toLowerCase().includes(typed) && c !== category)
+          .slice(0, 4)
+          .map((c) => ({ label: c, kind: 'category' as const })),
+        ...recent
+          .filter((r) => r.toLowerCase() !== typed && r.toLowerCase().includes(typed))
+          .slice(0, 4)
+          .map((r) => ({ label: r, kind: 'search' as const })),
+      ]
+    : [];
+  const meant =
+    searching && !busy && !items.length
+      ? didYouMean(q, [...allCategories, ...recent, ...seen.current, ...viewed.map((v) => v.title)])
+      : null;
 
+  const locationPill = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Shopping near ${place}. Change`}
+      accessibilityState={{ expanded: locating }}
+      onPress={() => setLocating(!locating)}
+      style={({ hovered }: any) => [
+        s.locPill,
+        desktop && s.locPillBar,
+        hovered && { opacity: 0.8 },
+      ]}
+    >
+      <Icon name="pin" size={20} />
+      {!desktop && <Text style={s.locLabel}>Shopping near</Text>}
+      <Text style={s.locTitle} numberOfLines={1}>
+        {place}
+        {point ? ` · ${radius} km` : ''}
+      </Text>
+      <Icon name="chevronDown" size={16} color={INK} />
+    </Pressable>
+  );
+  // Computers: the pill sits in the top bar next to the search; the choices open on the page.
+  useNavSlot(desktop ? locationPill : null);
   const locationControl = (
     <View style={{ gap: 10 }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Shopping near ${place}. Change`}
-        accessibilityState={{ expanded: locating }}
-        onPress={() => setLocating(!locating)}
-        style={({ hovered }: any) => [s.locPill, hovered && { opacity: 0.8 }]}
-      >
-        <Icon name="pin" size={20} />
-        <Text style={s.locLabel}>Shopping near</Text>
-        <Text style={s.locTitle} numberOfLines={1}>
-          {place}
-          {point ? ` · ${radius} km` : ''}
-        </Text>
-        <Icon name="chevronDown" size={16} color={INK} />
-      </Pressable>
+      {!desktop && locationPill}
       {locating && (
         <View style={s.sheet}>
           <Text style={s.bold}>Where are you shopping?</Text>
@@ -527,6 +576,32 @@ export default function DiscoveryPanel({
           </View>
         )}
         <View style={{ flex: 1, gap: 14 }}>
+          {!!suggestions.length && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 8 }}
+              accessibilityLabel="Suggestions"
+            >
+              {suggestions.map((x) => (
+                <Pressable
+                  key={x.kind + x.label}
+                  accessibilityRole="button"
+                  accessibilityLabel={x.kind === 'category' ? `Category ${x.label}` : x.label}
+                  onPress={() => {
+                    if (x.kind === 'category') {
+                      setCategory(x.label);
+                      setQ('');
+                    } else setQ(x.label);
+                  }}
+                  style={({ hovered }: any) => [s.suggest, hovered && s.chipHover]}
+                >
+                  <Icon name={x.kind === 'category' ? 'grid' : 'clock'} size={15} color="#4a6858" />
+                  <Text style={s.suggestText}>{x.label}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          )}
           {!desktop && categoryRow}
           {sortRow}
           {filterPanel}
@@ -547,6 +622,13 @@ export default function DiscoveryPanel({
               Nothing matches “{q.trim()}” here yet. Try another word, category or area.
             </Text>
           )}
+          {!!meant && (
+            <Pressable accessibilityRole="button" onPress={() => setQ(meant)}>
+              <Text style={s.body}>
+                Did you mean <Text style={s.seeAll}>{meant}</Text>?
+              </Text>
+            </Pressable>
+          )}
           {loadMore}
           {!busy && <WantIt query={q} few={items.length < 3} point={point} />}
           <GroupBuysPanel query={q.trim()} />
@@ -566,9 +648,40 @@ export default function DiscoveryPanel({
     <View style={{ gap: 18 }}>
       {/* The search box keeps its place in both views, so typing never loses focus. */}
       <View style={desktop ? s.topRowWide : { gap: 14 }}>
-        {!searching && locationControl}
+        {(!searching || desktop) && locationControl}
         {searchBox}
       </View>
+      {!searching && !!recent.length && (
+        <View style={s.recentRow}>
+          <Text style={s.small}>Recent</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 8 }}
+            style={{ flex: 1 }}
+          >
+            {recent.map((r) => (
+              <Pressable
+                key={r}
+                accessibilityRole="button"
+                accessibilityLabel={`Search again: ${r}`}
+                onPress={() => setQ(r)}
+                style={({ hovered }: any) => [s.suggest, hovered && s.chipHover]}
+              >
+                <Icon name="clock" size={14} color="#4a6858" />
+                <Text style={s.suggestText}>{r}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Clear recent searches"
+            onPress={forgetSearches}
+          >
+            <Text style={s.seeAll}>Clear</Text>
+          </Pressable>
+        </View>
+      )}
       {searching ? (
         resultsPage
       ) : (
@@ -801,6 +914,32 @@ export default function DiscoveryPanel({
             </>
           )}
 
+          {viewed.length > 1 && !category && (
+            <>
+              <View style={s.sectionHead}>
+                <View style={s.titleWithIcon}>
+                  <Icon name="clock" size={20} />
+                  <Text style={s.sectionTitle} accessibilityRole="header">
+                    Recently viewed
+                  </Text>
+                </View>
+                <Pressable accessibilityRole="button" onPress={forgetViewed}>
+                  <Text style={s.seeAll}>Clear</Text>
+                </Pressable>
+              </View>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={s.dealRail}
+                {...({ dataSet: { fade: 'right' } } as any)}
+              >
+                {viewed.slice(0, 12).map((l) => (
+                  <DealCard key={l.id} listing={l} onPress={() => onSelect(l)} style={s.dealCard} />
+                ))}
+              </ScrollView>
+            </>
+          )}
+
           {!!more.length && (
             <>
               <View style={s.sectionHead}>
@@ -860,7 +999,7 @@ function mixSellers(items: Listing[]) {
  * Products in even columns (2 on phones, 3 on tablets, 4 to 6 on computers). While the first
  * results load, grey card shapes hold their place instead of a blank band (HP-2).
  */
-function ProductGrid({
+export function ProductGrid({
   items,
   columns,
   loading = false,
@@ -915,6 +1054,18 @@ const unitLabel = (unit?: string) =>
  * Product card: square photo, name, price, then the shop's name and its area on their own lines
  * (the pin marks a place only), rating and a cart button.
  */
+const preloaded = new Set<string>();
+function preload(l: Listing) {
+  if (lowData()) return;
+  for (const url of (l as any).image_urls?.length
+    ? (l as any).image_urls.slice(0, 2)
+    : [l.image_url])
+    if (url && !preloaded.has(url)) {
+      preloaded.add(url);
+      void Image.prefetch(url).catch(() => preloaded.delete(url));
+    }
+}
+
 function DealCard({
   listing: l,
   onPress,
@@ -934,17 +1085,16 @@ function DealCard({
       accessibilityRole="link"
       accessibilityLabel={`${l.title}, ${priceLabel(l)}, from ${l.business_name}`}
       onPress={onPress}
+      // Pointing at a card starts loading its big photo, so the product page opens ready.
+      onHoverIn={() => preload(l)}
+      onFocus={() => preload(l)}
       style={[s.deal, style]}
     >
       <View style={s.dealPicture}>
         {l.image_url ? (
-          <Image
-            source={{ uri: l.thumbnail_url || l.image_url }}
-            style={StyleSheet.absoluteFill}
-            resizeMode="cover"
-          />
+          <FadeImage uri={l.thumbnail_url || l.image_url} style={StyleSheet.absoluteFill} />
         ) : (
-          <Text style={{ fontSize: 46 }}>{produceIcon(l.category)}</Text>
+          <ProduceIcon category={l.category} size={46} />
         )}
         {preorder && (
           <View style={s.preorder}>
@@ -1018,7 +1168,7 @@ function SponsoredCard({ listing: l, onPress }: { listing: Listing; onPress: () 
           resizeMode="cover"
         />
       ) : (
-        <Text style={s.sponsoredIcon}>{produceIcon(l.category)}</Text>
+        <ProduceIcon category={l.category} size={40} />
       )}
       <View style={s.sponsoredPill}>
         <Text style={s.sponsoredPillText}>★ Sponsored</Text>
@@ -1075,6 +1225,20 @@ const s = StyleSheet.create({
     backgroundColor: '#e8f7f0',
   },
   mapText: { fontSize: 13, fontWeight: '700', color: BRAND },
+  recentRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: -6 },
+  suggest: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#d5e8dd',
+    backgroundColor: '#fff',
+  },
+  suggestText: { fontSize: 13, color: '#1c4430', fontWeight: '600' },
+  locPillBar: { maxWidth: 190, paddingVertical: 8, flexShrink: 1 },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',

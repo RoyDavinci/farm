@@ -59,7 +59,7 @@ export function PinField({ value, onChange }: { value: string; onChange: (v: str
       {bio && (
         <Button
           secondary
-          title="👆 Confirm with fingerprint"
+          title="Confirm with fingerprint"
           onPress={() => void biometricKey(me.id).then((k) => k && onChange(k))}
         />
       )}
@@ -90,7 +90,7 @@ export function FingerprintSignInToggle() {
   if (!supported || !me) return null;
   return (
     <View style={s.orderCard}>
-      <Text style={s.sectionTitle}>👆 Fingerprint sign-in {on ? '· On' : ''}</Text>
+      <Text style={s.sectionTitle}>Fingerprint sign-in {on ? '· On' : ''}</Text>
       <Text style={s.small}>
         {on
           ? 'Sign in on this phone with your fingerprint. A new password turns it off.'
@@ -151,7 +151,7 @@ export function BiometricToggle({ pinSet }: { pinSet: boolean }) {
   if (!supported || !pinSet) return null;
   return (
     <View style={s.locationBox}>
-      <Text style={s.bold}>👆 Fingerprint payments {on ? '· On' : ''}</Text>
+      <Text style={s.bold}>Fingerprint payments {on ? '· On' : ''}</Text>
       <Text style={s.small}>
         {on
           ? 'Confirm payments, transfers and withdrawals with your fingerprint on this phone. Changing your PIN turns it off.'
@@ -225,7 +225,7 @@ export default function TransactionPinPanel({
   if (!open)
     return (
       <View style={s.locationBox}>
-        <Text style={s.bold}>🔒 Transaction PIN</Text>
+        <Text style={s.bold}>Transaction PIN</Text>
         <Text style={s.small}>
           {state.set
             ? 'Your PIN protects withdrawals and bank changes.'

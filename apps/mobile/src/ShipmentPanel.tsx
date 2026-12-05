@@ -53,7 +53,7 @@ export default function ShipmentPanel({
       <View style={s.locationBox}>
         {!open ? (
           <Pressable onPress={() => setOpen(true)}>
-            <Text style={s.link}>🚚 Ship it to another city</Text>
+            <Text style={s.link}>Ship it to another city</Text>
           </Pressable>
         ) : (
           <>
@@ -123,7 +123,7 @@ export default function ShipmentPanel({
   return (
     <View style={s.locationBox}>
       <Text style={s.bold}>
-        🚚 Shipping to {ship.destination_city}: {ship.label}
+        Shipping to {ship.destination_city}: {ship.label}
       </Text>
       <Text style={s.fine}>Arranged by the Ahia team with the delivery company.</Text>
       {ship.provider_name && (

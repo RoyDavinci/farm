@@ -135,7 +135,48 @@ export function createMarketProfilesService({ db }: AppDeps) {
       [i.params.id],
     );
     ensure(s, 404, 'NOT_FOUND', 'Seller not found.');
-    return { ...s, badges: await verificationBadges(db, i.params.id) };
+    // How quickly they answer (median first reply, last 90 days, needs 3 chats) and how
+    // recently they were around, both in rough bands only: never an exact time.
+    const [r] = await db.query(
+      `WITH firsts AS (
+         SELECT c.id,
+           (SELECT MIN(m.created_at) FROM messages m WHERE m.conversation_id=c.id AND m.sender_id=c.buyer_id) AS asked,
+           (SELECT MIN(m.created_at) FROM messages m WHERE m.conversation_id=c.id AND m.sender_id=c.seller_id
+              AND m.created_at>(SELECT MIN(x.created_at) FROM messages x WHERE x.conversation_id=c.id AND x.sender_id=c.buyer_id)) AS answered
+         FROM conversations c WHERE c.seller_id=$1 AND c.created_at>now()-interval '90 days')
+       SELECT COUNT(*) FILTER (WHERE asked IS NOT NULL)::int AS asked,
+         COUNT(*) FILTER (WHERE answered IS NOT NULL)::int AS answered,
+         percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM answered-asked)/60) FILTER (WHERE answered IS NOT NULL) AS minutes,
+         GREATEST(
+           (SELECT MAX(last_seen_at) FROM sessions WHERE user_id=$1),
+           (SELECT MAX(created_at) FROM messages WHERE sender_id=$1),
+           (SELECT MAX(created_at) FROM listings WHERE seller_id=$1)) AS seen
+       FROM firsts`,
+      [i.params.id],
+    );
+    const minutes = r?.answered >= 3 ? Number(r.minutes) : null;
+    const replies =
+      minutes == null
+        ? null
+        : minutes <= 60
+          ? 'Usually replies within an hour'
+          : minutes <= 240
+            ? 'Usually replies within a few hours'
+            : minutes <= 1440
+              ? 'Usually replies within a day'
+              : 'Can take more than a day to reply';
+    const days = r?.seen ? (Date.now() - new Date(r.seen).getTime()) / 86400000 : null;
+    const active =
+      days == null
+        ? null
+        : days < 1
+          ? 'Active today'
+          : days < 7
+            ? 'Active this week'
+            : days < 30
+              ? 'Active this month'
+              : 'Not active recently';
+    return { ...s, badges: await verificationBadges(db, i.params.id), replies, active };
   }
   async function marketMap(u: any, i: RequestInput) {
     const [m] = await db.query(

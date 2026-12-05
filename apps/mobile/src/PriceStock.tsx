@@ -85,9 +85,7 @@ export default function PriceStock({ listings, onDone }: { listings: any[]; onDo
                 />
                 <Chip
                   title={
-                    l.sale_until && new Date(l.sale_until) > new Date()
-                      ? '🏷️ On sale'
-                      : '🏷️ Put on sale'
+                    l.sale_until && new Date(l.sale_until) > new Date() ? 'On sale' : 'Put on sale'
                   }
                   active={saleFor === l.id}
                   onPress={() => setSaleFor(saleFor === l.id ? null : l.id)}

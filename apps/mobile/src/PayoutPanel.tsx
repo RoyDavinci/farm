@@ -320,7 +320,7 @@ function SafetyNotes({
       )}
       {held > 0 && (
         <Text style={s.small}>
-          ⏳ {money(held)}{' '}
+          {money(held)}{' '}
           {fromWallet
             ? 'from recent card top-ups can be withdrawn 48 hours after payment (you can still spend it now).'
             : 'of new earnings is held for 5 days in case a buyer disputes. This stops after 10 completed jobs.'}
@@ -328,7 +328,7 @@ function SafetyNotes({
       )}
       {account && !account.name_match && !account.staff_allowed && (
         <Text style={s.fine}>
-          ⚠️ This bank account isn’t in your name, so withdrawals to it are blocked. Add your own
+          This bank account isn’t in your name, so withdrawals to it are blocked. Add your own
           account, or ask support to check it.
         </Text>
       )}

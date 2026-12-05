@@ -86,7 +86,7 @@ export function VerificationDocuments({
         up to 8 MB.
       </Text>
       <Text style={s.small}>
-        📸 Photo verification:{' '}
+        Photo verification:{' '}
         {subject === 'driver'
           ? 'a selfie and a photo of your driver’s licence are required before we can approve you to ride.'
           : 'a selfie is required before we can approve your shop.'}

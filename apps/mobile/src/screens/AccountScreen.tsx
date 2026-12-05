@@ -6,6 +6,7 @@ import { DealsInbox } from '../Deals';
 import { saveToken } from '../api';
 import { useApp } from '../AppContext';
 import { languages, useI18n } from '../i18n';
+import { setLowData, useLowData } from '../dataSaver';
 import { unregisterPush } from '../push';
 import { request } from '../request';
 import { Button, Chip, s } from '../ui';
@@ -37,6 +38,7 @@ export default function AccountScreen({ onSignedOut }: { onSignedOut: () => void
           ))}
         </View>
       </View>
+      <LowDataCard />
       <DealsInbox
         onOpenListing={(id, quote) =>
           void run(async () =>
@@ -80,5 +82,23 @@ export default function AccountScreen({ onSignedOut }: { onSignedOut: () => void
         }
       />
     </>
+  );
+}
+
+/** Low-data mode switch (see dataSaver.ts). */
+function LowDataCard() {
+  const on = useLowData();
+  return (
+    <View style={s.orderCard}>
+      <Text style={s.sectionTitle}>Data saver</Text>
+      <Text style={s.small}>
+        Uses less mobile data: small photos only (tap a photo to load it in full), and nothing is
+        loaded ahead of time.
+      </Text>
+      <View style={s.chipWrap}>
+        <Chip title="Normal" active={!on} onPress={() => setLowData(false)} />
+        <Chip title="Save data" active={on} onPress={() => setLowData(true)} />
+      </View>
+    </View>
   );
 }

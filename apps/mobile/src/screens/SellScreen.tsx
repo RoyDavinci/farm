@@ -14,6 +14,7 @@ import { useI18n } from '../i18n';
 import { LocationPicker, SellerLocationPanel } from '../LocationEditor';
 import CatalogueAdd from '../CatalogueAdd';
 import PriceStock from '../PriceStock';
+import SellerToday from '../SellerToday';
 import { SellerRequests } from '../Deals';
 import { request } from '../request';
 import SellerAnalytics from '../SellerAnalytics';
@@ -42,6 +43,9 @@ export default function SellScreen({
     <>
       <Text style={s.eyebrow}>{t('sell.eyebrow')}</Text>
       <Text style={s.heading}>{seller ? seller.business_name : 'Meet your next customer.'}</Text>
+      {seller?.status === 'APPROVED' && (
+        <SellerToday incoming={incoming} mine={mine} onPrices={() => setPanel('prices')} />
+      )}
       {seller && <SellerLocationPanel seller={seller} onSaved={refresh} />}
       {seller && <ProfileDetailsPanel subject="seller" />}
       {seller && seller.status !== 'REJECTED' && (
@@ -81,7 +85,7 @@ export default function SellScreen({
           <BrandInvitations />
           <SellerAnalytics refreshVersion={incoming.length + mine.length} />
           <Button
-            title="📦 Add from catalogue (no photos needed)"
+            title="Add from catalogue (no photos needed)"
             onPress={() => setPanel(panel === 'catalogue' ? null : 'catalogue')}
           />
           <View style={s.inlineActions}>
@@ -89,7 +93,7 @@ export default function SellScreen({
             {!!mine.length && (
               <Button
                 secondary
-                title="💲 Prices & stock"
+                title="Prices & stock"
                 onPress={() => setPanel(panel === 'prices' ? null : 'prices')}
               />
             )}

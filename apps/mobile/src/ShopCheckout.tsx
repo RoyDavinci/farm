@@ -76,7 +76,7 @@ export function ShopTill({ listings }: { listings: Listing[] }) {
         title={
           open
             ? 'Close shop payments'
-            : `🧾 Take a payment in your shop${requests.length ? ` (${requests.length} waiting)` : ''}`
+            : `Take a payment in your shop${requests.length ? ` (${requests.length} waiting)` : ''}`
         }
         onPress={() => setOpen(!open)}
       />
@@ -319,7 +319,7 @@ export function PayAtShop() {
     <View style={s.orderCard}>
       <Button
         secondary
-        title={open ? 'Close' : '🛒 Pay at a shop'}
+        title={open ? 'Close' : 'Pay at a shop'}
         onPress={() => {
           setOpen(!open);
           setBill(null);

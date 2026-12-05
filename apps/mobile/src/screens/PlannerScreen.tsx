@@ -1,3 +1,4 @@
+import Icon, { type IconName } from '../Icon';
 import { marketMeasure, money } from '@ahia/shared';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -12,7 +13,7 @@ import {
 import { useApp } from '../AppContext';
 import { useI18n } from '../i18n';
 import { request } from '../request';
-import { Back, Button, FadeIn, PressScale, produceIcon } from '../ui';
+import { Back, Button, FadeIn, PressScale, ProduceIcon } from '../ui';
 import AllergenReport, { isFood } from '../AllergenReport';
 import PlanWizard, { type WizardResult } from '../PlanWizard';
 
@@ -20,26 +21,26 @@ const BRAND = '#1f754a',
   ACCENT = '#f5a524',
   INK = '#143022',
   MUTED = '#587667';
-const kindIcon: Record<string, string> = {
-  HOME: '🛋️',
-  FOOD: '🍲',
-  EVENT: '🎉',
-  OFFICE: '💼',
-  PERSONAL: '🎒',
-  CUSTOM: '📝',
+const kindIcon: Record<string, IconName> = {
+  HOME: 'sofa',
+  FOOD: 'pot',
+  EVENT: 'party',
+  OFFICE: 'briefcase',
+  PERSONAL: 'user',
+  CUSTOM: 'edit',
 };
 /** Picture for each plan type in the "What are you planning?" grid. */
-const templateIcon: Record<string, string> = {
-  groceries: '🛒',
-  'meal-plan': '🍲',
-  'kitchen-utensils': '🍳',
-  household: '🧺',
-  'home-setup': '🛋️',
-  wedding: '💍',
-  party: '🎉',
-  'office-setup': '🏢',
-  'back-to-school': '🎒',
-  custom: '📝',
+const templateIcon: Record<string, IconName> = {
+  groceries: 'basket',
+  'meal-plan': 'pot',
+  'kitchen-utensils': 'pot',
+  household: 'home',
+  'home-setup': 'sofa',
+  wedding: 'heart',
+  party: 'party',
+  'office-setup': 'briefcase',
+  'back-to-school': 'book',
+  custom: 'edit',
 };
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const nairaToKobo = (v: string) => {
@@ -256,9 +257,7 @@ function PlanList({
               onPress={() => onNew(t.key, undefined, t.wizard)}
               style={styles.tile}
             >
-              <Text style={{ fontSize: 30 }}>
-                {templateIcon[t.key] || kindIcon[t.kind] || '📝'}
-              </Text>
+              <Icon name={templateIcon[t.key] || kindIcon[t.kind] || 'edit'} size={30} />
               <Text style={styles.tileTitle}>{t.title}</Text>
               <Text numberOfLines={3} style={styles.tileText}>
                 {t.description}
@@ -268,7 +267,7 @@ function PlanList({
         ))}
       </View>
       <Pressable accessibilityRole="button" onPress={onDiet} style={styles.dietLink}>
-        <Text style={{ fontSize: 22 }}>🥗</Text>
+        <Icon name="pot" size={22} />
         <View style={{ flex: 1 }}>
           <Text style={styles.rowTitle}>Diet and allergies</Text>
           <Text style={styles.meta}>Hide recipes and flag foods that don’t suit you.</Text>
@@ -289,7 +288,7 @@ function PlanList({
               style={styles.planCard}
             >
               <View style={styles.rowCenter}>
-                <Text style={{ fontSize: 26 }}>{kindIcon[p.kind] || '📝'}</Text>
+                <Icon name={kindIcon[p.kind] || 'edit'} size={26} />
                 <View style={{ flex: 1 }}>
                   <Text numberOfLines={1} style={styles.rowTitle}>
                     {p.title}
@@ -387,7 +386,7 @@ function NewPlan({
         {templates.map((x) => (
           <Chipish
             key={x.key}
-            label={`${kindIcon[x.kind]} ${x.title}`}
+            label={x.title}
             active={x.key === key}
             onPress={() => setKey(x.key)}
           />
@@ -564,7 +563,7 @@ function PlanView({
       <Back onPress={onBack} />
       <View>
         <Text style={styles.kicker}>
-          {kindIcon[plan.kind]} {plan.tier.toLowerCase()} plan
+          {plan.tier.toLowerCase()} plan
           {plan.status !== 'ACTIVE' ? ` · ${plan.status.toLowerCase()}` : ''}
         </Text>
         <Text style={styles.title}>{plan.title}</Text>
@@ -648,7 +647,7 @@ function PlanView({
 
       <View style={styles.actionsRow}>
         <SmallButton
-          label={`🛒 ${t('planner.fillCart')}`}
+          label={`${t('planner.fillCart')}`}
           primary
           onPress={() =>
             void run(async () => {
@@ -698,7 +697,7 @@ function PlanView({
             )
           }
         />
-        <SmallButton label="👪 Share" primary onPress={() => setSharing(!sharing)} />
+        <SmallButton label="Share" primary onPress={() => setSharing(!sharing)} />
         <SmallButton
           label="Duplicate"
           onPress={() =>
@@ -733,7 +732,7 @@ function PlanView({
       {filled && (
         <View style={styles.ready}>
           <Text style={styles.rowTitle}>
-            🛒 {filled.added} item{filled.added === 1 ? '' : 's'} added from {filled.sellers} seller
+            {filled.added} item{filled.added === 1 ? '' : 's'} added from {filled.sellers} seller
             {filled.sellers === 1 ? '' : 's'} · {money(filled.total_kobo)}
           </Text>
           {!!filled.missing.length && (
@@ -825,7 +824,7 @@ function PlanView({
           <Text style={styles.section}>{t('planner.whoCovers')}</Text>
           {[...covering.values()].map((c) => (
             <View key={c.name} style={styles.rowBetween}>
-              <Text style={styles.rowTitle}>👤 {c.name}</Text>
+              <Text style={styles.rowTitle}>{c.name}</Text>
               <Text style={styles.meta}>
                 {c.count} item{c.count === 1 ? '' : 's'} · {money(c.kobo)}
               </Text>
@@ -841,7 +840,7 @@ function PlanView({
             onPress={() => setByDate(false)}
           />
           <Chipish
-            label={`🗓️ ${t('planner.byDate')}`}
+            label={`${t('planner.byDate')}`}
             active={byDate}
             onPress={() => setByDate(true)}
           />
@@ -950,15 +949,15 @@ function ItemRow({
           <Text style={styles.meta}>
             {measure.label}
             {measure.note ? ` (${measure.note})` : ''} ·{' '}
-            {item.price_source === 'MARKET' ? '🏷️ ' : 'est. '}
+            {item.price_source === 'MARKET' ? '' : 'est. '}
             {money(item.budget_kobo)}
             {item.priority !== 'IMPORTANT' ? ` · ${item.priority.toLowerCase()}` : ''}
           </Text>
           {(item.buy_by || item.assignee_name) && !done && (
             <Text style={styles.when}>
-              {item.buy_by ? `🗓️ ${t('planner.buyBy', { date: item.buy_by })}` : ''}
+              {item.buy_by ? `${t('planner.buyBy', { date: item.buy_by })}` : ''}
               {item.buy_by && item.assignee_name ? ' · ' : ''}
-              {item.assignee_name ? `👤 ${item.assignee_name}` : ''}
+              {item.assignee_name ? `${item.assignee_name}` : ''}
             </Text>
           )}
           {item.price_source === 'MARKET' && open && (
@@ -971,7 +970,7 @@ function ItemRow({
               {item.listing.available ? '' : ' · unavailable'}
             </Text>
           )}
-          {item.allergy_warning && <Text style={styles.allergy}>⚠️ {item.allergy_warning}</Text>}
+          {item.allergy_warning && <Text style={styles.allergy}>{item.allergy_warning}</Text>}
         </View>
         <Text style={[styles.statusPill, { color: statusColor[item.status] }]}>
           {statusLabel[item.status]}
@@ -1059,7 +1058,7 @@ function ItemRow({
             />
           </View>
           <View style={styles.rowGap}>
-            <SmallButton label="🔎 Find products" primary onPress={() => find('best')} />
+            <SmallButton label="Find products" primary onPress={() => find('best')} />
             <SmallButton label="Cheaper options" onPress={() => find('price')} />
           </View>
           {matches && (
@@ -1078,7 +1077,7 @@ function ItemRow({
                         style={StyleSheet.absoluteFill}
                       />
                     ) : (
-                      <Text style={{ fontSize: 26 }}>{produceIcon(m.category)}</Text>
+                      <ProduceIcon category={m.category} size={26} />
                     )}
                   </View>
                   <View style={{ flex: 1, gap: 2 }}>
@@ -1363,7 +1362,7 @@ function RecipePicker({
               {r.time_minutes} min
             </Text>
             {r.diet_status === 'WARNING' && (
-              <Text style={styles.allergy}>⚠️ {r.diet_reasons.join('; ')}</Text>
+              <Text style={styles.allergy}>{r.diet_reasons.join('; ')}</Text>
             )}
             <AllergenReport recipe={r.key} />
           </View>
@@ -1620,7 +1619,7 @@ function ReadyBanner({ fresh }: { fresh: WizardResult & { market_count?: number 
   const spare = fresh.budget_kobo != null ? fresh.budget_kobo - (fresh.total_kobo ?? 0) : null;
   return (
     <FadeIn style={styles.ready}>
-      <Text style={styles.readyTitle}>🎉 {t('planner.ready')}</Text>
+      <Text style={styles.readyTitle}>{t('planner.ready')}</Text>
       <View style={styles.statRow}>
         <Stat label={t('planner.estimated')} value={short(fresh.total_kobo ?? 0)} />
         {spare != null && (
@@ -1638,7 +1637,7 @@ function ReadyBanner({ fresh }: { fresh: WizardResult & { market_count?: number 
         <Text style={styles.readySaved}>✓ {t('planner.saved', { amount: money(saved) })}</Text>
       )}
       {!!fresh.market_count && (
-        <Text style={styles.meta}>🏷️ {t('planner.marketPrices', { n: fresh.market_count })}</Text>
+        <Text style={styles.meta}>{t('planner.marketPrices', { n: fresh.market_count })}</Text>
       )}
       {(fresh.changes || []).map((c) => (
         <Text key={c} style={styles.meta}>

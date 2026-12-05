@@ -27,10 +27,19 @@
 }
 
 {$APP_HOSTS} {
-	root * /srv/web
 	encode gzip
-	try_files {path} /index.html
-	file_server
+	# Product and shop links get link previews (photo, name, price) and search-engine data: the
+	# API returns the same index.html with those added (apps/api/src/routes/share.routes.ts).
+	@share path_regexp share ^/(p|shop)/[^/]+/?$
+	handle @share {
+		rewrite * /share{uri}
+		reverse_proxy api:4000
+	}
+	handle {
+		root * /srv/web
+		try_files {path} /index.html
+		file_server
+	}
 }
 
 # The bare domain serves the landing page (apps/landing); www redirects to it.

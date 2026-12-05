@@ -242,8 +242,8 @@ export default function DriveScreen() {
                   <Button
                     title={
                       d.booking_paid
-                        ? '📸 Photograph goods · they check out'
-                        : `📸 Photograph goods · pay ${money(Number(d.total_kobo))} to escrow`
+                        ? 'Photograph goods · they check out'
+                        : `Photograph goods · pay ${money(Number(d.total_kobo))} to escrow`
                     }
                     disabled={busy}
                     onPress={() =>
@@ -336,7 +336,7 @@ export default function DriveScreen() {
                 onPin={(pin) => setPins({ ...pins, [d.id]: pin })}
               />
               <Button
-                title="📸 Photo & confirm delivery"
+                title="Photo & confirm delivery"
                 disabled={busy || !/^\d{6}$/.test(pins[d.id] || '')}
                 onPress={() =>
                   void run(

@@ -1,8 +1,12 @@
 import VoiceCallPanel from './VoiceCallPanel';
 import { useApp } from './AppContext';
+import { money } from '@ahia/shared';
+import Icon from './Icon';
+import { haptic } from './motion';
+import { SkeletonRows } from './ui';
 import { featureOn } from './features';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { liveUpdates } from './api';
 import { request } from './request';
 export default function CommunityScreen({
@@ -21,7 +25,7 @@ export default function CommunityScreen({
   onLink: (link: string) => void;
   initialSection?: 'messages' | 'updates';
 }) {
-  const { settings } = useApp();
+  const { settings, openListing } = useApp();
   const [section, setSection] = useState<'messages' | 'updates'>(initialSection),
     [conversations, setConversations] = useState<any[]>([]),
     [notifications, setNotifications] = useState<any[]>([]),
@@ -33,7 +37,9 @@ export default function CommunityScreen({
     [busy, setBusy] = useState(false),
     [report, setReport] = useState(''),
     [reporting, setReporting] = useState(false),
-    [notice, setNotice] = useState('');
+    [notice, setNotice] = useState(''),
+    // False until the first load: placeholders instead of "nothing here yet".
+    [loaded, setLoaded] = useState(false);
   const load = useCallback(async () => {
     try {
       const [c, n] = await Promise.all([
@@ -41,12 +47,18 @@ export default function CommunityScreen({
         request('get', '/notifications'),
       ]);
       setConversations(c);
-      setNotifications(n);
+      setLoaded(true);
+      // Keep items already marked read here while the server catches up.
+      setNotifications((old) => {
+        const read = new Set(old.filter((x) => x.read_at).map((x) => x.id));
+        return n.map((x: any) => (read.has(x.id) && !x.read_at ? { ...x, read_at: 'now' } : x));
+      });
       if (selected) {
         const m = await request('get', '/conversations/{id}/messages', {
           params: { id: selected },
         });
-        setMessages(m.messages);
+        // Messages still on their way stay at the end until the server has them.
+        setMessages((old) => [...m.messages, ...old.filter((x) => x.pending)]);
         setPeerReadAt(m.peer_read_at);
       }
     } catch (e) {
@@ -109,22 +121,33 @@ export default function CommunityScreen({
         <>
           <Pressable
             disabled={busy}
-            onPress={() =>
-              void run(async () => {
-                await request('post', '/notifications/read', { body: {} });
-              })
-            }
+            onPress={() => {
+              setNotifications((all) =>
+                all.map((x) => (x.read_at ? x : { ...x, read_at: new Date().toISOString() })),
+              );
+              void request('post', '/notifications/read', { body: {} }).catch(() => load());
+            }}
           >
             <Text style={s.link}>Mark all read</Text>
           </Pressable>
-          {!notifications.length && <Text style={s.body}>Booking updates will appear here.</Text>}
+          {!loaded && <SkeletonRows rows={4} thumb={false} />}
+          {loaded && !notifications.length && (
+            <Text style={s.body}>Booking updates will appear here.</Text>
+          )}
           {notifications.map((n) => (
             <Pressable
               key={n.id}
               style={[s.card, !n.read_at && { borderColor: '#8fddb6' }]}
               onPress={() =>
                 void run(async () => {
-                  await request('post', '/notifications/read', { body: { id: n.id } });
+                  setNotifications((all) =>
+                    all.map((x) =>
+                      x.id === n.id ? { ...x, read_at: x.read_at || new Date().toISOString() } : x,
+                    ),
+                  );
+                  void request('post', '/notifications/read', { body: { id: n.id } }).catch(
+                    () => {},
+                  );
                   // Every notification opens where it came from.
                   if (n.link === 'messages' || (!n.link && n.kind === 'message'))
                     onLink('messages');
@@ -153,12 +176,35 @@ export default function CommunityScreen({
           >
             <Text style={s.link}>← All conversations</Text>
           </Pressable>
-          <View style={s.card}>
-            <Text style={s.bold}>
-              {c ? (c.buyer_id === user.id ? c.business_name : c.buyer_name) : 'Conversation'}
-            </Text>
-            <Text style={s.small}>{c?.title}</Text>
-          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={c?.title ? `Open product: ${c.title}` : undefined}
+            disabled={!c?.listing_id}
+            onPress={() =>
+              void request('get', '/listings/{id}', { params: { id: c.listing_id } })
+                .then((l) => openListing(l as any))
+                .catch(() => setError('That product is no longer available.'))
+            }
+            style={[s.card, { flexDirection: 'row', gap: 12, alignItems: 'center' }]}
+          >
+            {c?.listing_image_url ? (
+              <Image source={{ uri: c.listing_image_url }} style={s.productThumb} />
+            ) : (
+              <View style={[s.productThumb, { alignItems: 'center', justifyContent: 'center' }]}>
+                <Icon name="package" size={22} />
+              </View>
+            )}
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={s.bold}>
+                {c ? (c.buyer_id === user.id ? c.business_name : c.buyer_name) : 'Conversation'}
+              </Text>
+              <Text style={s.small} numberOfLines={1}>
+                {c?.title}
+                {c?.listing_price_kobo ? ` · ${money(c.listing_price_kobo)}` : ''}
+              </Text>
+            </View>
+            {!!c?.listing_id && <Icon name="chevronRight" size={18} />}
+          </Pressable>
           {messages.length === 0 && (
             <Text style={s.body}>Ask about stock, quality or collection before you book.</Text>
           )}
@@ -169,16 +215,18 @@ export default function CommunityScreen({
             {messages.map((m) => (
               <View key={m.id} style={[s.message, m.sender_id === user.id ? s.sent : s.received]}>
                 <Text style={s.messageText}>{m.body}</Text>
-                {!!(m as any).warning && <Text style={s.warning}>⚠️ {(m as any).warning}</Text>}
+                {!!(m as any).warning && <Text style={s.warning}>{(m as any).warning}</Text>}
                 <Text style={s.small}>
                   {new Date(m.created_at).toLocaleTimeString([], {
                     hour: '2-digit',
                     minute: '2-digit',
                   })}
                   {m.sender_id === user.id
-                    ? peerReadAt && new Date(peerReadAt) >= new Date(m.created_at)
-                      ? ' · Read'
-                      : ' · Delivered'
+                    ? m.pending
+                      ? ' · Sending…'
+                      : peerReadAt && new Date(peerReadAt) >= new Date(m.created_at)
+                        ? ' · Read'
+                        : ' · Delivered'
                     : ''}
                 </Text>
               </View>
@@ -193,6 +241,36 @@ export default function CommunityScreen({
             </Text>
           ) : (
             <>
+              {/* One tap fills a common question or answer; it can still be edited before sending. */}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 8 }}
+              >
+                {(c?.seller_id === user.id
+                  ? [
+                      'Yes, it’s available.',
+                      'I can deliver today.',
+                      'It’s ready for pickup.',
+                      'Sorry, it’s sold out.',
+                    ]
+                  : [
+                      'Is this still available?',
+                      'What’s your best price?',
+                      'Can you deliver to me?',
+                      'When can I pick it up?',
+                    ]
+                ).map((q) => (
+                  <Pressable
+                    key={q}
+                    accessibilityRole="button"
+                    onPress={() => setText(q)}
+                    style={s.quick}
+                  >
+                    <Text style={s.quickText}>{q}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
               <TextInput
                 accessibilityLabel="Message"
                 style={s.input}
@@ -205,17 +283,38 @@ export default function CommunityScreen({
               <Pressable
                 style={s.button}
                 disabled={busy || !text.trim()}
-                onPress={() =>
-                  void run(async () => {
-                    await request('post', '/conversations/{id}/messages', {
-                      params: { id: selected },
-                      body: { body: text },
-                    });
-                    setText('');
+                onPress={() => {
+                  // Shows straight away as "Sending…"; on failure the text comes back to edit.
+                  const body = text,
+                    id = `pending-${Date.now()}`;
+                  setText('');
+                  haptic('light');
+                  setMessages((all) => [
+                    ...all,
+                    {
+                      id,
+                      pending: true,
+                      body,
+                      sender_id: user.id,
+                      created_at: new Date().toISOString(),
+                    },
+                  ]);
+                  void request('post', '/conversations/{id}/messages', {
+                    params: { id: selected },
+                    body: { body },
                   })
-                }
+                    .then(() => {
+                      setMessages((all) => all.filter((x) => x.id !== id));
+                      return load();
+                    })
+                    .catch((e: Error) => {
+                      setMessages((all) => all.filter((x) => x.id !== id));
+                      setText(body);
+                      setError(e.message);
+                    });
+                }}
               >
-                <Text style={s.buttonText}>{busy ? 'Sending…' : 'Send message →'}</Text>
+                <Text style={s.buttonText}>Send message</Text>
               </Pressable>
             </>
           )}
@@ -277,7 +376,8 @@ export default function CommunityScreen({
         </>
       ) : (
         <>
-          {conversations.length === 0 && (
+          {!loaded && <SkeletonRows rows={4} />}
+          {loaded && conversations.length === 0 && (
             <View style={s.card}>
               <Text style={s.bold}>Start a local conversation</Text>
               <Text style={s.body}>
@@ -312,6 +412,16 @@ export default function CommunityScreen({
   );
 }
 const s = StyleSheet.create({
+  productThumb: { width: 52, height: 52, borderRadius: 10, backgroundColor: '#eef7f2' },
+  quick: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#bfe0cd',
+    backgroundColor: '#f4fbf7',
+  },
+  quickText: { color: '#1c4430', fontSize: 13, fontWeight: '600' },
   warning: {
     fontSize: 12,
     lineHeight: 17,

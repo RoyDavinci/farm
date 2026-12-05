@@ -1,9 +1,19 @@
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import type { Tab } from './AppContext';
+import { CartCount, useCartTarget } from './cartFeedback';
 import Icon, { type IconName } from './Icon';
 import { useI18n } from './i18n';
 import { Brand } from './ui';
+import { NavSlotHost } from './navSlot';
 
 /** Items in the profile menu (the phone's More sheet). */
 const menu: {
@@ -38,6 +48,7 @@ export default function DesktopNav({
   initial,
   onUpdates,
   updatesOpen,
+  onSignIn,
 }: {
   tab: Tab;
   onNavigate: (tab: Tab) => void;
@@ -54,8 +65,13 @@ export default function DesktopNav({
   initial: string;
   onUpdates: () => void;
   updatesOpen: boolean;
+  /** Signed out: a Sign in button replaces the profile menu. */
+  onSignIn?: () => void;
 }) {
   const { t } = useI18n();
+  const cartIcon = useCartTarget();
+  // Smaller computer screens: links show their icon only (names stay for screen readers).
+  const compact = useWindowDimensions().width < 1280;
   const [text, setText] = useState(query),
     [open, setOpen] = useState<'' | 'categories' | 'profile'>('');
   // Follow the search when it changes elsewhere (Back, a link, clearing it on the page).
@@ -78,19 +94,24 @@ export default function DesktopNav({
       accessibilityLabel={badge ? `${label}, ${badge} new` : label}
       accessibilityState={{ selected: active }}
       onPress={() => go(to)}
+      ref={to === 'Cart' ? cartIcon : undefined}
       style={({ hovered }: any) => [styles.link, hovered && styles.hover, active && styles.active]}
     >
       <Icon name={icon} size={20} color={active ? '#1f754a' : '#2c4d3c'} />
-      <Text style={[styles.linkText, active && styles.activeText]}>{label}</Text>
-      {badge > 0 && (
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>{badge > 99 ? '99+' : badge}</Text>
-        </View>
+      {!compact && <Text style={[styles.linkText, active && styles.activeText]}>{label}</Text>}
+      {to === 'Cart' ? (
+        <CartCount count={badge} style={styles.badge} textStyle={styles.badgeText} />
+      ) : (
+        badge > 0 && (
+          <View style={styles.badge}>
+            <Text style={styles.badgeText}>{badge > 99 ? '99+' : badge}</Text>
+          </View>
+        )
       )}
     </Pressable>
   );
   return (
-    <View style={styles.wrap}>
+    <View style={styles.wrap} {...({ role: 'navigation', 'aria-label': 'Main' } as any)}>
       <View style={styles.bar}>
         <Pressable
           accessibilityRole="link"
@@ -138,6 +159,7 @@ export default function DesktopNav({
             </View>
           )}
         </View>
+        <NavSlotHost />
         <View style={styles.search} {...({ dataSet: { focusring: 'pill' } } as any)}>
           <Icon name="search" size={20} color="#4a6858" />
           <TextInput
@@ -200,41 +222,55 @@ export default function DesktopNav({
               </View>
             )}
           </Pressable>
-          <View style={styles.menuAnchor}>
+          {onSignIn ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Your account and more"
-              accessibilityState={{ expanded: open === 'profile' }}
-              onPress={() => setOpen(open === 'profile' ? '' : 'profile')}
-              style={({ hovered }: any) => [styles.avatar, hovered && { opacity: 0.85 }]}
+              onPress={onSignIn}
+              style={({ hovered }: any) => [
+                styles.searchGo,
+                { marginLeft: 6, height: 40, borderRadius: 20 },
+                hovered && { backgroundColor: '#175c3a' },
+              ]}
             >
-              <Text style={styles.avatarText}>{initial}</Text>
+              <Text style={styles.searchGoText}>Sign in</Text>
             </Pressable>
-            {open === 'profile' && (
-              <View style={[styles.dropdown, styles.profile]} accessibilityRole="menu">
-                {menu
-                  .filter((m) => !hidden.includes(m.tab))
-                  .map((m) => (
-                    <Pressable
-                      key={m.tab}
-                      accessibilityRole="menuitem"
-                      onPress={() => go(m.tab)}
-                      style={({ hovered }: any) => [
-                        styles.menuItem,
-                        hovered && styles.hover,
-                        tab === m.tab && styles.active,
-                      ]}
-                    >
-                      <Icon name={m.icon} size={20} />
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.itemText}>{t(`tab.${m.tab}`)}</Text>
-                        <Text style={styles.itemSub}>{t(`nav.${m.tab}`)}</Text>
-                      </View>
-                    </Pressable>
-                  ))}
-              </View>
-            )}
-          </View>
+          ) : (
+            <View style={styles.menuAnchor}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Your account and more"
+                accessibilityState={{ expanded: open === 'profile' }}
+                onPress={() => setOpen(open === 'profile' ? '' : 'profile')}
+                style={({ hovered }: any) => [styles.avatar, hovered && { opacity: 0.85 }]}
+              >
+                <Text style={styles.avatarText}>{initial}</Text>
+              </Pressable>
+              {open === 'profile' && (
+                <View style={[styles.dropdown, styles.profile]} accessibilityRole="menu">
+                  {menu
+                    .filter((m) => !hidden.includes(m.tab))
+                    .map((m) => (
+                      <Pressable
+                        key={m.tab}
+                        accessibilityRole="menuitem"
+                        onPress={() => go(m.tab)}
+                        style={({ hovered }: any) => [
+                          styles.menuItem,
+                          hovered && styles.hover,
+                          tab === m.tab && styles.active,
+                        ]}
+                      >
+                        <Icon name={m.icon} size={20} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.itemText}>{t(`tab.${m.tab}`)}</Text>
+                          <Text style={styles.itemSub}>{t(`nav.${m.tab}`)}</Text>
+                        </View>
+                      </Pressable>
+                    ))}
+                </View>
+              )}
+            </View>
+          )}
         </View>
       </View>
       {/* Clicking anywhere else closes an open menu. */}
@@ -295,7 +331,7 @@ const styles = StyleSheet.create({
   badgeText: { color: '#fff', fontSize: 11, fontWeight: '800' },
   search: {
     flex: 1,
-    minWidth: 240,
+    minWidth: 180,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,

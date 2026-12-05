@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import { money, type Listing } from '@ahia/shared';
 import { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -128,7 +129,7 @@ export default function RequestForm({
     const n = sent.sellers.length;
     return (
       <View style={s.locationBox}>
-        <Text style={s.bold}>{n ? '✅ Request sent' : '📣 Request posted'}</Text>
+        <Text style={s.bold}>{n ? 'Request sent' : 'Request posted'}</Text>
         <Text style={s.small}>
           {n
             ? `We alerted ${n} seller${n === 1 ? '' : 's'}${
@@ -147,7 +148,7 @@ export default function RequestForm({
         )}
         {sent.sellers.slice(0, 5).map((x: any) => (
           <Text key={x.seller_id} style={s.small}>
-            • {x.verified ? '✅ ' : ''}
+            • {x.verified ? '✓ ' : ''}
             {x.business_name} · {x.reason}
           </Text>
         ))}
@@ -164,7 +165,7 @@ export default function RequestForm({
             {featureOn(settings, 'shopping') && (
               <Button
                 secondary
-                title="🛵 Have a rider find and buy it"
+                title="Have a rider find and buy it"
                 onPress={() => {
                   onDone?.();
                   setTab('Riders');
@@ -182,7 +183,7 @@ export default function RequestForm({
 
   return (
     <View style={s.locationBox}>
-      <Text style={s.bold}>🙋 Ask for anything</Text>
+      <Text style={s.bold}>Ask for anything</Text>
       <Text style={s.small}>
         Can’t find it? Phones, clothes, food, car parts, furniture, baby things: tell sellers what
         you want. They quote, you choose.
@@ -217,7 +218,7 @@ export default function RequestForm({
                 />
               ) : (
                 <View style={[styles.matchPhoto, styles.matchEmpty]}>
-                  <Text>🛍️</Text>
+                  <Icon name="basket" size={20} />
                 </View>
               )}
               <View style={{ flex: 1 }}>
@@ -314,7 +315,7 @@ export default function RequestForm({
       <Text style={s.small}>Where are you? Sellers around you are asked first.</Text>
       <Button
         secondary
-        title={point ? '📍 Location set · use my location again' : '📍 Use my location'}
+        title={point ? 'Location set · use my location again' : 'Use my location'}
         disabled={busy}
         onPress={() => void run(async () => setPoint(await currentPosition()))}
       />

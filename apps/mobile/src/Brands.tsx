@@ -670,7 +670,7 @@ export function BrandInvitations() {
     }, done);
   return (
     <View style={s.orderCard}>
-      <Text style={s.cardTitle}>🏷️ Brands</Text>
+      <Text style={s.cardTitle}>Brands</Text>
       {pending.map((r) => (
         <View key={r.id} style={s.locationBox}>
           <Text style={s.bold}>

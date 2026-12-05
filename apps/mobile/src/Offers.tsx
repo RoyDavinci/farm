@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import { money } from '@ahia/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -20,10 +21,10 @@ export function OffersPanel() {
   }, []);
   if (!data) return null;
   const rails: [string, string, any[]][] = [
-    ['⏰ Today only', 'Ends at midnight', data.today],
-    ['📅 This week', 'Weekly offers', data.week],
-    ['🥬 Fresh produce offers', 'From the market', data.fresh],
-    ['📦 Wholesale discounts', 'Buy more, pay less', data.wholesale],
+    ['Today only', 'Ends at midnight', data.today],
+    ['This week', 'Weekly offers', data.week],
+    ['Fresh produce offers', 'From the market', data.fresh],
+    ['Wholesale discounts', 'Buy more, pay less', data.wholesale],
   ];
   if (rails.every(([, , items]) => !items.length)) return null;
   return (
@@ -52,7 +53,7 @@ export function OffersPanel() {
                     <Image source={{ uri: o.image_url }} style={styles.photo} />
                   ) : (
                     <View style={[styles.photo, styles.noPhoto]}>
-                      <Text style={{ fontSize: 28 }}>🛍️</Text>
+                      <Icon name="basket" size={28} />
                     </View>
                   )}
                   <Text style={styles.badge}>−{o.off_pct}%</Text>
@@ -74,7 +75,7 @@ export function OffersPanel() {
                     </Text>
                   )}
                   <Text numberOfLines={1} style={s.small}>
-                    {o.verified ? '✅ ' : ''}
+                    {o.verified ? '✓ ' : ''}
                     {o.business_name}
                   </Text>
                 </Pressable>
@@ -183,11 +184,11 @@ function GroupChat({
     return () => clearInterval(t);
   }, [open, load]);
   if (!open)
-    return <Button secondary title="💬 Group chat" onPress={() => setOpen(true)} disabled={busy} />;
+    return <Button secondary title="Group chat" onPress={() => setOpen(true)} disabled={busy} />;
   return (
     <View style={styles.chat}>
       <View style={s.rowBetween}>
-        <Text style={s.bold}>💬 Group chat</Text>
+        <Text style={s.bold}>Group chat</Text>
         <Pressable accessibilityRole="button" onPress={() => setOpen(false)}>
           <Text style={styles.membersToggle}>Close</Text>
         </Pressable>
@@ -209,7 +210,7 @@ function GroupChat({
               })}
             </Text>
             <Text style={s.body}>{m.body}</Text>
-            {!!m.warning && <Text style={styles.warning}>⚠️ {m.warning}</Text>}
+            {!!m.warning && <Text style={styles.warning}>{m.warning}</Text>}
             {!m.you && (
               <Pressable
                 accessibilityRole="button"
@@ -278,7 +279,7 @@ export function GroupCard({
   return (
     <View style={styles.group}>
       <View style={s.rowBetween}>
-        <Text style={[s.bold, { flex: 1 }]}>👥 {g.title}</Text>
+        <Text style={[s.bold, { flex: 1 }]}>{g.title}</Text>
         <Text style={styles.badge}>−{g.discount_pct}%</Text>
       </View>
       <Text style={s.small}>
@@ -400,7 +401,7 @@ export function GroupBuysPanel({ query }: { query?: string }) {
   return (
     <View style={{ gap: 10 }}>
       <View style={s.rowBetween}>
-        <Text style={s.sectionTitle}>👥 Group buys</Text>
+        <Text style={s.sectionTitle}>Group buys</Text>
         <Text style={s.small}>Share it, save 1–3%</Text>
       </View>
       {live.map((g) => (
@@ -669,7 +670,7 @@ export function GroupFinder({ point }: { point?: { latitude: number; longitude: 
   return (
     <View style={{ gap: 10 }}>
       <View style={s.locationBox}>
-        <Text style={s.bold}>👥 What do you want to buy together?</Text>
+        <Text style={s.bold}>What do you want to buy together?</Text>
         <Text style={s.small}>
           Search, pick a good seller, then start a group or join one. Everyone pays their share,
           held safely until the group fills; Ahia takes 1–3% off.
@@ -727,7 +728,7 @@ export function GroupFinder({ point }: { point?: { latitude: number; longitude: 
                     <Image source={{ uri: r.image_url }} style={styles.optionPhoto} />
                   ) : (
                     <View style={[styles.optionPhoto, styles.noPhoto]}>
-                      <Text>🛍️</Text>
+                      <Icon name="basket" size={20} />
                     </View>
                   )}
                   <View style={{ flex: 1, gap: 1 }}>
@@ -735,12 +736,12 @@ export function GroupFinder({ point }: { point?: { latitude: number; longitude: 
                       {r.title}
                     </Text>
                     <Text style={s.small} numberOfLines={1}>
-                      {money(r.price_kobo)}/{r.unit} · {r.verified ? '✅ ' : ''}
+                      {money(r.price_kobo)}/{r.unit} · {r.verified ? '✓ ' : ''}
                       {r.business_name}
                       {r.area ? `, ${r.area}` : ''}
                     </Text>
                     <Text style={s.fine} numberOfLines={1}>
-                      {i === 0 ? '⭐ Best match · ' : ''}
+                      {i === 0 ? 'Best match · ' : ''}
                       {r.reason}
                     </Text>
                   </View>
@@ -758,7 +759,7 @@ export function GroupFinder({ point }: { point?: { latitude: number; longitude: 
           <View style={{ gap: 6 }}>
             <View style={s.rowBetween}>
               <Text style={[s.small, { flex: 1 }]}>
-                {picked.title} from {picked.verified ? '✅ ' : ''}
+                {picked.title} from {picked.verified ? '✓ ' : ''}
                 {picked.business_name} · {picked.reason}
               </Text>
               <Pressable onPress={() => setPicked(null)}>
@@ -800,7 +801,7 @@ export function GroupBuyFocus({ groupId, onBack }: { groupId: string; onBack: ()
   return (
     <View style={{ gap: 14 }}>
       <Back onPress={onBack} />
-      <Text style={s.heading}>👥 Group buy</Text>
+      <Text style={s.heading}>Group buy</Text>
       {!!error && <Text style={s.body}>{error}</Text>}
       {!g && !error && <Text style={s.small}>Opening the group…</Text>}
       {g && (

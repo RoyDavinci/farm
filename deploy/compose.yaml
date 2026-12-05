@@ -67,7 +67,12 @@ services:
     environment:
       RUN_WORKERS: 'false'
       GIT_COMMIT: ${RELEASE:?}
-    volumes: [uploads:/app/apps/api/.data]
+      WEB_INDEX_HTML: /srv/sites/web/index.html
+    volumes:
+      - uploads:/app/apps/api/.data
+      # The web app's index.html, for product and shop link previews (routes/share.routes.ts).
+      # The parent folder: deploys empty and refill sites/ in place, never replacing it.
+      - ./sites:/srv/sites:ro
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_started }

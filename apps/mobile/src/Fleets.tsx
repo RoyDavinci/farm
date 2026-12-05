@@ -43,7 +43,7 @@ export function FleetOwnerPanel() {
   if (!f)
     return (
       <View style={s.orderCard}>
-        <Text style={s.cardTitle}>🛵 Run a delivery company?</Text>
+        <Text style={s.cardTitle}>Run a delivery company?</Text>
         <Text style={s.small}>
           Register your fleet, bring your riders onto Ahia and see their jobs and earnings in one
           place. Each rider still verifies their own licence and ID.
@@ -81,7 +81,7 @@ export function FleetOwnerPanel() {
   return (
     <View style={s.orderCard}>
       <View style={s.rowBetween}>
-        <Text style={[s.cardTitle, { flex: 1 }]}>🛵 {f.name}</Text>
+        <Text style={[s.cardTitle, { flex: 1 }]}>{f.name}</Text>
         <Badge status={f.status} />
       </View>
       {f.status === 'PENDING' && (
@@ -171,7 +171,7 @@ export function FleetOwnerPanel() {
             <View key={m.id} style={s.locationBox}>
               <View style={s.rowBetween}>
                 <Text style={[s.bold, { flex: 1 }]}>
-                  {m.online && m.status === 'ACTIVE' ? '🟢 ' : '⚪ '}
+                  {m.online && m.status === 'ACTIVE' ? '' : '⚪ '}
                   {m.name}
                 </Text>
                 {m.status === 'PAUSED' && <Text style={styles.offDuty}>Off duty</Text>}
@@ -186,7 +186,7 @@ export function FleetOwnerPanel() {
                 {m.online ? 'Online' : `Last seen ${ago(m.last_seen)}`} · {m.jobs_30d} jobs,{' '}
                 {money(m.fares_30d_kobo)} in fares (30 days)
                 {m.strikes_30d
-                  ? ` · ⚠️ ${m.strikes_30d} cancellation${m.strikes_30d === 1 ? '' : 's'}`
+                  ? ` · ${m.strikes_30d} cancellation${m.strikes_30d === 1 ? '' : 's'}`
                   : ''}
               </Text>
               {m.rider_status !== 'APPROVED' && (
@@ -406,7 +406,7 @@ export function RiderFleetPanel() {
     }, done);
   return (
     <View style={s.orderCard}>
-      <Text style={s.cardTitle}>🏢 Your fleet</Text>
+      <Text style={s.cardTitle}>Your fleet</Text>
       {data.current ? (
         <>
           <Text style={s.body}>

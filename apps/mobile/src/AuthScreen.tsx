@@ -24,7 +24,17 @@ const loginId = (v: string) => {
   const p = t.replace(/[\s()-]/g, '');
   return /^0\d{10}$/.test(p) ? `+234${p.slice(1)}` : /^234\d{10}$/.test(p) ? `+${p}` : p;
 };
-export default function AuthScreen({ onSignedIn }: { onSignedIn: (user: any) => Promise<void> }) {
+export default function AuthScreen({
+  onSignedIn,
+  onCancel,
+  reason,
+}: {
+  onSignedIn: (user: any) => Promise<void>;
+  /** Back to browsing as a guest. */
+  onCancel?: () => void;
+  /** Why sign-in is needed now (e.g. to book). */
+  reason?: string;
+}) {
   const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login'),
     [challenge, setChallenge] = useState<any>(null),
     [form, setForm] = useState({ name: '', phone: '', email: '', password: '' }),
@@ -149,7 +159,27 @@ export default function AuthScreen({ onSignedIn }: { onSignedIn: (user: any) => 
   return (
     <SafeAreaView style={s.safe}>
       <KeyboardScroll style={{ flex: 1 }} contentContainerStyle={s.content}>
-        <Brand size={34} />
+        <View
+          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+        >
+          <Brand size={34} />
+          {onCancel && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={onCancel}
+              style={{ paddingVertical: 10, paddingHorizontal: 12 }}
+            >
+              <Text style={{ color: '#1f754a', fontWeight: '700', fontSize: 15 }}>
+                Keep browsing
+              </Text>
+            </Pressable>
+          )}
+        </View>
+        {!!reason && !challenge && (
+          <View style={{ backgroundColor: '#eef7f2', borderRadius: 12, padding: 12 }}>
+            <Text style={{ color: '#18432e', fontSize: 14, fontWeight: '600' }}>{reason}</Text>
+          </View>
+        )}
         <View style={s.hero}>
           <Text style={s.eyebrow}>BUY, SELL & DELIVER ACROSS NIGERIA</Text>
           <Text style={s.heading}>
@@ -311,7 +341,7 @@ export default function AuthScreen({ onSignedIn }: { onSignedIn: (user: any) => 
                     )
                   }
                 >
-                  <Text style={s.buttonText}>👆 Sign in as {fingerprint.name}</Text>
+                  <Text style={s.buttonText}>Sign in as {fingerprint.name}</Text>
                 </Pressable>
                 <Text style={[s.pinNote, { textAlign: 'center' }]}>
                   or use your email or phone and password
@@ -389,7 +419,7 @@ export default function AuthScreen({ onSignedIn }: { onSignedIn: (user: any) => 
                 })}
                 {!!inviter && (
                   <Text style={s.pinNote}>
-                    🎁 Invited by {inviter}. You both get a reward after your first order.
+                    Invited by {inviter}. You both get a reward after your first order.
                   </Text>
                 )}
               </>

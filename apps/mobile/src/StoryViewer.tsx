@@ -171,7 +171,7 @@ export default function StoryViewer({
       const c = await request('post', '/conversations', { body: { listing_id: story.listing_id } });
       await request('post', '/conversations/{id}/messages', {
         params: { id: c.id },
-        body: { body: `↩ Replying to your status about ${story.title}:\n${text.trim()}` },
+        body: { body: `Replying to your status about ${story.title}:\n${text.trim()}` },
       });
       setReply('');
       setTyping(false);
@@ -303,7 +303,7 @@ export default function StoryViewer({
                       }}
                       style={styles.deleteChip}
                     >
-                      <Text style={styles.deleteChipText}>🗑 Delete</Text>
+                      <Text style={styles.deleteChipText}>Delete</Text>
                     </Pressable>
                   )}
                   <Pressable
@@ -332,7 +332,7 @@ export default function StoryViewer({
                       }}
                     >
                       <Text style={[styles.menuItem, { color: '#f0a090' }]}>
-                        🗑 Delete this status
+                        Delete this status
                       </Text>
                     </Pressable>
                   </View>
@@ -444,7 +444,7 @@ export default function StoryViewer({
                         {(likes[story.id]?.liked ?? story.liked) ? '♥' : '♡'}{' '}
                         {likes[story.id]?.count ?? story.like_count}
                       </Text>
-                      <Text style={styles.viewText}>👁 {story.view_count}</Text>
+                      <Text style={styles.viewText}>{story.view_count}</Text>
                     </Pressable>
                     <View style={styles.cta}>
                       <Text style={styles.ctaText}>View product</Text>
@@ -459,19 +459,17 @@ export default function StoryViewer({
                     keyboardShouldPersistTaps="handled"
                   >
                     {!typing &&
-                      ['Is this available? 🙋', 'How much last price?', 'I want this 👍'].map(
-                        (q) => (
-                          <Pressable
-                            key={q}
-                            accessibilityRole="button"
-                            style={styles.quick}
-                            disabled={busy}
-                            onPress={() => void sendReply(q)}
-                          >
-                            <Text style={styles.quickText}>{q}</Text>
-                          </Pressable>
-                        ),
-                      )}
+                      ['Is this available?', 'How much last price?', 'I want this'].map((q) => (
+                        <Pressable
+                          key={q}
+                          accessibilityRole="button"
+                          style={styles.quick}
+                          disabled={busy}
+                          onPress={() => void sendReply(q)}
+                        >
+                          <Text style={styles.quickText}>{q}</Text>
+                        </Pressable>
+                      ))}
                   </ScrollView>
                 )}
                 {!reporting && !mine && (

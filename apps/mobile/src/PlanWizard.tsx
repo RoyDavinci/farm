@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import { money } from '@ahia/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -30,9 +31,9 @@ const DAYS = [
   ['SUN', 'S'],
 ];
 const QUALITY = [
-  { id: 'BASIC', icon: '🪙', label: 'planner.basic', hint: 'planner.basicHint' },
-  { id: 'STANDARD', icon: '⭐', label: 'planner.standard', hint: 'planner.standardHint' },
-  { id: 'PREMIUM', icon: '💎', label: 'planner.premium', hint: 'planner.premiumHint' },
+  { id: 'BASIC', icon: '', label: 'planner.basic', hint: 'planner.basicHint' },
+  { id: 'STANDARD', icon: '', label: 'planner.standard', hint: 'planner.standardHint' },
+  { id: 'PREMIUM', icon: '', label: 'planner.premium', hint: 'planner.premiumHint' },
 ] as const;
 
 type Answers = Record<string, any>;
@@ -584,9 +585,9 @@ function BudgetStep({
           <Text style={styles.label}>
             {preview.fits
               ? spare > 0
-                ? `👍 ${t('planner.roomToSpare', { amount: money(spare) })}`
-                : `👍 ${t('planner.onBudget')}`
-              : `⚠️ ${t('planner.short', { amount: money(preview.total_kobo - value) })}`}
+                ? `${t('planner.roomToSpare', { amount: money(spare) })}`
+                : `${t('planner.onBudget')}`
+              : `${t('planner.short', { amount: money(preview.total_kobo - value) })}`}
           </Text>
           <Text style={styles.small}>
             {preview.fits && preview.full_kobo > value
@@ -607,7 +608,7 @@ function BudgetStep({
           </View>
           {preview.market_count > 0 && (
             <Text style={styles.small}>
-              🏷️ {t('planner.marketPrices', { n: preview.market_count })}
+              {t('planner.marketPrices', { n: preview.market_count })}
             </Text>
           )}
         </View>
@@ -685,7 +686,7 @@ function Building({ meals }: { meals: boolean }) {
   }, [lines.length]);
   return (
     <View style={styles.building}>
-      <Text style={{ fontSize: 54 }}>{meals ? '🍲' : '🛍️'}</Text>
+      <Icon name={meals ? 'pot' : 'basket'} size={54} />
       <Text style={styles.question}>{t('planner.building')}</Text>
       <View style={{ gap: 10, alignSelf: 'stretch' }}>
         {lines.map((l, i) => (

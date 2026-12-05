@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import { money } from '@ahia/shared';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -152,7 +153,7 @@ export default function CatalogueAdd({ onDone }: { onDone: () => void }) {
                   <Image source={{ uri: p.photo }} style={styles.photo} />
                 ) : (
                   <View style={[styles.photo, styles.noPhoto]}>
-                    <Text style={{ fontSize: 18 }}>📦</Text>
+                    <Icon name="package" size={18} />
                   </View>
                 )}
                 <View style={{ flex: 1 }}>

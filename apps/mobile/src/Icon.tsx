@@ -47,6 +47,25 @@ const paths = {
   car: 'M3 16h2m4 0h6m4 0h2M5 12l3-6h8l3 6M3 12h18v6H3zM8 6V4h8v2',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   clock: 'M12 7v5l3 2',
+  leaf: 'M5 19C5 10 11 5 20 4c0 9-5 15-14 15zM5 19l8-8',
+  phone: 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2',
+  shirt: 'M8 4 4 7l2 4 2-1v10h8V10l2 1 2-4-4-3c-.5 1.5-2 2.5-4 2.5S8.5 5.5 8 4z',
+  hammer: 'M14 6l4 4M4 20l9-9M12 4l3-1 6 6-1 3-2-2-3 1-3-3 1-3z',
+  book: 'M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19',
+  sofa: 'M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3M3 11a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v6H3zM5 17v2M19 17v2',
+  smile: 'M9 10h.01M15 10h.01M8.5 14.5a4.5 4.5 0 0 0 7 0',
+  bottle: 'M10 3h4v3l2 3v11a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V9l2-3zM8 13h8',
+  egg: 'M12 21c-4 0-6.5-3-6.5-7S8.5 3 12 3s6.5 7 6.5 11-2.5 7-6.5 7z',
+  basket: 'M3 10h18l-2 10H5zM7 10l4-6M17 10l-4-6M9 14v3M15 14v3',
+  pot: 'M4 10h16v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM2 10h20M9 6c0-1 1-1 1-2M14 6c0-1 1-1 1-2',
+  party: 'M4 20 8 8l8 8zM14 4l1 2M19 5l-2 2M20 10l-2-.5M11 3v2',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+  alert: 'M12 4 2.5 20h19zM12 10v4M12 17h.01',
+  megaphone: 'M3 10v4h3l7 4V6L6 10zM16 9a3 3 0 0 1 0 6M19 7a6 6 0 0 1 0 10',
+  card: 'M3 6h18v12H3zM3 10h18M7 15h3',
+  camera: 'M4 8h3l2-3h6l2 3h3v11H4z',
+  image: 'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15 9h.01',
+  gift: 'M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-1-3-5-4-5-1 0 1 1 1 5 1zm0 0c1-3 5-4 5-1 0 1-1 1-5 1',
 } as const;
 
 export type IconName = keyof typeof paths;
@@ -56,18 +75,21 @@ export default function Icon({
   size = 22,
   color = '#1f754a',
   strokeWidth = 1.8,
+  fill = 'none',
 }: {
   name: IconName;
   size?: number;
   color?: string;
   strokeWidth?: number;
+  /** Filled shapes (a saved heart, a rated star). */
+  fill?: string;
 }) {
   return (
     <Svg
       width={size}
       height={size}
       viewBox="0 0 24 24"
-      fill="none"
+      fill={fill}
       stroke={color}
       strokeWidth={strokeWidth}
       strokeLinecap="round"
@@ -76,7 +98,8 @@ export default function Icon({
     >
       {name === 'search' && <Circle cx={11} cy={11} r={6.5} />}
       {name === 'pin' && <Circle cx={12} cy={9.5} r={2.5} />}
-      {name === 'clock' && <Circle cx={12} cy={12} r={9} />}
+      {(name === 'clock' || name === 'smile') && <Circle cx={12} cy={12} r={9} />}
+      {name === 'camera' && <Circle cx={12} cy={13} r={3.5} />}
       {name === 'cart' && (
         <>
           <Circle cx={9} cy={19.5} r={1.3} />

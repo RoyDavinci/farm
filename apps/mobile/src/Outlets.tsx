@@ -49,7 +49,7 @@ export default function OutletsPanel({ listings }: { listings: Listing[] }) {
     <View style={s.orderCard}>
       <Button
         secondary
-        title={open ? 'Close outlets' : '🏬 Outlets and warehouses'}
+        title={open ? 'Close outlets' : 'Outlets and warehouses'}
         onPress={() => setOpen(!open)}
       />
       {open && (

@@ -21,7 +21,7 @@ export function MessageButton({ booking: b, isSeller }: { booking: Booking; isSe
         })
       }
     >
-      <Text style={s.chatText}>💬 Message the {isSeller ? 'buyer' : 'seller'}</Text>
+      <Text style={s.chatText}>Message the {isSeller ? 'buyer' : 'seller'}</Text>
     </Pressable>
   );
 }
@@ -93,7 +93,7 @@ export default function BookingSupport({
               : b.dispute_status
                 ? 'View support case'
                 : !isSeller && b.status === 'COMPLETED'
-                  ? '⚠️ Problem with what you received? Make a complaint'
+                  ? 'Problem with what you received? Make a complaint'
                   : 'Need help with this booking?'}
           </Text>
         </Pressable>

@@ -2,6 +2,7 @@ import { statusLabel } from '@ahia/shared';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
+  ActivityIndicator,
   Animated,
   Easing,
   Image,
@@ -15,6 +16,8 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import Icon, { type IconName } from './Icon';
+import { reduceMotion } from './motion';
 
 const nativeDriver = Platform.OS !== 'web';
 
@@ -170,26 +173,32 @@ export function useLayout() {
 }
 
 export const categories = ['All', 'Vegetables', 'Fruit', 'Grains', 'Tubers', 'Livestock', 'Other'];
-export const produceIcon = (category: string) =>
-  ({
-    Vegetables: '🥬',
-    Fruit: '🍌',
-    Grains: '🌽',
-    Tubers: '🥔',
-    Livestock: '🥚',
-    'Phones & electronics': '📱',
-    'Auto & spare parts': '🚗',
-    'Baby & kids': '🧸',
-    'Food & groceries': '🛒',
-    'Sports & hobbies': '⚽',
-    'Tools & building materials': '🔨',
-    'Fashion & accessories': '👕',
-    'Home & kitchen': '🏠',
-    Furniture: '🪑',
-    'Beauty & personal care': '🧴',
-    'Books & stationery': '📚',
-    Other: '📦',
-  })[category] || '📦';
+/** A line icon for a category: shown where a product has no photo yet. */
+export const produceIcon = (category: string): IconName =>
+  (
+    ({
+      Vegetables: 'leaf',
+      Fruit: 'leaf',
+      Grains: 'leaf',
+      Tubers: 'leaf',
+      Livestock: 'egg',
+      'Phones & electronics': 'phone',
+      'Auto & spare parts': 'car',
+      'Baby & kids': 'smile',
+      'Food & groceries': 'basket',
+      'Sports & hobbies': 'star',
+      'Tools & building materials': 'hammer',
+      'Fashion & accessories': 'shirt',
+      'Home & kitchen': 'home',
+      Furniture: 'sofa',
+      'Beauty & personal care': 'bottle',
+      'Books & stationery': 'book',
+      Other: 'package',
+    }) as Record<string, IconName>
+  )[category] || 'package';
+export function ProduceIcon({ category, size = 40 }: { category: string; size?: number }) {
+  return <Icon name={produceIcon(category)} size={size} color="#2f8a5c" strokeWidth={1.5} />;
+}
 export function Field({ label, required, hint, ...props }: any) {
   // The visible label is also the field's accessible name, so screen readers announce it.
   const name = `${label}${required ? ', required' : ''}`;
@@ -335,16 +344,117 @@ export function Select({
   );
 }
 
+/**
+ * A photo that fades in once loaded, over a soft placeholder (a blurred small copy when there is
+ * one, else the brand's pale green), instead of popping in. With "Reduce motion", no fade.
+ */
+export function FadeImage({
+  uri,
+  placeholder,
+  style,
+  resizeMode = 'cover',
+  accessibilityLabel,
+}: {
+  uri: string;
+  /** A small version (thumbnail) shown blurred until the full photo arrives. */
+  placeholder?: string | null;
+  style?: any;
+  resizeMode?: 'cover' | 'contain';
+  accessibilityLabel?: string;
+}) {
+  const opacity = useRef(new Animated.Value(0)).current;
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <View style={[style, { backgroundColor: '#eaf3ee', overflow: 'hidden' }]}>
+      {!!placeholder && placeholder !== uri && !loaded && (
+        <Image
+          source={{ uri: placeholder }}
+          blurRadius={8}
+          style={StyleSheet.absoluteFill}
+          resizeMode="cover"
+        />
+      )}
+      <Animated.Image
+        source={{ uri }}
+        accessibilityLabel={accessibilityLabel}
+        resizeMode={resizeMode}
+        onLoad={() => {
+          setLoaded(true);
+          Animated.timing(opacity, {
+            toValue: 1,
+            duration: reduceMotion() ? 0 : 260,
+            useNativeDriver: nativeDriver,
+          }).start();
+        }}
+        style={[StyleSheet.absoluteFill, { opacity }]}
+      />
+    </View>
+  );
+}
+
+/** Grey placeholder rows while a list loads, gently pulsing (still with "Reduce motion"). */
+export function SkeletonRows({ rows = 3, thumb = true }: { rows?: number; thumb?: boolean }) {
+  const pulse = useRef(new Animated.Value(0.55)).current;
+  useEffect(() => {
+    if (reduceMotion()) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 650, useNativeDriver: nativeDriver }),
+        Animated.timing(pulse, { toValue: 0.55, duration: 650, useNativeDriver: nativeDriver }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, []);
+  return (
+    <Animated.View
+      style={{ gap: 12, opacity: pulse }}
+      accessibilityLabel="Loading"
+      accessibilityRole="progressbar"
+    >
+      {Array.from({ length: rows }, (_, i) => (
+        <View key={i} style={sk.row}>
+          {thumb && <View style={sk.thumb} />}
+          <View style={{ flex: 1, gap: 8 }}>
+            <View style={[sk.bar, { width: `${70 - i * 8}%` }]} />
+            <View style={[sk.bar, { width: '40%', height: 10 }]} />
+          </View>
+        </View>
+      ))}
+    </Animated.View>
+  );
+}
+const sk = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    gap: 12,
+    alignItems: 'center',
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#e3eee8',
+    backgroundColor: '#fff',
+  },
+  thumb: { width: 48, height: 48, borderRadius: 10, backgroundColor: '#e6efea' },
+  bar: { height: 13, borderRadius: 6, backgroundColor: '#e6efea' },
+});
+
 export function Button({
   title,
   onPress,
   disabled,
   secondary,
+  loading,
+  done,
 }: {
   title: string;
   onPress: () => void;
   disabled?: boolean;
   secondary?: boolean;
+  /** Working: a spinner beside the title (the button is disabled meanwhile). */
+  loading?: boolean;
+  /** It worked: a tick beside the title, shown briefly before moving on. */
+  done?: boolean;
 }) {
   // A gentle spring: the button sinks slightly while pressed and settles back.
   const scale = useRef(new Animated.Value(1)).current;
@@ -362,16 +472,29 @@ export function Button({
         onPress={onPress}
         onPressIn={() => !disabled && spring(0.97)}
         onPressOut={() => spring(1)}
-        disabled={disabled}
+        disabled={disabled || loading || done}
+        accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
         style={({ pressed, hovered }: any) => [
           s.button,
+          (loading || done) && { flexDirection: 'row', justifyContent: 'center', gap: 8 },
           secondary && s.secondary,
           hovered && !disabled && (secondary ? s.secondaryHover : s.buttonHover),
-          disabled && s.buttonDisabled,
+          disabled && !loading && !done && s.buttonDisabled,
+          done && { backgroundColor: '#17643d' },
           pressed && { opacity: 0.9 },
         ]}
       >
-        <Text style={[s.buttonText, secondary && s.secondaryText, disabled && s.disabledText]}>
+        {loading && <ActivityIndicator size="small" color={secondary ? '#1f754a' : '#fff'} />}
+        {done && (
+          <Icon name="check" size={18} color={secondary ? '#1f754a' : '#fff'} strokeWidth={2.6} />
+        )}
+        <Text
+          style={[
+            s.buttonText,
+            secondary && s.secondaryText,
+            disabled && !loading && !done && s.disabledText,
+          ]}
+        >
           {title}
         </Text>
       </Pressable>
@@ -440,7 +563,7 @@ export function Alert({ text, error }: { text: string; error?: boolean }) {
 export function Empty({ title, text }: { title: string; text: string }) {
   return (
     <View style={s.empty}>
-      <Text style={s.emptyIcon}>♧</Text>
+      <Icon name="package" size={36} color="#2f8a5c" strokeWidth={1.5} />
       <Text style={s.sectionTitle}>{title}</Text>
       <Text style={[s.body, { textAlign: 'center' }]}>{text}</Text>
     </View>
@@ -511,11 +634,20 @@ export const s = StyleSheet.create({
     maxWidth: 130,
   },
   walletPillIcon: { fontSize: 16 },
+  signInPill: {
+    height: 40,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    backgroundColor: '#1f754a',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  signInText: { color: '#fff', fontWeight: '800', fontSize: 14 },
   walletPillText: { fontSize: 14, fontWeight: '700', color: '#18432e' },
   iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#f1f9f5',
@@ -634,6 +766,8 @@ export const s = StyleSheet.create({
   chip: {
     backgroundColor: '#fff',
     borderRadius: 20,
+    minHeight: 40,
+    justifyContent: 'center',
     paddingVertical: 9,
     paddingHorizontal: 14,
     borderWidth: 1,
