@@ -88,7 +88,9 @@ export default function BottomNavigation({
     [reducedMotion, setReducedMotion] = useState(false);
   const progress = useRef(new Animated.Value(0)).current;
   const closeButton = useRef<ComponentRef<typeof Pressable>>(null);
-  const moreActive = !primary.includes(tab);
+  // The cart lives inside Orders (its first tab), so Orders stays lit there.
+  const shown: Tab = tab === 'Cart' ? 'Bookings' : tab;
+  const moreActive = !primary.includes(shown);
   useEffect(() => {
     let mounted = true;
     void AccessibilityInfo.isReduceMotionEnabled().then((value) => {
@@ -122,14 +124,18 @@ export default function BottomNavigation({
     animation.start();
     return () => animation.stop();
   }, [visible, reducedMotion, progress]);
-  const dismiss = useCallback(() => {
+  // Closes the sheet; `then` runs once it's gone. Opening a screen only after the sheet has
+  // closed stops the same tap landing on the new screen too (it once pressed "Copy ID").
+  const dismiss = useCallback((then?: unknown) => {
     Animated.timing(progress, {
       toValue: 0,
       duration: reducedMotion ? 0 : 160,
       easing: Easing.out(Easing.quad),
       useNativeDriver: Platform.OS !== 'web',
     }).start(({ finished }) => {
-      if (finished) setVisible(false);
+      if (!finished) return;
+      setVisible(false);
+      if (typeof then === 'function') setTimeout(then as () => void, 0);
     });
   }, [progress, reducedMotion]);
   useEffect(() => {
@@ -148,20 +154,22 @@ export default function BottomNavigation({
             key={name}
             accessibilityRole="tab"
             accessibilityLabel={label(name)}
-            accessibilityState={{ selected: tab === name }}
+            accessibilityState={{ selected: shown === name }}
             onPress={() => onNavigate(name)}
             style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
           >
-            <View style={[styles.icon, tab === name && styles.selectedIcon]}>
-              <Icon name={name} active={tab === name} />
+            <View style={[styles.icon, shown === name && styles.selectedIcon]}>
+              <Icon name={name} active={shown === name} />
             </View>
-            <Text style={[styles.label, tab === name && styles.selectedLabel]}>{label(name)}</Text>
+            <Text style={[styles.label, shown === name && styles.selectedLabel]}>
+              {label(name)}
+            </Text>
             {!!badges[name] && (
               <View style={styles.badge}>
                 <Text style={styles.badgeText}>{badges[name]! > 99 ? '99+' : badges[name]}</Text>
               </View>
             )}
-            {tab === name && <View style={styles.underline} />}
+            {shown === name && <View style={styles.underline} />}
           </Pressable>
         ))}
         <Pressable
@@ -245,10 +253,7 @@ export default function BottomNavigation({
                     key={item.tab}
                     accessibilityRole="button"
                     accessibilityState={{ selected: tab === item.tab }}
-                    onPress={() => {
-                      onNavigate(item.tab);
-                      dismiss();
-                    }}
+                    onPress={() => dismiss(() => onNavigate(item.tab))}
                     style={({ pressed }) => [
                       styles.item,
                       tab === item.tab && styles.selectedItem,
@@ -285,7 +290,7 @@ const styles = StyleSheet.create({
   tab: { flex: 1, alignItems: 'center', minHeight: 58, gap: 3, borderRadius: 14 },
   icon: { width: 52, height: 32, borderRadius: 16, justifyContent: 'center', alignItems: 'center' },
   selectedIcon: { backgroundColor: '#e6f6ee' },
-  label: { fontSize: 11, color: '#566f62', fontWeight: '500' },
+  label: { fontSize: 12, color: '#4a6858', fontWeight: '600' },
   selectedLabel: { color: '#1f754a', fontWeight: '700' },
   badge: {
     position: 'absolute',

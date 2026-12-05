@@ -5,11 +5,14 @@ import {
   Animated,
   Easing,
   Image,
+  Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 
@@ -139,10 +142,33 @@ export function PressScale({ children, style, wrapStyle, onPress, ...props }: an
       onPressIn={() => to(0.96)}
       onPressOut={() => to(1)}
     >
-      <Animated.View style={[style, { transform: [{ scale: v }] }]}>{children}</Animated.View>
+      {({ hovered }: any) => (
+        <Animated.View style={[style, hovered && hoverLift, { transform: [{ scale: v }] }]}>
+          {children}
+        </Animated.View>
+      )}
     </Pressable>
   );
 }
+// A slight lift and shadow when the mouse is over a card (computers only).
+const hoverLift =
+  Platform.OS === 'web'
+    ? ({ boxShadow: '0 8px 22px rgba(20, 60, 40, 0.14)', marginTop: -2, marginBottom: 2 } as any)
+    : null;
+
+/**
+ * Screen size: phones get the bottom tabs and one column; computers (1024 px and wider) get the
+ * top navigation, wider grids and a two-column product page.
+ */
+export function useLayout() {
+  const { width } = useWindowDimensions();
+  const desktop = width >= 1024,
+    tablet = width >= 768 && !desktop;
+  // Product grid columns: 2 on phones, 3 on tablets, 4 to 6 on computers.
+  const columns = width >= 1440 ? 6 : width >= 1200 ? 5 : desktop ? 4 : tablet ? 3 : 2;
+  return { width, desktop, tablet, phone: width < 768, columns };
+}
+
 export const categories = ['All', 'Vegetables', 'Fruit', 'Grains', 'Tubers', 'Livestock', 'Other'];
 export const produceIcon = (category: string) =>
   ({
@@ -164,18 +190,151 @@ export const produceIcon = (category: string) =>
     'Books & stationery': '📚',
     Other: '📦',
   })[category] || '📦';
-export function Field({ label, ...props }: any) {
+export function Field({ label, required, hint, ...props }: any) {
+  // The visible label is also the field's accessible name, so screen readers announce it.
+  const name = `${label}${required ? ', required' : ''}`;
   return (
     <View style={s.field}>
-      <Text style={s.label}>{label}</Text>
+      <Text style={s.label}>
+        {label}
+        {required ? <Text style={{ color: '#b3412a' }}> *</Text> : null}
+      </Text>
       <TextInput
         style={[s.input, props.multiline && { minHeight: 90, textAlignVertical: 'top' }]}
-        placeholderTextColor="#92ab9e"
+        placeholderTextColor="#7d978a"
+        accessibilityLabel={name}
+        {...(required ? ({ 'aria-required': true } as any) : {})}
         {...props}
       />
+      {!!hint && <Text style={s.small}>{hint}</Text>}
     </View>
   );
 }
+/**
+ * A labelled dropdown: tap to open the list, type to narrow it, tap to choose. "Other" lets
+ * people type a place the list doesn't have (SS-1).
+ */
+export function Select({
+  label,
+  value,
+  options,
+  onChange,
+  placeholder = 'Choose…',
+  required,
+  disabled,
+  allowOther,
+}: {
+  label: string;
+  value: string;
+  options: string[];
+  onChange: (value: string) => void;
+  placeholder?: string;
+  required?: boolean;
+  disabled?: boolean;
+  allowOther?: boolean;
+}) {
+  const [open, setOpen] = useState(false),
+    [filter, setFilter] = useState(''),
+    [other, setOther] = useState(false);
+  const custom = !!value && !options.includes(value);
+  const shown = options.filter((o) => o.toLowerCase().includes(filter.trim().toLowerCase()));
+  const pick = (v: string) => {
+    onChange(v);
+    setOpen(false);
+    setFilter('');
+  };
+  if (other || (custom && allowOther))
+    return (
+      <Field
+        label={label}
+        required={required}
+        value={value}
+        onChangeText={onChange}
+        placeholder={`Type the ${label.toLowerCase()}`}
+        hint={
+          <Text style={s.link} onPress={() => (setOther(false), onChange(''))}>
+            Choose from the list instead
+          </Text>
+        }
+      />
+    );
+  return (
+    <View style={s.field}>
+      <Text style={s.label}>
+        {label}
+        {required ? <Text style={{ color: '#b3412a' }}> *</Text> : null}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${label}${required ? ', required' : ''}: ${value || 'not chosen'}`}
+        accessibilityState={{ disabled: !!disabled, expanded: open }}
+        disabled={disabled}
+        onPress={() => setOpen(true)}
+        style={({ hovered }: any) => [
+          s.input,
+          s.select,
+          hovered && !disabled && { borderColor: '#1f754a' },
+          disabled && { backgroundColor: '#f1f3f2' },
+        ]}
+      >
+        <Text style={[s.selectText, !value && { color: '#7d978a' }]} numberOfLines={1}>
+          {value || placeholder}
+        </Text>
+        <Text style={s.selectArrow}>⌄</Text>
+      </Pressable>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <View style={s.popupBackdrop}>
+          <View style={[s.popup, { maxHeight: '80%', width: '100%' }]}>
+            <Text style={s.popupTitle}>{label}</Text>
+            {options.length > 8 && (
+              <TextInput
+                style={s.input}
+                accessibilityLabel={`Search ${label}`}
+                placeholder="Type to search"
+                placeholderTextColor="#7d978a"
+                value={filter}
+                onChangeText={setFilter}
+                autoFocus={Platform.OS === 'web'}
+              />
+            )}
+            <ScrollView style={{ maxHeight: 380 }} keyboardShouldPersistTaps="handled">
+              {shown.map((o) => (
+                <Pressable
+                  key={o}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: o === value }}
+                  onPress={() => pick(o)}
+                  style={({ hovered }: any) => [
+                    s.option,
+                    hovered && { backgroundColor: '#eef7f2' },
+                    o === value && { backgroundColor: '#e2f3ea' },
+                  ]}
+                >
+                  <Text style={s.body}>{o}</Text>
+                </Pressable>
+              ))}
+              {allowOther && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setOther(true);
+                    setOpen(false);
+                    onChange('');
+                  }}
+                  style={s.option}
+                >
+                  <Text style={s.link}>Other (type it)</Text>
+                </Pressable>
+              )}
+            </ScrollView>
+            <Button secondary title="Close" onPress={() => setOpen(false)} />
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
 export function Button({
   title,
   onPress,
@@ -204,14 +363,17 @@ export function Button({
         onPressIn={() => !disabled && spring(0.97)}
         onPressOut={() => spring(1)}
         disabled={disabled}
-        style={({ pressed }) => [
+        style={({ pressed, hovered }: any) => [
           s.button,
           secondary && s.secondary,
-          disabled && { opacity: 0.45 },
+          hovered && !disabled && (secondary ? s.secondaryHover : s.buttonHover),
+          disabled && s.buttonDisabled,
           pressed && { opacity: 0.9 },
         ]}
       >
-        <Text style={[s.buttonText, secondary && s.secondaryText]}>{title}</Text>
+        <Text style={[s.buttonText, secondary && s.secondaryText, disabled && s.disabledText]}>
+          {title}
+        </Text>
       </Pressable>
     </Animated.View>
   );
@@ -220,14 +382,37 @@ export function Chip({
   title,
   active,
   onPress,
+  disabled,
 }: {
   title: string;
   active: boolean;
   onPress: () => void;
+  /** Sold out or not available: greyed and struck through, still announced. */
+  disabled?: boolean;
 }) {
   return (
-    <Pressable onPress={onPress} style={[s.chip, active && s.chipActive]}>
-      <Text style={[s.chipText, active && { color: '#fff' }]}>{title}</Text>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: active, disabled: !!disabled }}
+      {...({ 'aria-pressed': active } as any)}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ hovered }: any) => [
+        s.chip,
+        hovered && !active && !disabled && s.chipHover,
+        active && s.chipActive,
+        disabled && s.chipDisabled,
+      ]}
+    >
+      <Text
+        style={[
+          s.chipText,
+          active && { color: '#fff' },
+          disabled && { color: '#8a9c92', textDecorationLine: 'line-through' },
+        ]}
+      >
+        {title}
+      </Text>
     </Pressable>
   );
 }
@@ -316,17 +501,17 @@ export const s = StyleSheet.create({
   walletPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 6,
     height: 40,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     borderRadius: 20,
-    backgroundColor: '#fdf3dc',
-    borderWidth: 1,
-    borderColor: '#f3dca0',
+    backgroundColor: '#f1f9f5',
+    borderWidth: 0,
+    borderColor: 'transparent',
     maxWidth: 130,
   },
   walletPillIcon: { fontSize: 16 },
-  walletPillText: { fontSize: 13, fontWeight: '800', color: '#4a3500' },
+  walletPillText: { fontSize: 14, fontWeight: '700', color: '#18432e' },
   iconButton: {
     width: 40,
     height: 40,
@@ -351,6 +536,8 @@ export const s = StyleSheet.create({
     alignSelf: 'center',
     paddingBottom: 25,
   },
+  // Computers: content up to 1280 px wide.
+  contentWide: { maxWidth: 1280, paddingHorizontal: 32, paddingTop: 26 },
   auth: {
     padding: 28,
     paddingTop: 38,
@@ -396,12 +583,12 @@ export const s = StyleSheet.create({
     letterSpacing: -1,
     lineHeight: 39,
   },
-  subtitle: { fontSize: 12, lineHeight: 20, color: '#5f7e6f', marginBottom: 3 },
-  body: { fontSize: 13, lineHeight: 22, color: '#537262' },
-  bold: { fontSize: 13, fontWeight: '600', color: '#254c39' },
-  muted: { fontSize: 12, color: '#607e6f', lineHeight: 20 },
-  small: { fontSize: 10, color: '#5e8270', lineHeight: 17 },
-  fine: { fontSize: 10, color: '#5f8471', lineHeight: 18 },
+  subtitle: { fontSize: 14, lineHeight: 21, color: '#476656', marginBottom: 3 },
+  body: { fontSize: 14, lineHeight: 22, color: '#3f5f4f' },
+  bold: { fontSize: 14, fontWeight: '600', color: '#254c39' },
+  muted: { fontSize: 13, color: '#4a6858', lineHeight: 20 },
+  small: { fontSize: 12, color: '#4a6858', lineHeight: 18 },
+  fine: { fontSize: 12, color: '#4a6858', lineHeight: 18 },
   hero: {
     backgroundColor: '#195135',
     padding: 23,
@@ -445,15 +632,17 @@ export const s = StyleSheet.create({
   chipRow: { gap: 8, paddingVertical: 3 },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
-    backgroundColor: '#e7f3ed',
+    backgroundColor: '#fff',
     borderRadius: 20,
     paddingVertical: 9,
     paddingHorizontal: 14,
     borderWidth: 1,
-    borderColor: '#ddeee6',
+    borderColor: '#b9d8c8',
   },
   chipActive: { backgroundColor: '#237d50', borderColor: '#237d50' },
-  chipText: { fontSize: 10, color: '#577867' },
+  chipHover: { backgroundColor: '#eef7f2', borderColor: '#1f754a' },
+  chipDisabled: { backgroundColor: '#f1f3f2', borderColor: '#dfe5e2' },
+  chipText: { fontSize: 13, color: '#2f5a45', fontWeight: '600' },
   rowBetween: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -527,14 +716,18 @@ export const s = StyleSheet.create({
   },
   detailEmoji: { fontSize: 110 },
   field: { gap: 8 },
-  label: { fontSize: 11, fontWeight: '600', color: '#3d6b54' },
+  select: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  selectText: { flex: 1, fontSize: 15, color: '#1e4632' },
+  selectArrow: { fontSize: 18, color: '#2f5a45', marginLeft: 8 },
+  option: { paddingVertical: 12, paddingHorizontal: 10, borderRadius: 8 },
+  label: { fontSize: 13, fontWeight: '600', color: '#2f5a45' },
   input: {
     padding: 14,
     backgroundColor: '#fff',
     borderWidth: 1,
     borderColor: '#d1e9dd',
     borderRadius: 8,
-    fontSize: 13,
+    fontSize: 15,
     color: '#1e4632',
   },
   button: {
@@ -544,13 +737,18 @@ export const s = StyleSheet.create({
     paddingHorizontal: 16,
     alignItems: 'center',
   },
-  buttonText: { color: '#e6f8ef', fontSize: 12, fontWeight: '600' },
+  buttonText: { color: '#fff', fontSize: 15, fontWeight: '700' },
   secondary: {
-    backgroundColor: '#ebf6f0',
-    borderWidth: 1,
-    borderColor: '#d4ebe0',
+    backgroundColor: '#fff',
+    borderWidth: 1.5,
+    borderColor: '#1f754a',
   },
-  secondaryText: { color: '#4a7660' },
+  secondaryText: { color: '#1f754a' },
+  buttonHover: { backgroundColor: '#175c3a' },
+  secondaryHover: { backgroundColor: '#eef7f2' },
+  // Disabled looks clearly different from secondary: grey, no outline colour.
+  buttonDisabled: { backgroundColor: '#dfe5e2', borderColor: '#dfe5e2' },
+  disabledText: { color: '#73847b' },
   sellerInfo: {
     gap: 8,
     borderTopWidth: 1,
@@ -590,7 +788,7 @@ export const s = StyleSheet.create({
     borderRadius: 5,
     alignSelf: 'flex-start',
   },
-  badgeText: { color: '#427b5f', fontSize: 9, textTransform: 'capitalize' },
+  badgeText: { color: '#2f6a4d', fontSize: 11, textTransform: 'capitalize' },
   actions: { gap: 12, marginTop: 8 },
   inlineActions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   popupBackdrop: {
@@ -631,13 +829,13 @@ export const s = StyleSheet.create({
     fontWeight: '700',
   },
   link: {
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: '600',
-    color: '#307b56',
+    color: '#1f754a',
     paddingVertical: 4,
   },
   alert: { backgroundColor: '#e1f5eb', padding: 14, borderRadius: 8 },
-  alertText: { fontSize: 12, lineHeight: 19, color: '#2a7650' },
+  alertText: { fontSize: 14, lineHeight: 20, color: '#1f6a45' },
   demo: { backgroundColor: '#e0f2e9', padding: 9, borderRadius: 5 },
   acting: {
     backgroundColor: '#fff4d6',
@@ -687,8 +885,8 @@ export const s = StyleSheet.create({
   },
   emptyIcon: { fontSize: 35, color: '#75b997' },
   bottomNote: {
-    fontSize: 9,
-    color: '#8db5a1',
+    fontSize: 12,
+    color: '#4a6858',
     textAlign: 'center',
     paddingVertical: 18,
   },

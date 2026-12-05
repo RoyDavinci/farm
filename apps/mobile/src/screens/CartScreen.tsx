@@ -38,7 +38,6 @@ export default function CartScreen({ onChanged }: { onChanged: () => void }) {
   if (!cart.line_count)
     return (
       <View style={{ gap: 14 }}>
-        <Text style={styles.title}>Your cart</Text>
         <Empty
           title="Your cart is empty"
           text="Add products from any seller, then send all your requests at once."
@@ -50,7 +49,6 @@ export default function CartScreen({ onChanged }: { onChanged: () => void }) {
   return (
     <View style={{ gap: 16 }}>
       <View>
-        <Text style={styles.title}>Your cart</Text>
         <Text style={styles.sub}>
           {cart.line_count} item{cart.line_count === 1 ? '' : 's'} from {cart.sellers.length} seller
           {cart.sellers.length === 1 ? '' : 's'}

@@ -8,87 +8,139 @@ import { featureOn } from '../features';
 import { useI18n } from '../i18n';
 import { Back, Empty, s } from '../ui';
 import BookingCard from './BookingCard';
+import CartScreen from './CartScreen';
 
 /** Orders that still need the seller to act (accept, mark ready, hand over). */
 const sellerToDo = new Set(['REQUESTED', 'ACCEPTED', 'PAID', 'READY']);
 
+type Section = 'received' | 'cart' | 'requests' | 'orders';
+
 /**
- * Orders. Sellers get two tabs: "Received" (orders from buyers, where they accept, decline and
- * hand over) and "My purchases". Opening an order from a notification lands on its tab with that
- * order first.
+ * Orders, one journey in three tabs (NV-3): Cart (not sent yet), Requested (sent, waiting for the
+ * seller) and Orders (accepted: pay, collect, track). Sellers also get Received, the orders buyers
+ * placed with their shop. Opening an order from a notification lands on its tab with it first.
  */
 export function BookingsScreen({
   outgoing,
   incoming = [],
   focusId = null,
+  view,
+  cartCount = 0,
+  onCartChanged,
 }: {
   outgoing: Booking[];
   incoming?: Booking[];
   focusId?: string | null;
+  /** Opened on the cart (the cart button in the header, or /cart). */
+  view?: 'cart';
+  cartCount?: number;
+  onCartChanged?: () => void;
 }) {
   const { t } = useI18n();
-  const { settings, seller } = useApp();
+  const { settings, seller, setTab } = useApp();
   const showsReceived = !!seller || incoming.length > 0;
-  const [section, setSection] = useState<'received' | 'purchases'>(() =>
-    focusId
-      ? incoming.some((b) => b.id === focusId)
-        ? 'received'
-        : 'purchases'
-      : showsReceived && incoming.some((b) => sellerToDo.has(b.status))
-        ? 'received'
-        : 'purchases',
+  const requested = outgoing.filter((b) => b.status === 'REQUESTED'),
+    orders = outgoing.filter((b) => b.status !== 'REQUESTED');
+  const sectionOf = (id: string): Section =>
+    incoming.some((b) => b.id === id)
+      ? 'received'
+      : requested.some((b) => b.id === id)
+        ? 'requests'
+        : 'orders';
+  const [section, setSection] = useState<Section>(() =>
+    view === 'cart'
+      ? 'cart'
+      : focusId
+        ? sectionOf(focusId)
+        : showsReceived && incoming.some((b) => sellerToDo.has(b.status))
+          ? 'received'
+          : requested.length && !orders.some((b) => b.status !== 'COMPLETED')
+            ? 'requests'
+            : 'orders',
   );
-  // Opened from a notification: show the tab that has the order, also once a fresh list arrives.
-  const focusReceived = !!focusId && incoming.some((b) => b.id === focusId);
-  const focusKnown = !!focusId && (focusReceived || outgoing.some((b) => b.id === focusId));
   useEffect(() => {
-    if (focusKnown) setSection(focusReceived ? 'received' : 'purchases');
-  }, [focusId, focusKnown, focusReceived]);
+    if (view === 'cart') setSection('cart');
+  }, [view]);
+  // Opened from a notification: show the tab that has the order, also once a fresh list arrives.
+  const focusKnown = !!focusId && [...incoming, ...outgoing].some((b) => b.id === focusId);
+  useEffect(() => {
+    if (focusKnown && focusId) setSection(sectionOf(focusId));
+  }, [focusId, focusKnown]);
   const waiting = incoming.filter((b) => b.status === 'REQUESTED').length;
   const focusFirst = (rows: Booking[]) =>
     focusId ? [...rows].sort((a, b) => Number(b.id === focusId) - Number(a.id === focusId)) : rows;
   const received = section === 'received' && showsReceived;
-  const rows = focusFirst(received ? incoming : outgoing);
+  const go = (next: Section) => {
+    // The cart has its own address (/cart); the other tabs live under /orders.
+    if (next === 'cart') setTab('Cart');
+    else if (section === 'cart') setTab('Bookings');
+    setSection(next);
+  };
+  const tabs: [Section, string][] = [
+    ...(showsReceived
+      ? [['received', `Received${waiting ? ` · ${waiting} new` : ''}`] as [Section, string]]
+      : []),
+    ['cart', `Cart${cartCount ? ` · ${cartCount}` : ''}`],
+    ['requests', `Requested${requested.length ? ` · ${requested.length}` : ''}`],
+    ['orders', 'Orders'],
+  ];
+  const rows = focusFirst(received ? incoming : section === 'requests' ? requested : orders);
   return (
     <>
       <Text style={s.eyebrow}>{t('bookings.eyebrow')}</Text>
-      <Text style={s.heading}>{t('bookings.heading')}</Text>
+      <Text style={s.heading} accessibilityRole="header">
+        {t('bookings.heading')}
+      </Text>
       <Text style={s.subtitle}>
         {received
           ? 'Orders buyers placed with your shop. Accept to reserve the stock for them.'
-          : t('bookings.subtitle')}
+          : section === 'cart'
+            ? 'Not sent yet. Send all your requests at once when you’re ready.'
+            : section === 'requests'
+              ? 'Sent to the seller, waiting for them to accept. Nothing is charged yet.'
+              : 'Accepted orders: pay, collect or track delivery. Your pickup code stays private.'}
       </Text>
-      {showsReceived && (
-        <View style={tabStyles.tabs}>
+      <View style={tabStyles.tabs} accessibilityRole="tablist">
+        {tabs.map(([key, label]) => (
           <Pressable
+            key={key}
             accessibilityRole="tab"
-            accessibilityState={{ selected: received }}
-            style={[tabStyles.tab, received && tabStyles.active]}
-            onPress={() => setSection('received')}
+            accessibilityState={{ selected: section === key }}
+            style={({ hovered }: any) => [
+              tabStyles.tab,
+              hovered && tabStyles.hover,
+              section === key && tabStyles.active,
+            ]}
+            onPress={() => go(key)}
           >
-            <Text style={s.bold}>Received{waiting ? ` · ${waiting} new` : ''}</Text>
+            <Text style={[s.bold, section === key && { color: '#1f754a' }]} numberOfLines={1}>
+              {label}
+            </Text>
           </Pressable>
-          <Pressable
-            accessibilityRole="tab"
-            accessibilityState={{ selected: !received }}
-            style={[tabStyles.tab, !received && tabStyles.active]}
-            onPress={() => setSection('purchases')}
-          >
-            <Text style={s.bold}>My purchases</Text>
-          </Pressable>
-        </View>
-      )}
-      {!received && featureOn(settings, 'preorders') && <PreorderInterestPanel />}
-      {!received && <ReturnJourneysPanel />}
-      {rows.length ? (
-        rows.map((b) => <BookingCard key={b.id} booking={b} isSeller={received} />)
-      ) : received ? (
-        <Empty
-          title="No orders yet"
-          text="When a buyer orders from your shop, it appears here for you to accept."
-        />
+        ))}
+      </View>
+      {section === 'cart' ? (
+        <CartScreen onChanged={() => onCartChanged?.()} />
       ) : (
-        <Empty title={t('bookings.emptyTitle')} text={t('bookings.emptyText')} />
+        <>
+          {section === 'requests' && featureOn(settings, 'preorders') && <PreorderInterestPanel />}
+          {section === 'orders' && <ReturnJourneysPanel />}
+          {rows.length ? (
+            rows.map((b) => <BookingCard key={b.id} booking={b} isSeller={received} />)
+          ) : received ? (
+            <Empty
+              title="No orders yet"
+              text="When a buyer orders from your shop, it appears here for you to accept."
+            />
+          ) : section === 'requests' ? (
+            <Empty
+              title="No requests waiting"
+              text="When you book a product, it waits here until the seller accepts."
+            />
+          ) : (
+            <Empty title={t('bookings.emptyTitle')} text={t('bookings.emptyText')} />
+          )}
+        </>
       )}
     </>
   );
@@ -120,6 +172,7 @@ export function HistoryView({
 
 const tabStyles = StyleSheet.create({
   tabs: { flexDirection: 'row', borderBottomWidth: 1, borderColor: '#d7eae0' },
-  tab: { flex: 1, padding: 13, alignItems: 'center' },
+  tab: { flex: 1, paddingVertical: 13, paddingHorizontal: 6, alignItems: 'center' },
   active: { borderBottomWidth: 3, borderColor: '#1f754a' },
+  hover: { backgroundColor: '#eef7f2' },
 });

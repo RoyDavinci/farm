@@ -41,7 +41,6 @@ import { GroupBuyFocus } from './src/Offers';
 import CommunityScreen from './src/CommunityScreen';
 import DiscoveryPanel from './src/DiscoveryPanel';
 import CategoriesScreen from './src/CategoriesScreen';
-import CartScreen from './src/screens/CartScreen';
 import PlannerScreen from './src/screens/PlannerScreen';
 import NearbySellersScreen from './src/screens/NearbySellersScreen';
 import BusinessHubScreen from './src/screens/BusinessHubScreen';
@@ -58,7 +57,11 @@ import SellerShop from './src/screens/SellerShop';
 import SellScreen from './src/screens/SellScreen';
 import WalletScreen, { type WalletData } from './src/screens/WalletScreen';
 import { sellerFromUrl } from './src/share';
-import { Alert, Brand, Button, FadeIn, s } from './src/ui';
+import { Alert, Brand, Button, FadeIn, s, useLayout } from './src/ui';
+import DesktopNav from './src/DesktopNav';
+import Icon from './src/Icon';
+import { FooterHost } from './src/footer';
+import { parsePath, pathFor, slugify, type Route } from './src/routes';
 import { useBalanceHidden } from './src/balanceVisibility';
 
 // Web: keyboard focus rings in the brand green instead of the browser's default blue.
@@ -70,7 +73,11 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
     // Pill fields (search): the ring goes round the whole pill, not the text area inside it.
     '[data-focusring="pill"]:focus-within{box-shadow:0 0 0 3px #d3eedf;border-color:#8fd0ac!important}' +
     '[data-focusring="pill"] input:focus{box-shadow:none;border-color:transparent!important}' +
-    '[role="button"]:focus-visible{outline:2px solid #8fd0ac;outline-offset:2px}';
+    '[role="button"]:focus-visible,[role="link"]:focus-visible,[role="tab"]:focus-visible,[role="menuitem"]:focus-visible{outline:2px solid #1f754a;outline-offset:2px}' +
+    // Everything clickable shows the hand pointer.
+    '[role="button"],[role="link"],[role="tab"],[role="menuitem"]{cursor:pointer}' +
+    // Horizontal rows that scroll: a soft fade at the right edge hints there is more.
+    '[data-fade="right"]{-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}';
   document.head.appendChild(focus);
 }
 
@@ -146,7 +153,10 @@ function Main() {
     // Which Ahia Local service a notification opens (rides go straight to the ride).
     [localService, setLocalService] = useState<'ride' | 'parcel' | 'shop'>('shop'),
     // The order a notification opened; Orders shows it first, on its tab.
-    [focusBooking, setFocusBooking] = useState<string | null>(null);
+    [focusBooking, setFocusBooking] = useState<string | null>(null),
+    // The search on Home (its own page and address: /search?q=…).
+    [query, setQuery] = useState('');
+  const layout = useLayout();
   const refreshUnread = useCallback(() => {
     Promise.all([request('get', '/notifications'), request('get', '/conversations')])
       .then(([n, c]) =>
@@ -249,20 +259,27 @@ function Main() {
       })
       .finally(() => setInitializing(false));
   }, [refresh]);
-  // Shared shop links: https://…/?seller=ID (web) or ahia://seller/ID (app).
-  const [linkedSeller, setLinkedSeller] = useState<string | null>(null);
+  // Shared links: https://…/p/<product>, /shop/<shop>, … (web), older …/?seller=ID links and
+  // ahia://seller/ID (app). Opened once signed in, so a link survives the sign-in screen.
+  const [linked, setLinked] = useState<Route | null>(null);
   useEffect(() => {
-    if (Platform.OS === 'web') setLinkedSeller(sellerFromUrl(window.location.href));
-    else void Linking.getInitialURL().then((url) => setLinkedSeller(sellerFromUrl(url)));
-    const sub = Linking.addEventListener('url', ({ url }) => setLinkedSeller(sellerFromUrl(url)));
+    const fromUrl = (url: string | null | undefined) => {
+      const seller = sellerFromUrl(url);
+      return seller ? ({ tab: 'Market', shop: { id: seller } } as Route) : null;
+    };
+    if (Platform.OS === 'web') {
+      const { pathname, search, href } = window.location;
+      setLinked(fromUrl(href) ?? parsePath(pathname, search));
+    } else void Linking.getInitialURL().then((url) => setLinked(fromUrl(url)));
+    const sub = Linking.addEventListener('url', ({ url }) => setLinked(fromUrl(url)));
     return () => sub.remove();
   }, []);
   useEffect(() => {
-    if (!me || !linkedSeller) return;
-    setShop(linkedSeller);
-    setLinkedSeller(null);
-    if (Platform.OS === 'web') window.history.replaceState(null, '', window.location.pathname);
-  }, [me?.id, linkedSeller]);
+    if (!me || !linked) return;
+    routing.current = Platform.OS === 'web';
+    applyRoute(linked);
+    setLinked(null);
+  }, [me?.id, linked]);
   /**
    * Opens where a notification came from. Links: "booking:<id>", "planner" or "planner:<plan id>",
    * "messages", "riders", "drive", "wallet", "sell" / "sell:requests", "account" /
@@ -358,6 +375,8 @@ function Main() {
     setFocusBooking(null);
     setGroupFocus(null);
     if (t === 'Bookings') loadBookings();
+    // Home from the menu is the normal home page, not the last search.
+    if (t === 'Market') setQuery('');
     setTab(t);
     setSelected(null);
     setShop(null);
@@ -366,6 +385,124 @@ function Main() {
     setError('');
     setNotice('');
   };
+  // ---- Addresses, Back and scroll memory ----------------------------------------------------
+  const scrollMemory = useRef(new Map<string, number>());
+  // True while Back (or an address) is being applied: the page returns to where it was.
+  const goingBack = useRef(false);
+  // True while an address from the browser is being applied: it isn't written back.
+  const routing = useRef(false);
+  // How far into this tab's own history we are (web), so in-app Back can use the browser's.
+  const depth = useRef(0);
+  const categorySlugs = settings?.catalog?.categories ?? [];
+  const route: Route = {
+    tab,
+    listing: selected ? { id: selected.listing.id, title: selected.listing.title } : undefined,
+    shop: shop ? { id: shop } : undefined,
+    group: groupFocus ?? undefined,
+    booking: tab === 'Bookings' ? (focusBooking ?? undefined) : undefined,
+    conversation: tab === 'Inbox' ? (conversationId ?? undefined) : undefined,
+    updates: tab === 'Inbox' && inboxSection === 'updates',
+    category: category ? slugify(category) : undefined,
+    q: query,
+  };
+  const path = editing || history ? null : pathFor(route);
+  const lastPath = useRef<string | null>(null);
+  const scrollTo = (y: number) => {
+    scrollRef.current?.scrollTo({ y, animated: false });
+    // Lists can take a moment to lay out; settle once more.
+    setTimeout(() => scrollRef.current?.scrollTo({ y, animated: false }), 120);
+  };
+  useEffect(() => {
+    if (!me || path === null || path === lastPath.current) return;
+    if (lastPath.current !== null) scrollMemory.current.set(lastPath.current, scrollY.current);
+    const back = goingBack.current;
+    lastPath.current = path;
+    // A new page opens at its top; Back returns to where you were (PP-8).
+    scrollTo(back ? (scrollMemory.current.get(path) ?? 0) : 0);
+    if (Platform.OS !== 'web') {
+      goingBack.current = false;
+      return;
+    }
+    const here = window.location.pathname + window.location.search;
+    if (routing.current) {
+      // Applying an address: wait until the screen matches it, then go back to normal.
+      if (path === here) routing.current = goingBack.current = false;
+      return;
+    }
+    goingBack.current = false;
+    if (path === here) return;
+    // Typing more of the same search replaces the address instead of adding history.
+    if (path.startsWith('/search') && here.startsWith('/search'))
+      window.history.replaceState({ depth: depth.current }, '', path);
+    else window.history.pushState({ depth: ++depth.current }, '', path);
+  }, [path, me?.id]);
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const onPop = (e: PopStateEvent) => {
+      depth.current = e.state?.depth ?? 0;
+      routing.current = goingBack.current = true;
+      // Never stay stuck if the screen can't match the address (a product that was removed).
+      setTimeout(() => (routing.current = goingBack.current = false), 4000);
+      applyRoute(parsePath(window.location.pathname, window.location.search));
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  });
+  // Category names come from settings; an address may arrive before them.
+  const pendingCategory = useRef<string | null>(null);
+  useEffect(() => {
+    if (!pendingCategory.current || !categorySlugs.length) return;
+    const name = categorySlugs.find((c) => slugify(c) === pendingCategory.current);
+    pendingCategory.current = null;
+    if (name) setCategory(name);
+  }, [categorySlugs.length]);
+  /** Shows the screen an address describes. */
+  function applyRoute(r: Route) {
+    setEditing(null);
+    setHistory(null);
+    setPlannerFocus(null);
+    setMarketTool('');
+    setTab(r.tab);
+    setShop(r.shop?.id ?? null);
+    setGroupFocus(r.group ?? null);
+    setQuery(r.q ?? '');
+    const name = r.category ? categorySlugs.find((c) => slugify(c) === r.category) : '';
+    if (r.category && !name) pendingCategory.current = r.category;
+    setCategory(name || '');
+    setInboxSection(r.updates ? 'updates' : 'messages');
+    setConversationId(r.conversation ?? null);
+    setFocusBooking(r.booking ?? null);
+    if (r.tab === 'Bookings') loadBookings();
+    if (!r.listing) return setSelected(null);
+    if (selected?.listing.id === r.listing.id) return;
+    void request('get', '/listings/{id}', { params: { id: r.listing.id } })
+      .then((l) => setSelected({ listing: l as Listing }))
+      .catch(() => {
+        setSelected(null);
+        setNotice('That product is no longer available.');
+      });
+  }
+  /** Back from a product, shop, group or order history: the previous page, where you left it. */
+  const goBack = () => {
+    goingBack.current = true;
+    if (Platform.OS === 'web' && depth.current > 0) return window.history.back();
+    // Opened straight from a link (or on a phone): go up to the page underneath.
+    if (history) setHistory(null);
+    else if (selected) setSelected(null);
+    else if (groupFocus) setGroupFocus(null);
+    else if (shop) setShop(null);
+    else goingBack.current = false;
+  };
+  const search = (q: string) => {
+    setSelected(null);
+    setShop(null);
+    setGroupFocus(null);
+    setEditing(null);
+    setHistory(null);
+    setTab('Market');
+    setQuery(q);
+  };
+
   const ctx: AppState = {
     scrollToView: (view) => {
       const scroller: any = scrollRef.current;
@@ -381,6 +518,11 @@ function Main() {
       });
     },
     cartCount,
+    goBack,
+    openCategory: (c) => {
+      changeTab('Market');
+      setCategory(c);
+    },
     me,
     seller,
     settings,
@@ -444,8 +586,23 @@ function Main() {
     );
   const incoming = bookings.filter((b) => b.seller_id === me.id),
     outgoing = bookings.filter((b) => b.buyer_id === me.id);
+  // Home stays mounted under a product, shop or group, so Back returns to the same spot.
+  const market =
+    tab === 'Market' ? (
+      <DiscoveryPanel
+        key={marketTool || 'home'}
+        initialTool={marketTool}
+        refreshVersion={marketRefresh}
+        name={me.name}
+        onSelect={ctx.openListing}
+        category={category}
+        onCategory={setCategory}
+        query={query}
+        onQuery={search}
+      />
+    ) : null;
   let screen: React.ReactNode;
-  if (history) screen = <HistoryView history={history} onBack={() => setHistory(null)} />;
+  if (history) screen = <HistoryView history={history} onBack={goBack} />;
   else if (selected)
     screen = (
       <ListingDetail
@@ -455,12 +612,11 @@ function Main() {
         initialQuantity={selected.quantity}
         attributionToken={selected.attributionToken}
         quote={selected.quote}
-        onBack={() => setSelected(null)}
+        onBack={goBack}
       />
     );
-  else if (shop) screen = <SellerShop sellerId={shop} onBack={() => setShop(null)} />;
-  else if (groupFocus)
-    screen = <GroupBuyFocus groupId={groupFocus} onBack={() => setGroupFocus(null)} />;
+  else if (shop) screen = <SellerShop sellerId={shop} onBack={goBack} />;
+  else if (groupFocus) screen = <GroupBuyFocus groupId={groupFocus} onBack={goBack} />;
   else if (editing)
     screen = <ListingEditor listing={editing.listing} onDone={() => setEditing(null)} />;
   else if (tab === 'Inbox')
@@ -478,30 +634,27 @@ function Main() {
         onLink={openLink}
       />
     );
-  else if (tab === 'Market')
-    screen = (
-      <DiscoveryPanel
-        key={marketTool || 'home'}
-        initialTool={marketTool}
-        refreshVersion={marketRefresh}
-        name={me.name}
-        onSelect={ctx.openListing}
-        category={category}
-        onCategory={setCategory}
-      />
-    );
+  else if (tab === 'Market') screen = null;
   else if (tab === 'Categories')
     screen = (
       <CategoriesScreen
         current={category}
         onPick={(c) => {
-          setCategory(c);
           changeTab('Market');
+          setCategory(c);
         }}
       />
     );
   else if (tab === 'Bookings')
-    screen = <BookingsScreen outgoing={outgoing} incoming={incoming} focusId={focusBooking} />;
+    screen = (
+      <BookingsScreen
+        outgoing={outgoing}
+        incoming={incoming}
+        focusId={focusBooking}
+        cartCount={cartCount}
+        onCartChanged={refreshCart}
+      />
+    );
   else if (tab === 'Sell')
     screen = (
       <SellScreen
@@ -519,7 +672,16 @@ function Main() {
         <BookingsScreen outgoing={outgoing} />
       );
   else if (tab === 'Drive') screen = <DriveScreen />;
-  else if (tab === 'Cart') screen = <CartScreen onChanged={refreshCart} />;
+  else if (tab === 'Cart')
+    screen = (
+      <BookingsScreen
+        outgoing={outgoing}
+        incoming={incoming}
+        view="cart"
+        cartCount={cartCount}
+        onCartChanged={refreshCart}
+      />
+    );
   else if (tab === 'Nearby') screen = <NearbySellersScreen />;
   else if (tab === 'Business') screen = <BusinessHubScreen />;
   else if (tab === 'Planner')
@@ -540,92 +702,124 @@ function Main() {
       />
     );
   const narrow = width < 480;
+  const overlay = !!(history || selected || shop || groupFocus || editing);
+  const hiddenTabs: Tab[] =
+    featureOn(settings, 'shopping') || featureOn(settings, 'rides') ? [] : ['Riders'];
+  const walletLabel =
+    !actingAs() && wallet ? (balanceHidden ? '₦ ••••' : shortMoney(wallet.balance_kobo)) : null;
+  const openUpdates = () => {
+    changeTab('Inbox');
+    setInboxSection('updates');
+  };
   return (
     <AppContext.Provider value={ctx}>
       <SafeAreaView style={s.safe}>
         <StatusBar style="dark" />
-        <View style={s.topbar}>
-          <Brand size={38} tagline={narrow ? undefined : 'Buy · Sell · Discover nearby'} />
-          <View style={s.topActions}>
-            {!actingAs() && wallet && (
+        {layout.desktop ? (
+          <DesktopNav
+            tab={tab}
+            onNavigate={changeTab}
+            query={query}
+            onSearch={search}
+            categories={settings?.catalog?.categories || []}
+            category={category}
+            onCategory={(c) => {
+              changeTab('Market');
+              setCategory(c);
+            }}
+            cartCount={cartCount}
+            unread={unread}
+            walletLabel={walletLabel}
+            hidden={hiddenTabs}
+            initial={me.name.slice(0, 1).toUpperCase()}
+            onUpdates={openUpdates}
+            updatesOpen={tab === 'Inbox' && inboxSection === 'updates'}
+          />
+        ) : (
+          <View style={s.topbar}>
+            <Brand size={38} tagline={narrow ? undefined : 'Buy · Sell · Discover nearby'} />
+            <View style={s.topActions}>
+              {!actingAs() && wallet && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    balanceHidden
+                      ? 'Wallet. Open wallet'
+                      : `Wallet balance ${money(wallet.balance_kobo)}. Open wallet`
+                  }
+                  onPress={() => changeTab('Wallet')}
+                  style={s.walletPill}
+                >
+                  <Icon name="wallet" size={19} color="#18432e" />
+                  <Text style={s.walletPillText} numberOfLines={1}>
+                    {balanceHidden ? '₦ ••••' : shortMoney(wallet.balance_kobo)}
+                  </Text>
+                </Pressable>
+              )}
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={
-                  balanceHidden
-                    ? 'Wallet. Open wallet'
-                    : `Wallet balance ${money(wallet.balance_kobo)}. Open wallet`
-                }
-                onPress={() => changeTab('Wallet')}
-                style={s.walletPill}
+                accessibilityLabel={`Cart, ${cartCount} item${cartCount === 1 ? '' : 's'}`}
+                onPress={() => changeTab('Cart')}
+                style={s.iconButton}
               >
-                <Text style={s.walletPillIcon}>👛</Text>
-                <Text style={s.walletPillText} numberOfLines={1}>
-                  {balanceHidden ? '₦ ••••' : shortMoney(wallet.balance_kobo)}
-                </Text>
+                <Svg
+                  width={22}
+                  height={22}
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="#18432e"
+                  strokeWidth={1.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <Path d="M3 4h2l2.4 11h10.2L20 8H6.2M9 20.5h.01M17 20.5h.01" />
+                </Svg>
+                {cartCount > 0 && (
+                  <View style={s.countBadge}>
+                    <Text style={s.countText}>{cartCount > 99 ? '99+' : cartCount}</Text>
+                  </View>
+                )}
               </Pressable>
-            )}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Cart, ${cartCount} item${cartCount === 1 ? '' : 's'}`}
-              onPress={() => changeTab('Cart')}
-              style={s.iconButton}
-            >
-              <Svg
-                width={22}
-                height={22}
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#18432e"
-                strokeWidth={1.8}
-                strokeLinecap="round"
-                strokeLinejoin="round"
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Updates, ${unread.updates} unread`}
+                onPress={openUpdates}
+                style={s.iconButton}
               >
-                <Path d="M3 4h2l2.4 11h10.2L20 8H6.2M9 20.5h.01M17 20.5h.01" />
-              </Svg>
-              {cartCount > 0 && (
-                <View style={s.countBadge}>
-                  <Text style={s.countText}>{cartCount > 99 ? '99+' : cartCount}</Text>
-                </View>
-              )}
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Updates, ${unread.updates} unread`}
-              onPress={() => {
-                setInboxSection('updates');
-                changeTab('Inbox');
-              }}
-              style={s.iconButton}
-            >
-              <Svg
-                width={22}
-                height={22}
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#18432e"
-                strokeWidth={1.8}
-                strokeLinecap="round"
-                strokeLinejoin="round"
+                <Svg
+                  width={22}
+                  height={22}
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="#18432e"
+                  strokeWidth={1.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <Path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0" />
+                </Svg>
+                {unread.updates > 0 && (
+                  <View style={[s.countBadge, { backgroundColor: '#d63a2c' }]}>
+                    <Text style={[s.countText, { color: '#fff' }]}>
+                      {unread.updates > 99 ? '99+' : unread.updates}
+                    </Text>
+                  </View>
+                )}
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Open account"
+                onPress={() => changeTab('Account')}
               >
-                <Path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0" />
-              </Svg>
-              {unread.updates > 0 && (
-                <View style={[s.countBadge, { backgroundColor: '#d63a2c' }]}>
-                  <Text style={[s.countText, { color: '#fff' }]}>
-                    {unread.updates > 99 ? '99+' : unread.updates}
+                <View style={s.avatar}>
+                  <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>
+                    {me.name.slice(0, 1).toUpperCase()}
                   </Text>
                 </View>
-              )}
-            </Pressable>
-            <Pressable accessibilityLabel="Open account" onPress={() => changeTab('Account')}>
-              <View style={s.avatar}>
-                <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>
-                  {me.name.slice(0, 1).toUpperCase()}
-                </Text>
-              </View>
-            </Pressable>
+              </Pressable>
+            </View>
           </View>
-        </View>
+        )}
         <KeyboardScroll
           ref={scrollRef as any}
           onScroll={(e) => {
@@ -633,7 +827,7 @@ function Main() {
           }}
           scrollEventThrottle={32}
           style={s.flex}
-          contentContainerStyle={s.content}
+          contentContainerStyle={[s.content, layout.desktop && s.contentWide]}
           refreshControl={
             <RefreshControl
               refreshing={loading}
@@ -673,11 +867,17 @@ function Main() {
           {!!error && <Alert error text={error} />}
           {!!notice && <Alert text={notice} />}
           {/* Screens built from loose sections get even spacing between them. */}
-          <FadeIn key={tab} style={{ gap: 16 }}>
-            {screen}
+          {/* Cart is a tab inside Orders: the same page, so its tabs don't reset. */}
+          <FadeIn key={tab === 'Cart' ? 'Bookings' : tab} style={{ gap: 16 }}>
+            {market && <View style={[{ gap: 16 }, overlay && { display: 'none' }]}>{market}</View>}
+            {overlay ? screen : tab !== 'Market' && screen}
           </FadeIn>
-          <Text style={s.bottomNote}>{t('footer.note')}</Text>
+          {/* The tagline belongs on Home only, not under forms and empty pages. */}
+          {tab === 'Market' && !overlay && !query && (
+            <Text style={s.bottomNote}>{t('footer.note')}</Text>
+          )}
         </KeyboardScroll>
+        {!layout.desktop && <FooterHost />}
         <Modal
           visible={!!popup}
           transparent
@@ -705,13 +905,15 @@ function Main() {
             </View>
           </View>
         </Modal>
-        <BottomNavigation
-          tab={tab}
-          onNavigate={changeTab}
-          hidden={featureOn(settings, 'shopping') || featureOn(settings, 'rides') ? [] : ['Riders']}
-          payments={!featureOn(settings, 'wallet')}
-          badges={{ Inbox: unread.messages }}
-        />
+        {!layout.desktop && (
+          <BottomNavigation
+            tab={tab}
+            onNavigate={changeTab}
+            hidden={hiddenTabs}
+            payments={!featureOn(settings, 'wallet')}
+            badges={{ Inbox: unread.messages }}
+          />
+        )}
       </SafeAreaView>
     </AppContext.Provider>
   );

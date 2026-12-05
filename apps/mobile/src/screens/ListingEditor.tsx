@@ -152,7 +152,7 @@ export default function ListingEditor({
     <View style={s.inlineActions}>
       <Button
         secondary
-        title="📷 Take photo"
+        title="Take photo"
         disabled={busy || draft.image_urls.length >= MAX_PHOTOS}
         onPress={() => void choosePhotos(true)}
       />
@@ -180,7 +180,7 @@ export default function ListingEditor({
       <Section
         n={1}
         title="Photos"
-        hint={`Up to ${MAX_PHOTOS}: show it from every side (a car: front, back, sides, inside). The main photo is the one buyers see first.`}
+        hint={`Up to ${MAX_PHOTOS}: show it from every side (a car: front, back, sides, inside). The main photo is the one buyers see first. Photo tips: take it square, in daylight, on a plain light background, with the product filling most of the picture.`}
       >
         {draft.image_urls.length > 0 && (
           <ScrollView horizontal contentContainerStyle={{ gap: 12, paddingVertical: 4 }}>

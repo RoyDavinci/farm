@@ -14,16 +14,60 @@ const REPORT_KINDS = {
 } as const;
 
 /** Product page: the Official / Authorised badge with what it means, and a way to report fakes. */
-export function BrandBadge({ listingId, own }: { listingId: string; own: boolean }) {
+/**
+ * A quiet "Report this listing" link at the bottom of a product page (PP-5), opening the short
+ * report form.
+ */
+export function ReportListing({ listingId }: { listingId: string }) {
+  const { busy, run } = useApp();
+  const [reporting, setReporting] = useState(false),
+    [kind, setKind] = useState<keyof typeof REPORT_KINDS>('COUNTERFEIT'),
+    [details, setDetails] = useState('');
+  return reporting ? (
+    <View style={s.locationBox}>
+      <Text style={s.bold}>What’s wrong with this listing?</Text>
+      <View style={s.chipWrap}>
+        {Object.entries(REPORT_KINDS).map(([k, label]) => (
+          <Chip
+            key={k}
+            title={label}
+            active={kind === k}
+            onPress={() => setKind(k as keyof typeof REPORT_KINDS)}
+          />
+        ))}
+      </View>
+      <Field label="Tell us what you noticed" value={details} onChangeText={setDetails} multiline />
+      <Button
+        title="Send report"
+        disabled={busy || details.trim().length < 10}
+        onPress={() =>
+          void run(async () => {
+            await request('post', '/brands/reports', {
+              body: { listing_id: listingId, kind, details: details.trim() },
+            });
+            setReporting(false);
+            setDetails('');
+          }, 'Thanks. Our team will review this listing.')
+        }
+      />
+      <Pressable accessibilityRole="button" onPress={() => setReporting(false)}>
+        <Text style={s.link}>Cancel</Text>
+      </Pressable>
+    </View>
+  ) : (
+    <Pressable accessibilityRole="button" onPress={() => setReporting(true)}>
+      <Text style={[s.small, { textDecorationLine: 'underline' }]}>Report this listing</Text>
+    </Pressable>
+  );
+}
+
+export function BrandBadge({ listingId }: { listingId: string; own?: boolean }) {
   const { busy, run, settings } = useApp();
   const [product, setProduct] = useState<any>(null),
     [serial, setSerial] = useState(''),
     [serialResult, setSerialResult] = useState<any>(null);
   const [badge, setBadge] = useState<any>(null),
-    [why, setWhy] = useState(false),
-    [reporting, setReporting] = useState(false),
-    [kind, setKind] = useState<keyof typeof REPORT_KINDS>('COUNTERFEIT'),
-    [details, setDetails] = useState('');
+    [why, setWhy] = useState(false);
   const on = featureOn(settings, 'brands');
   useEffect(() => {
     if (!on) return;
@@ -85,45 +129,6 @@ export function BrandBadge({ listingId, own }: { listingId: string; own: boolean
           )}
         </View>
       )}
-      {!own &&
-        (reporting ? (
-          <View style={s.locationBox}>
-            <Text style={s.bold}>What’s wrong with this listing?</Text>
-            <View style={s.chipWrap}>
-              {Object.entries(REPORT_KINDS).map(([k, label]) => (
-                <Chip
-                  key={k}
-                  title={label}
-                  active={kind === k}
-                  onPress={() => setKind(k as keyof typeof REPORT_KINDS)}
-                />
-              ))}
-            </View>
-            <Field
-              label="Tell us what you noticed"
-              value={details}
-              onChangeText={setDetails}
-              multiline
-            />
-            <Button
-              title="Send report"
-              disabled={busy || details.trim().length < 10}
-              onPress={() =>
-                void run(async () => {
-                  await request('post', '/brands/reports', {
-                    body: { listing_id: listingId, kind, details: details.trim() },
-                  });
-                  setReporting(false);
-                  setDetails('');
-                }, 'Thanks. Our team will review this listing.')
-              }
-            />
-          </View>
-        ) : (
-          <Pressable onPress={() => setReporting(true)}>
-            <Text style={s.link}>Report a fake or misleading listing</Text>
-          </Pressable>
-        ))}
       {badge && <BrandBranches brandId={badge.brand_id} brandName={badge.brand_name} />}
     </>
   );

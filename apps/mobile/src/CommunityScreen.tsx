@@ -88,8 +88,13 @@ export default function CommunityScreen({
     peer = c?.buyer_id === user.id ? c?.seller_id : c?.buyer_id;
   return (
     <View style={s.container}>
-      <Text style={s.eyebrow}>KEEP YOUR MARKET CLOSE</Text>
-      <Text style={s.heading}>Your inbox</Text>
+      {/* Chat is conversations; Updates (the bell) is notifications. One place each (NV-5). */}
+      <Text style={s.eyebrow}>
+        {section === 'updates' ? 'ORDERS, OFFERS AND ALERTS' : 'KEEP YOUR MARKET CLOSE'}
+      </Text>
+      <Text style={s.heading} accessibilityRole="header">
+        {section === 'updates' ? 'Updates' : 'Chat'}
+      </Text>
       {!!error && (
         <Text accessibilityRole="alert" style={s.error}>
           {error}
@@ -100,21 +105,6 @@ export default function CommunityScreen({
           {notice}
         </Text>
       )}
-      <View style={s.tabs}>
-        {(['messages', 'updates'] as const).map((t) => (
-          <Pressable
-            key={t}
-            style={[s.tab, section === t && s.active]}
-            onPress={() => setSection(t)}
-          >
-            <Text style={s.bold}>
-              {t === 'messages'
-                ? `Messages (${conversations.reduce((sum, c) => sum + c.unread, 0)})`
-                : `Updates (${notifications.filter((n) => !n.read_at).length})`}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
       {section === 'updates' ? (
         <>
           <Pressable
@@ -137,7 +127,7 @@ export default function CommunityScreen({
                   await request('post', '/notifications/read', { body: { id: n.id } });
                   // Every notification opens where it came from.
                   if (n.link === 'messages' || (!n.link && n.kind === 'message'))
-                    setSection('messages');
+                    onLink('messages');
                   else if (n.link) onLink(n.link);
                   else if (n.kind === 'shopping') onShopping();
                   else if (n.booking_id) onBooking(n.booking_id);

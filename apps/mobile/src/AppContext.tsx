@@ -43,6 +43,10 @@ export interface AppState {
   /** Opens one group buy (members, chat, joining). */
   openGroup: (groupId: string) => void;
   setTab: (tab: Tab) => void;
+  /** Home, showing one category's products. */
+  openCategory: (category: string) => void;
+  /** Back to the previous page (and its scroll position): browser history on the web. */
+  goBack: () => void;
   /** Items in the cart, for badges. */
   cartCount: number;
 }

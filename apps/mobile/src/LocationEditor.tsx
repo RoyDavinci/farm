@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import MapPanel from './MapPanel';
 import { request } from './request';
+import { NIGERIA, STATES } from './nigeria';
+import { Select } from './ui';
 type Pin = { latitude?: number; longitude?: number; market_id?: string };
 export function LocationPicker({ value, onChange }: { value: Pin; onChange: (v: Pin) => void }) {
   const [config, setConfig] = useState<any>(null),
@@ -188,19 +190,22 @@ export function SellerLocationPanel({
               onChangeText={setArea}
             />
           </View>
-          <TextInput
-            style={s.input}
-            accessibilityLabel="Seller state"
-            placeholder="State"
+          <Select
+            label="State"
             value={state}
-            onChangeText={setState}
+            options={STATES}
+            onChange={(v) => {
+              setState(v);
+              setLga('');
+            }}
           />
-          <TextInput
-            style={s.input}
-            accessibilityLabel="Seller LGA"
-            placeholder="Local Government Area"
+          <Select
+            label="Local Government Area (LGA)"
             value={lga}
-            onChangeText={setLga}
+            options={NIGERIA[state] || []}
+            disabled={!state}
+            allowOther
+            onChange={setLga}
           />
           <LocationPicker value={pin} onChange={setPin} />
           <TextInput

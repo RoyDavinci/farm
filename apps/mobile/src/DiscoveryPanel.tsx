@@ -1,8 +1,8 @@
 import LocalStatusFeed from './LocalStatusFeed';
-import { FadeIn, PressScale, produceIcon } from './ui';
+import { PressScale, produceIcon, useLayout } from './ui';
+import Icon from './Icon';
 import { VerifiedBadge } from './BusinessTools';
 import { Keyboard, Linking } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
 import { useApp } from './AppContext';
 import { featureOn } from './features';
 import { type Listing, money } from '@ahia/shared';
@@ -45,7 +45,12 @@ export default function DiscoveryPanel({
   category,
   onCategory: setCategory,
   initialTool = '',
+  query: q,
+  onQuery: setQ,
 }: {
+  /** The search, held by the app so it has its own address (/search?q=…). */
+  query: string;
+  onQuery: (q: string) => void;
   /** Open one of the "New on Ahia" panels straight away (from a notification). */
   initialTool?: '' | 'groups';
   refreshVersion: number;
@@ -55,8 +60,9 @@ export default function DiscoveryPanel({
   category: string;
   onCategory: (category: string) => void;
 }) {
-  const { settings, setTab, openSeller, run, scrollToView } = useApp();
-  const resultsRef = useRef<View>(null);
+  const { settings, setTab, openSeller, scrollToView } = useApp();
+  const { desktop, columns } = useLayout();
+  const [locating, setLocating] = useState(false);
   const toolsRef = useRef<View>(null);
   // Opened from a notification: bring the panel into view once the page has laid out.
   useEffect(() => {
@@ -68,8 +74,7 @@ export default function DiscoveryPanel({
     [ads, setAds] = useState<any[]>([]),
     [adPage, setAdPage] = useState(0),
     [adWidth, setAdWidth] = useState(0);
-  const [q, setQ] = useState(''),
-    [city, setCity] = useState(''),
+  const [city, setCity] = useState(''),
     [area, setArea] = useState(''),
     [market, setMarket] = useState(''),
     [markets, setMarkets] = useState<any[]>([]),
@@ -211,532 +216,692 @@ export default function DiscoveryPanel({
     }
   }
   const chip = (label: string, active: boolean, onPress: () => void) => (
-    <Pressable key={label} style={[s.chip, active && s.chipActive]} onPress={onPress}>
+    <Pressable
+      key={label}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      style={({ hovered }: any) => [
+        s.chip,
+        hovered && !active && s.chipHover,
+        active && s.chipActive,
+      ]}
+      onPress={onPress}
+    >
       <Text style={[s.chipText, active && { color: '#fff' }]}>{label}</Text>
     </Pressable>
   );
-  const deals = items.slice(0, 8),
-    more = items.slice(8);
+  const searching = !!q.trim();
+  // Feeds mix sellers, so no section is one shop's window (HP-4).
+  const mixed = mixSellers(items);
+  const deals = mixed.slice(0, desktop ? columns * 2 : 8),
+    more = mixed.slice(deals.length);
   const place = city || area || (point ? 'Near you' : 'Everywhere');
   const promoted = sponsored[0];
   const aside = promoted ? (
     <SponsoredCard listing={promoted} onPress={() => onSelect(promoted)} />
   ) : null;
-  return (
-    <View style={{ gap: 18 }}>
-      {featureOn(settings, 'local_status') ? (
-        <LocalStatusFeed
-          point={point}
-          category={category}
-          refreshVersion={refreshVersion}
-          aside={aside}
-        />
-      ) : (
-        aside && <View style={{ height: 230 }}>{aside}</View>
-      )}
+  const allCategories: string[] = settings?.catalog?.categories || ['Other'];
+  // A short row: the six most popular categories, the one chosen, and All (HP-5).
+  const popular = [...new Set([...allCategories.slice(0, 6), ...(category ? [category] : [])])];
+  const loading = busy && !items.length;
 
-      <View style={s.locRow}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={point ? 'Change area and distance' : 'Find things near me'}
-          disabled={busy}
-          onPress={() => (point ? setFilters(!filters) : void locate())}
-          style={s.locPill}
-        >
-          <Svg
-            width={20}
-            height={20}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke={BRAND}
-            strokeWidth={2}
-          >
-            <Path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" />
-            <Circle cx={12} cy={9.5} r={2.5} />
-          </Svg>
-          <View>
-            <Text style={s.locTitle}>{place} ⌄</Text>
-            <Text style={s.locSub}>
-              {point ? `Within ${radius} km` : 'Tap to see what’s near you'}
-            </Text>
+  const locationControl = (
+    <View style={{ gap: 10 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Shopping near ${place}. Change`}
+        accessibilityState={{ expanded: locating }}
+        onPress={() => setLocating(!locating)}
+        style={({ hovered }: any) => [s.locPill, hovered && { opacity: 0.8 }]}
+      >
+        <Icon name="pin" size={20} />
+        <Text style={s.locLabel}>Shopping near</Text>
+        <Text style={s.locTitle} numberOfLines={1}>
+          {place}
+          {point ? ` · ${radius} km` : ''}
+        </Text>
+        <Icon name="chevronDown" size={16} color={INK} />
+      </Pressable>
+      {locating && (
+        <View style={s.sheet}>
+          <Text style={s.bold}>Where are you shopping?</Text>
+          <View style={s.wrap}>
+            {chip(point ? '✓ Using my location' : 'Use my location', !!point, () => {
+              if (point) {
+                setPoint(null);
+                setSort('recent');
+              } else void locate();
+            })}
+            {chip('Everywhere', !point && !city && !area, () => {
+              setPoint(null);
+              setCity('');
+              setArea('');
+              setSort('recent');
+            })}
+            {chip(map ? 'Hide map' : 'Show map', map, () => setMap(!map))}
+            {chip('Sellers near me', false, () => setTab('Nearby'))}
           </View>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => setMap(!map)} style={s.mapButton}>
-          <Text style={s.mapText}>{map ? 'Hide map' : 'Map'}</Text>
-        </Pressable>
-      </View>
-
-      <View style={s.searchBox} {...({ dataSet: { focusring: 'pill' } } as any)}>
-        <Svg
-          width={20}
-          height={20}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="#587667"
-          strokeWidth={2}
-          strokeLinecap="round"
-        >
-          <Circle cx={11} cy={11} r={6.5} />
-          <Path d="m16 16 4.5 4.5" />
-        </Svg>
-        <TextInput
-          style={s.searchInput}
-          accessibilityLabel="Search products, sellers or markets"
-          placeholder="Search products, sellers or markets…"
-          placeholderTextColor="#8aa698"
-          value={q}
-          onChangeText={setQ}
-          returnKeyType="search"
-          onSubmitEditing={() => {
-            Keyboard.dismiss();
-            if (q.trim()) scrollToView(resultsRef.current);
-          }}
-        />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Filters"
-          onPress={() => setFilters(!filters)}
-          style={[s.filterButton, filters && { backgroundColor: BRAND }]}
-        >
-          <Svg
-            width={18}
-            height={18}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke={filters ? '#fff' : BRAND}
-            strokeWidth={2}
-            strokeLinecap="round"
-          >
-            <Path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" />
-            <Circle cx={16} cy={6} r={2} />
-            <Circle cx={10} cy={12} r={2} />
-            <Circle cx={18} cy={18} r={2} />
-          </Svg>
-        </Pressable>
-      </View>
-      {!!q.trim() && (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            Keyboard.dismiss();
-            scrollToView(resultsRef.current);
-          }}
-          style={s.resultsJump}
-        >
-          <Text style={s.resultsJumpText}>
-            {busy
-              ? `Searching for “${q.trim()}”…`
-              : `See ${items.length}${cursor ? '+' : ''} result${items.length === 1 ? '' : 's'} for “${q.trim()}” ↓`}
-          </Text>
-        </Pressable>
-      )}
-
-      <View style={s.quickRow}>
-        {(
-          [
-            ['🗓️', 'My planner', '#e9f6ef', () => setTab('Planner'), 0],
-            ['📍', 'Nearby sellers', '#e6fbf0', () => setTab('Nearby'), 0],
-            [
-              '🛵',
-              'Request delivery',
-              '#fde9d9',
-              () =>
-                featureOn(settings, 'parcels') || featureOn(settings, 'shopping')
-                  ? setTab('Riders')
-                  : void run(
-                      async () => setTab('Bookings'),
-                      'To get an order delivered, open it here and tap Request delivery once the seller accepts.',
-                    ),
-              0,
-            ],
-            ['🏪', 'Start selling', BRAND, () => setTab('Sell'), 0],
-          ] as const
-        ).map(([icon, label, bg, go, count], i) => (
-          <PressScale
-            key={label}
-            accessibilityRole="button"
-            accessibilityLabel={count ? `${label}, ${count} items` : label}
-            onPress={go}
-            wrapStyle={{ flex: 1 }}
-            style={[s.quick, { backgroundColor: bg }]}
-          >
-            <Text style={s.quickIcon}>{icon}</Text>
-            <Text style={[s.quickText, i === 3 && { color: '#fff' }]} numberOfLines={2}>
-              {label}
-            </Text>
-            {count > 0 && (
-              <View style={s.quickBadge}>
-                <Text style={s.quickBadgeText}>{count > 99 ? '99+' : count}</Text>
-              </View>
-            )}
-          </PressScale>
-        ))}
-      </View>
-
-      {!!ads.length && (
-        <View style={{ gap: 8 }}>
-          <ScrollView
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            onMomentumScrollEnd={(e) =>
-              setAdPage(
-                Math.round(
-                  e.nativeEvent.contentOffset.x /
-                    Math.max(1, e.nativeEvent.layoutMeasurement.width),
-                ),
-              )
-            }
-            onLayout={(e) => setAdWidth(e.nativeEvent.layout.width)}
-            style={s.adScroller}
-          >
-            {ads.map((a) => (
-              <Pressable
-                key={a.id}
-                accessibilityRole="button"
-                accessibilityLabel={`Advertisement from ${a.advertiser}: ${a.title}`}
-                onPress={() =>
-                  void request('post', '/ads/{id}/click', { params: { id: a.id } })
-                    .then((r) => {
-                      if (r.link_url) void Linking.openURL(r.link_url);
-                    })
-                    .catch(() => {})
-                }
-                style={[
-                  s.adSlide,
-                  { width: adWidth || Math.min(780, Dimensions.get('window').width) - 44 },
-                ]}
-              >
-                {a.image_url ? (
-                  <Image source={{ uri: a.image_url }} style={s.adBanner} resizeMode="cover" />
-                ) : (
-                  <View style={[s.adBanner, s.adFallback]}>
-                    <Text style={s.adTitle}>{a.title}</Text>
-                    {!!a.body && <Text style={s.adBody}>{a.body}</Text>}
-                  </View>
-                )}
-                <View style={s.adPill}>
-                  <Text style={s.adPillText}>Ad · {a.advertiser}</Text>
-                </View>
-              </Pressable>
-            ))}
-          </ScrollView>
-          {ads.length > 1 && (
-            <View style={s.dots}>
-              {ads.map((a, i) => (
-                <View key={a.id} style={[s.dot, i === adPage && s.dotOn]} />
-              ))}
+          {point && (
+            <View style={s.wrap}>
+              {['5', '10', '25', '50'].map((r) =>
+                chip(`${r} km`, radius === r, () => setRadius(r)),
+              )}
             </View>
           )}
-        </View>
-      )}
-
-      <View style={s.sectionHead} ref={toolsRef as any}>
-        <Text style={s.sectionTitle}>✨ New on Ahia</Text>
-        <Text style={s.small}>Shop smarter</Text>
-      </View>
-      {tool === 'errand' && <ErrandPanel startOpen onClose={() => setTool('')} />}
-      {tool === 'request' && <RequestForm onDone={() => setTool('')} />}
-      {tool === 'offers' && (
-        <View style={{ gap: 8 }}>
-          <OffersPanel />
-          <Text style={s.small}>
-            Sellers add new offers every day. Watch a product with 🔔 to hear when it drops.
-          </Text>
-        </View>
-      )}
-      {tool === 'groups' && <GroupFinder point={point} />}
-      <View style={s.featureGrid}>
-        {(
-          [
-            ['errand', '🛵', 'Buy it & bring it', 'We shop & deliver', '#1f754a'],
-            ['request', '🙋', 'Request it', 'Sellers quote you', '#2b4a8b'],
-            ['offers', '🏷️', 'Offers & deals', 'Today, weekly, bulk', '#b5462f'],
-            ['groups', '👥', 'Group buys', 'Share it, save 1–3%', '#6a3d9a'],
-          ] as const
-        ).map(([key, icon, title, sub, bg]) => (
-          <PressScale
-            key={key}
-            accessibilityRole="button"
-            accessibilityLabel={title}
-            accessibilityState={{ expanded: tool === key }}
-            onPress={() => setTool(tool === key ? '' : key)}
-            wrapStyle={s.featureWrap}
-            style={[s.feature, { backgroundColor: bg }, tool === key && s.featureActive]}
-          >
-            <Text style={s.featureIcon}>{icon}</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={s.featureTitle} numberOfLines={1}>
-                {title}
-              </Text>
-              <Text style={s.featureSub} numberOfLines={1}>
-                {tool === key ? 'Tap to close' : sub}
-              </Text>
-            </View>
-            {tool !== key && <Text style={s.featureNew}>NEW</Text>}
-          </PressScale>
-        ))}
-      </View>
-
-      {!!error && (
-        <Text accessibilityRole="alert" style={s.error}>
-          {error}
-        </Text>
-      )}
-
-      <ScrollView
-        horizontal
-        contentContainerStyle={{ gap: 8 }}
-        showsHorizontalScrollIndicator={false}
-      >
-        {['', ...(settings?.catalog?.categories || ['Other'])].map((c) =>
-          chip(c ? `${produceIcon(c)} ${c}` : 'All', category === c, () => setCategory(c)),
-        )}
-      </ScrollView>
-
-      {filters && (
-        <View style={s.filterBox}>
+          <Text style={s.small}>Or choose an area</Text>
           <View style={s.row}>
             <TextInput
-              style={[s.input, { flex: 1 }]}
-              accessibilityLabel="Search city"
+              style={[s.input, { flex: 1, minWidth: 140 }]}
+              accessibilityLabel="City"
               value={city}
               onChangeText={setCity}
-              placeholder="City"
+              placeholder="City, e.g. Ikorodu"
+              placeholderTextColor="#7d978a"
             />
             <TextInput
-              style={[s.input, { flex: 1 }]}
-              accessibilityLabel="Search area"
+              style={[s.input, { flex: 1, minWidth: 140 }]}
+              accessibilityLabel="Area"
               value={area}
               onChangeText={setArea}
               placeholder="Area"
+              placeholderTextColor="#7d978a"
             />
           </View>
-          <View style={s.wrap}>
-            {chip(point ? 'Using my location' : 'Use my location', !!point, () =>
-              point ? (setPoint(null), setSort('recent')) : void locate(),
-            )}
-            {chip('Offers delivery', deliveryOnly, () => setDeliveryOnly(!deliveryOnly))}
-            {chip('Stock ready now', availability === 'in_stock', () =>
-              setAvailability(availability === 'in_stock' ? '' : 'in_stock'),
-            )}
-            {chip('Pre-orders', availability === 'preorder', () =>
-              setAvailability(availability === 'preorder' ? '' : 'preorder'),
-            )}
-          </View>
-          {point && (
-            <>
-              <Text style={s.bold}>Distance</Text>
-              <View style={s.wrap}>
-                {['5', '10', '25', '50'].map((r) =>
-                  chip(`${r} km`, radius === r, () => setRadius(r)),
-                )}
-              </View>
-            </>
-          )}
-          <Text style={s.bold}>Market</Text>
-          <View style={s.wrap}>
-            {chip('Any market', !market, () => setMarket(''))}
-            {markets
-              .filter((m) => !city || m.city.toLowerCase().includes(city.toLowerCase()))
-              .map((m) => chip(`${m.name} · ${m.city}`, market === m.id, () => setMarket(m.id)))}
-          </View>
-          <View style={s.row}>
-            <TextInput
-              style={[s.input, { flex: 1 }]}
-              accessibilityLabel="Minimum price naira"
-              placeholder="Min price ₦"
-              keyboardType="numeric"
-              value={min}
-              onChangeText={setMin}
-            />
-            <TextInput
-              style={[s.input, { flex: 1 }]}
-              accessibilityLabel="Maximum price naira"
-              placeholder="Max price ₦"
-              keyboardType="numeric"
-              value={max}
-              onChangeText={setMax}
-            />
-          </View>
-          <Text style={s.bold}>Seller type</Text>
-          <View style={s.wrap}>
-            {['', ...(settings?.catalog?.seller_types || ['individual', 'shop', 'farm'])].map((t) =>
-              chip(t.replaceAll('_', ' ') || 'Any seller', sellerType === t, () =>
-                setSellerType(t),
-              ),
-            )}
-          </View>
-          <Text style={s.bold}>Minimum review score</Text>
-          <View style={s.wrap}>
-            {['0', '3', '4', '5'].map((v) =>
-              chip(v === '0' ? 'Any rating' : `${v}+ stars`, rating === v, () => setRating(v)),
-            )}
-          </View>
-          {chip('Wholesale offers', wholesale, () => setWholesale(!wholesale))}
-          <Text style={s.bold}>Sort by</Text>
-          <View style={s.wrap}>
-            {[
-              ['recent', 'Newest'],
-              ['price_asc', 'Lowest price'],
-              ['price_desc', 'Highest price'],
-              ['rating', 'Best rated'],
-              ...(point ? [['distance', 'Nearest']] : []),
-            ].map(([key, label]) => chip(label, sort === key, () => setSort(key)))}
-          </View>
+          <Pressable accessibilityRole="button" onPress={() => setLocating(false)}>
+            <Text style={s.seeAll}>Done</Text>
+          </Pressable>
         </View>
       )}
+    </View>
+  );
 
-      {map && (
-        <>
-          <MapPanel
-            token={config?.public_token || null}
-            latitude={point?.latitude || items[0]?.public_latitude || undefined}
-            longitude={point?.longitude || items[0]?.public_longitude || undefined}
-            markers={items
-              .filter((l) => l.public_latitude != null && l.public_longitude != null)
-              .map((l) => ({
-                id: l.id,
-                latitude: l.public_latitude!,
-                longitude: l.public_longitude!,
-                label: l.title,
-              }))}
-            onMarker={(id) => {
-              const item = items.find((l) => l.id === id);
-              if (item) onSelect(item);
-            }}
-          />
-          <Text style={s.small}>
-            Pins and distances are approximate. Exact collection details appear only after
-            acceptance.
-          </Text>
-        </>
-      )}
-
-      {!q.trim() && <OffersPanel />}
-      <GroupBuysPanel query={q.trim() || undefined} />
-      <View style={s.sectionHead} ref={resultsRef as any}>
-        <Text style={s.sectionTitle}>
-          {q.trim()
-            ? `🔎 Results for “${q.trim()}”`
-            : `🔥 ${point ? 'Hot deals near you' : 'Hot deals'}`}
-        </Text>
+  const searchBox = !desktop && (
+    <View style={s.searchBox} {...({ dataSet: { focusring: 'pill' } } as any)}>
+      <Icon name="search" size={20} color="#4a6858" strokeWidth={2} />
+      <TextInput
+        style={s.searchInput}
+        accessibilityLabel="Search products or shops"
+        placeholder="Search products or shops"
+        placeholderTextColor="#6f8a7c"
+        value={q}
+        onChangeText={setQ}
+        returnKeyType="search"
+        onSubmitEditing={() => Keyboard.dismiss()}
+      />
+      {searching && (
         <Pressable
           accessibilityRole="button"
-          onPress={() => setSort(point ? 'distance' : 'price_asc')}
+          accessibilityLabel="Clear search"
+          onPress={() => setQ('')}
+          style={s.clearButton}
         >
-          <Text style={s.seeAll}>{point ? 'Nearest first ›' : 'Lowest price ›'}</Text>
+          <Icon name="x" size={18} color="#4a6858" strokeWidth={2.2} />
+        </Pressable>
+      )}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Filters and sort"
+        accessibilityState={{ expanded: filters }}
+        onPress={() => setFilters(!filters)}
+        style={[s.filterButton, filters && { backgroundColor: BRAND }]}
+      >
+        <Icon name="filter" size={18} color={filters ? '#fff' : BRAND} strokeWidth={2} />
+      </Pressable>
+    </View>
+  );
+
+  const categoryRow = (
+    <ScrollView
+      horizontal
+      contentContainerStyle={{ gap: 8, paddingRight: 28 }}
+      showsHorizontalScrollIndicator={false}
+      {...({ dataSet: { fade: 'right' } } as any)}
+    >
+      {chip('All', !category, () => setCategory(''))}
+      {popular.map((c) => chip(c, category === c, () => setCategory(category === c ? '' : c)))}
+      {allCategories.length > popular.length &&
+        chip('More categories ›', false, () => setTab('Categories'))}
+    </ScrollView>
+  );
+
+  const filterPanel = filters && (
+    <View style={s.filterBox}>
+      <View style={s.wrap}>
+        {chip(point ? 'Using my location' : 'Use my location', !!point, () =>
+          point ? (setPoint(null), setSort('recent')) : void locate(),
+        )}
+        {chip('Offers delivery', deliveryOnly, () => setDeliveryOnly(!deliveryOnly))}
+        {chip('Stock ready now', availability === 'in_stock', () =>
+          setAvailability(availability === 'in_stock' ? '' : 'in_stock'),
+        )}
+        {chip('Pre-orders', availability === 'preorder', () =>
+          setAvailability(availability === 'preorder' ? '' : 'preorder'),
+        )}
+        {chip('Wholesale offers', wholesale, () => setWholesale(!wholesale))}
+      </View>
+      {point && (
+        <>
+          <Text style={s.bold}>Distance</Text>
+          <View style={s.wrap}>
+            {['5', '10', '25', '50'].map((r) => chip(`${r} km`, radius === r, () => setRadius(r)))}
+          </View>
+        </>
+      )}
+      <Text style={s.bold}>Price (₦)</Text>
+      <View style={s.row}>
+        <TextInput
+          style={[s.input, { flex: 1, minWidth: 120 }]}
+          accessibilityLabel="Minimum price in naira"
+          placeholder="Min"
+          placeholderTextColor="#7d978a"
+          keyboardType="numeric"
+          value={min}
+          onChangeText={setMin}
+        />
+        <TextInput
+          style={[s.input, { flex: 1, minWidth: 120 }]}
+          accessibilityLabel="Maximum price in naira"
+          placeholder="Max"
+          placeholderTextColor="#7d978a"
+          keyboardType="numeric"
+          value={max}
+          onChangeText={setMax}
+        />
+      </View>
+      <Text style={s.bold}>Market</Text>
+      <View style={s.wrap}>
+        {chip('Any market', !market, () => setMarket(''))}
+        {markets
+          .filter((m) => !city || m.city.toLowerCase().includes(city.toLowerCase()))
+          .map((m) => chip(`${m.name} · ${m.city}`, market === m.id, () => setMarket(m.id)))}
+      </View>
+      <Text style={s.bold}>Seller type</Text>
+      <View style={s.wrap}>
+        {['', ...(settings?.catalog?.seller_types || ['individual', 'shop', 'farm'])].map((t) =>
+          chip(sentence(t) || 'Any seller', sellerType === t, () => setSellerType(t)),
+        )}
+      </View>
+      <Text style={s.bold}>Minimum review score</Text>
+      <View style={s.wrap}>
+        {['0', '3', '4', '5'].map((v) =>
+          chip(v === '0' ? 'Any rating' : `${v}+ stars`, rating === v, () => setRating(v)),
+        )}
+      </View>
+    </View>
+  );
+
+  const sortRow = (
+    <View style={s.wrap}>
+      {[
+        ['recent', 'Newest'],
+        ['price_asc', 'Lowest price'],
+        ['price_desc', 'Highest price'],
+        ['rating', 'Best rated'],
+        ...(point ? [['distance', 'Nearest']] : []),
+      ].map(([key, label]) => chip(label, sort === key, () => setSort(key)))}
+    </View>
+  );
+
+  const mapPanel = map && (
+    <>
+      <MapPanel
+        token={config?.public_token || null}
+        latitude={point?.latitude || items[0]?.public_latitude || undefined}
+        longitude={point?.longitude || items[0]?.public_longitude || undefined}
+        markers={items
+          .filter((l) => l.public_latitude != null && l.public_longitude != null)
+          .map((l) => ({
+            id: l.id,
+            latitude: l.public_latitude!,
+            longitude: l.public_longitude!,
+            label: l.title,
+          }))}
+        onMarker={(id) => {
+          const item = items.find((l) => l.id === id);
+          if (item) onSelect(item);
+        }}
+      />
+      <Text style={s.small}>
+        Pins and distances are approximate. Exact collection details appear only after acceptance.
+      </Text>
+    </>
+  );
+
+  const loadMore = cursor && (
+    <Pressable
+      accessibilityRole="button"
+      disabled={busy}
+      style={({ hovered }: any) => [s.button, hovered && { backgroundColor: '#175c3a' }]}
+      onPress={() => void search(cursor)}
+    >
+      <Text style={s.buttonText}>{busy ? 'Loading…' : 'Load more products'}</Text>
+    </Pressable>
+  );
+
+  // ---- Search results: their own page, with filters, sort and a clear button (HP-7) ----
+  const resultsPage = searching && (
+    <>
+      <View style={s.sectionHead}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.sectionTitle} accessibilityRole="header">
+            Results for “{q.trim()}”
+          </Text>
+          <Text style={s.small}>
+            {busy
+              ? 'Searching…'
+              : `${items.length}${cursor ? '+' : ''} product${items.length === 1 ? '' : 's'}${
+                  category ? ` in ${category}` : ''
+                } · ${place}`}
+          </Text>
+        </View>
+        <Pressable accessibilityRole="button" onPress={() => setQ('')}>
+          <Text style={s.seeAll}>Clear search</Text>
         </Pressable>
       </View>
-      {busy && !items.length ? (
-        <Text style={s.small}>Finding products…</Text>
-      ) : (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={s.dealRail}
-        >
-          {deals.map((l, i) => (
-            <FadeIn key={l.id} delay={Math.min(i, 6) * 60}>
-              <DealCard listing={l} onPress={() => onSelect(l)} style={s.dealCard} />
-            </FadeIn>
-          ))}
-        </ScrollView>
-      )}
-      {!items.length && !busy && (
-        <Text style={s.body}>
-          No products match these filters. Try another area, category or distance.
-        </Text>
-      )}
-      {!busy && <WantIt query={q} few={items.length < 3} point={point} />}
-
-      {!!featured.length && (
-        <>
-          <View style={s.sectionHead}>
-            <Text style={s.sectionTitle}>⭐ Featured shops</Text>
-            <Text style={s.small}>Paid placement</Text>
-          </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={s.dealRail}
-          >
-            {featured.map((f, i) => (
-              <FadeIn key={f.seller_id} delay={Math.min(i, 6) * 60}>
-                <PressScale
+      <View style={desktop ? s.searchLayout : { gap: 14 }}>
+        {desktop && (
+          <View style={s.sidebar}>
+            <Text style={s.bold}>Category</Text>
+            <View style={{ gap: 2 }}>
+              {['', ...allCategories].map((c) => (
+                <Pressable
+                  key={c || 'all'}
                   accessibilityRole="button"
-                  accessibilityLabel={`Featured shop ${f.business_name}`}
-                  onPress={() => openSeller(f.seller_id)}
-                  style={s.shopCard}
+                  accessibilityState={{ selected: category === c }}
+                  onPress={() => setCategory(c)}
+                  style={({ hovered }: any) => [
+                    s.sideItem,
+                    hovered && s.chipHover,
+                    category === c && s.sideItemOn,
+                  ]}
                 >
-                  <View style={s.shopPicture}>
-                    {f.image_url ? (
+                  <Text style={[s.sideText, category === c && { color: BRAND }]}>
+                    {c || 'All categories'}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <Pressable accessibilityRole="button" onPress={() => setFilters(!filters)}>
+              <Text style={s.seeAll}>{filters ? 'Hide filters' : 'More filters ›'}</Text>
+            </Pressable>
+          </View>
+        )}
+        <View style={{ flex: 1, gap: 14 }}>
+          {!desktop && categoryRow}
+          {sortRow}
+          {filterPanel}
+          {mapPanel}
+          {!!error && (
+            <Text accessibilityRole="alert" style={s.error}>
+              {error}
+            </Text>
+          )}
+          <ProductGrid
+            items={items}
+            columns={desktop ? Math.max(3, columns - 1) : columns}
+            loading={loading}
+            onSelect={onSelect}
+          />
+          {!items.length && !busy && (
+            <Text style={s.body}>
+              Nothing matches “{q.trim()}” here yet. Try another word, category or area.
+            </Text>
+          )}
+          {loadMore}
+          {!busy && <WantIt query={q} few={items.length < 3} point={point} />}
+          <GroupBuysPanel query={q.trim()} />
+        </View>
+      </View>
+    </>
+  );
+
+  // ---- Home: location, search, categories, one banner, four shortcuts, then products ----
+  const tools = [
+    ['offers', 'tag', 'Offers & deals', 'Today, weekly, bulk'],
+    ['groups', 'users', 'Group buys', 'Share it, pay less'],
+    ['request', 'hand', 'Request it', 'Sellers quote you'],
+    ['errand', 'bike', 'Buy & deliver', 'A rider shops for you'],
+  ] as const;
+  return (
+    <View style={{ gap: 18 }}>
+      {/* The search box keeps its place in both views, so typing never loses focus. */}
+      <View style={desktop ? s.topRowWide : { gap: 14 }}>
+        {!searching && locationControl}
+        {searchBox}
+      </View>
+      {searching ? (
+        resultsPage
+      ) : (
+        <>
+          {categoryRow}
+          {filterPanel}
+          {mapPanel}
+
+          {/* One hero banner: the adverts, or the sponsored product when there are none. */}
+          {ads.length ? (
+            <View style={{ gap: 8 }}>
+              <ScrollView
+                horizontal
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
+                onMomentumScrollEnd={(e) =>
+                  setAdPage(
+                    Math.round(
+                      e.nativeEvent.contentOffset.x /
+                        Math.max(1, e.nativeEvent.layoutMeasurement.width),
+                    ),
+                  )
+                }
+                onLayout={(e) => setAdWidth(e.nativeEvent.layout.width)}
+                style={s.adScroller}
+              >
+                {ads.map((a) => (
+                  <Pressable
+                    key={a.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Advertisement from ${a.advertiser}: ${a.title}`}
+                    onPress={() =>
+                      void request('post', '/ads/{id}/click', { params: { id: a.id } })
+                        .then((r) => {
+                          if (r.link_url) void Linking.openURL(r.link_url);
+                        })
+                        .catch(() => {})
+                    }
+                    style={[
+                      s.adSlide,
+                      { width: adWidth || Math.min(1280, Dimensions.get('window').width) - 44 },
+                    ]}
+                  >
+                    {a.image_url ? (
                       <Image
-                        source={{ uri: f.image_url }}
-                        style={StyleSheet.absoluteFill}
+                        source={{ uri: a.image_url }}
+                        style={[s.adBanner, desktop && s.adBannerWide]}
                         resizeMode="cover"
                       />
                     ) : (
-                      <Text style={{ fontSize: 34 }}>🏪</Text>
+                      <View style={[s.adBanner, desktop && s.adBannerWide, s.adFallback]}>
+                        <Text style={s.adTitle}>{a.title}</Text>
+                        {!!a.body && <Text style={s.adBody}>{a.body}</Text>}
+                      </View>
                     )}
-                    <View style={s.featuredTag}>
-                      <Text style={s.featuredTagText}>Featured</Text>
+                    <View style={s.adPill}>
+                      <Text style={s.adPillText}>Ad · {a.advertiser}</Text>
                     </View>
-                  </View>
-                  <View style={{ padding: 10, gap: 3 }}>
-                    <Text numberOfLines={1} style={s.dealTitle}>
-                      {f.business_name}
-                    </Text>
-                    <Text numberOfLines={1} style={s.small}>
-                      {f.area}, {f.city} · {f.products} products
-                    </Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      {f.rating_count > 0 && (
-                        <Text style={s.rating}>
-                          <Text style={{ color: ACCENT }}>★</Text> {Number(f.rating_avg).toFixed(1)}
-                        </Text>
-                      )}
-                      {f.verified && <VerifiedBadge small />}
-                    </View>
-                  </View>
-                </PressScale>
-              </FadeIn>
+                  </Pressable>
+                ))}
+              </ScrollView>
+              {ads.length > 1 && (
+                <View style={s.dots}>
+                  {ads.map((a, i) => (
+                    <View key={a.id} style={[s.dot, i === adPage && s.dotOn]} />
+                  ))}
+                </View>
+              )}
+            </View>
+          ) : (
+            aside &&
+            !featureOn(settings, 'local_status') && <View style={{ height: 230 }}>{aside}</View>
+          )}
+
+          {/* One row of four shortcuts; planner, nearby sellers and selling live in More. */}
+          <View style={s.toolRow} ref={toolsRef as any}>
+            {tools.map(([key, icon, title, sub]) => (
+              <PressScale
+                key={key}
+                accessibilityRole="button"
+                accessibilityLabel={title}
+                accessibilityState={{ expanded: tool === key }}
+                onPress={() => setTool(tool === key ? '' : key)}
+                wrapStyle={s.toolWrap}
+                style={[s.tool, tool === key && s.toolActive]}
+              >
+                <View style={s.toolIcon}>
+                  <Icon name={icon} size={22} color={tool === key ? '#fff' : BRAND} />
+                </View>
+                <Text style={[s.toolTitle, tool === key && { color: '#fff' }]} numberOfLines={2}>
+                  {title}
+                </Text>
+                {desktop && (
+                  <Text style={[s.small, tool === key && { color: '#d8f3e5' }]} numberOfLines={1}>
+                    {tool === key ? 'Tap to close' : sub}
+                  </Text>
+                )}
+              </PressScale>
             ))}
-          </ScrollView>
-        </>
-      )}
-
-      {featureOn(settings, 'shopping') && (
-        <PressScale onPress={() => setTab('Riders')} style={s.riderPromo}>
-          <Text style={s.riderEmoji}>🛵</Text>
-          <View style={{ flex: 1, gap: 3 }}>
-            <Text style={s.riderTitle}>Need someone to buy and deliver for you?</Text>
-            <Text style={s.riderText}>Find a nearby rider, set a budget and send your list.</Text>
           </View>
-          <Text style={s.riderArrow}>›</Text>
-        </PressScale>
-      )}
+          {tool === 'errand' && <ErrandPanel startOpen onClose={() => setTool('')} />}
+          {tool === 'request' && <RequestForm onDone={() => setTool('')} />}
+          {tool === 'offers' && (
+            <View style={{ gap: 8 }}>
+              <OffersPanel />
+              <Text style={s.small}>
+                Sellers add new offers every day. Turn on price alerts on a product to hear when it
+                drops.
+              </Text>
+            </View>
+          )}
+          {tool === 'groups' && <GroupFinder point={point} />}
 
-      {!!more.length && (
-        <>
+          {!!error && (
+            <Text accessibilityRole="alert" style={s.error}>
+              {error}
+            </Text>
+          )}
+
           <View style={s.sectionHead}>
-            <Text style={s.sectionTitle}>More near you</Text>
-            <Text style={s.small}>{items.length} listings</Text>
+            <View style={s.titleWithIcon}>
+              <Icon name="flame" size={20} color="#c2522f" />
+              <Text style={s.sectionTitle} accessibilityRole="header">
+                {category
+                  ? `${category}${point ? ' near you' : ''}`
+                  : point
+                    ? 'Hot deals near you'
+                    : 'Hot deals'}
+              </Text>
+            </View>
+            <Pressable accessibilityRole="button" onPress={() => setTool('offers')}>
+              <Text style={s.seeAll}>See all deals ›</Text>
+            </Pressable>
           </View>
-          <View style={s.grid}>
-            {more.map((l, i) => (
-              <FadeIn key={l.id} delay={Math.min(i, 8) * 45} style={s.cardWrap}>
-                <DealCard listing={l} onPress={() => onSelect(l)} style={{ width: '100%' }} />
-              </FadeIn>
-            ))}
-          </View>
+          {desktop ? (
+            <ProductGrid items={deals} columns={columns} loading={loading} onSelect={onSelect} />
+          ) : loading ? (
+            <ProductGrid items={[]} columns={2} loading onSelect={onSelect} rows={1} />
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={s.dealRail}
+              {...({ dataSet: { fade: 'right' } } as any)}
+            >
+              {deals.map((l) => (
+                <DealCard key={l.id} listing={l} onPress={() => onSelect(l)} style={s.dealCard} />
+              ))}
+            </ScrollView>
+          )}
+          {!items.length && !busy && (
+            <Text style={s.body}>
+              No products match these filters. Try another area, category or distance.
+            </Text>
+          )}
+          {!busy && <WantIt query={q} few={items.length < 3} point={point} />}
+
+          {tool !== 'offers' && <OffersPanel />}
+          <GroupBuysPanel />
+
+          {featureOn(settings, 'local_status') && (
+            <LocalStatusFeed
+              point={point}
+              category={category}
+              refreshVersion={refreshVersion}
+              aside={ads.length ? aside : null}
+              controlled
+            />
+          )}
+
+          {!!featured.length && (
+            <>
+              <View style={s.sectionHead}>
+                <View style={s.titleWithIcon}>
+                  <Icon name="store" size={20} />
+                  <Text style={s.sectionTitle} accessibilityRole="header">
+                    Featured shops
+                  </Text>
+                </View>
+                <Text style={s.small}>Paid placement</Text>
+              </View>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={s.dealRail}
+                {...({ dataSet: { fade: 'right' } } as any)}
+              >
+                {featured.map((f) => (
+                  <PressScale
+                    key={f.seller_id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Featured shop ${f.business_name}`}
+                    onPress={() => openSeller(f.seller_id)}
+                    style={[s.shopCard, desktop && { width: 210 }]}
+                  >
+                    <View style={s.shopPicture}>
+                      {f.image_url ? (
+                        <Image
+                          source={{ uri: f.image_url }}
+                          style={StyleSheet.absoluteFill}
+                          resizeMode="cover"
+                        />
+                      ) : (
+                        <Icon name="store" size={36} />
+                      )}
+                      <View style={s.featuredTag}>
+                        <Text style={s.featuredTagText}>Featured</Text>
+                      </View>
+                    </View>
+                    <View style={{ padding: 10, gap: 3 }}>
+                      <Text numberOfLines={1} style={s.dealTitle}>
+                        {f.business_name}
+                      </Text>
+                      <Text numberOfLines={1} style={s.small}>
+                        {placeLabel(f.area, f.city)} · {f.products} products
+                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        {f.rating_count > 0 && (
+                          <Text style={s.rating}>
+                            <Text style={{ color: ACCENT }}>★</Text>{' '}
+                            {Number(f.rating_avg).toFixed(1)}
+                          </Text>
+                        )}
+                        {f.verified && <VerifiedBadge small />}
+                      </View>
+                    </View>
+                  </PressScale>
+                ))}
+              </ScrollView>
+            </>
+          )}
+
+          {!!more.length && (
+            <>
+              <View style={s.sectionHead}>
+                <Text style={s.sectionTitle} accessibilityRole="header">
+                  {point ? 'More near you' : 'More to discover'}
+                </Text>
+                <Text style={s.small}>
+                  {items.length}
+                  {cursor ? '+' : ''} products
+                </Text>
+              </View>
+              <ProductGrid items={more} columns={columns} onSelect={onSelect} />
+            </>
+          )}
+          {loadMore}
         </>
       )}
-      {cursor && (
-        <Pressable disabled={busy} style={s.button} onPress={() => void search(cursor)}>
-          <Text style={s.buttonText}>{busy ? 'Loading…' : 'Load more products'}</Text>
-        </Pressable>
-      )}
+    </View>
+  );
+}
+
+/** Seller names as written; areas get capitals when typed all lowercase ("sheriff" → "Sheriff"). */
+export const titleCase = (text?: string | null) =>
+  !text
+    ? ''
+    : text === text.toLowerCase()
+      ? text.replace(
+          /(^|[\s,/-])(\p{L})/gu,
+          (_m, sep: string, ch: string) => sep + ch.toUpperCase(),
+        )
+      : text;
+export const placeLabel = (area?: string | null, city?: string | null) =>
+  [titleCase(area), titleCase(city)]
+    .filter(Boolean)
+    .filter((x, i, all) => all.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i)
+    .join(', ');
+const sentence = (text: string) => {
+  const t = text.replaceAll('_', ' ');
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
+
+/** Takes turns between sellers so one shop's products don't fill a whole section. */
+function mixSellers(items: Listing[]) {
+  const bySeller = new Map<string, Listing[]>();
+  for (const l of items) bySeller.set(l.seller_id, [...(bySeller.get(l.seller_id) || []), l]);
+  const queues = [...bySeller.values()];
+  const out: Listing[] = [];
+  while (out.length < items.length)
+    for (const q of queues) {
+      const next = q.shift();
+      if (next) out.push(next);
+    }
+  return out;
+}
+
+/**
+ * Products in even columns (2 on phones, 3 on tablets, 4 to 6 on computers). While the first
+ * results load, grey card shapes hold their place instead of a blank band (HP-2).
+ */
+function ProductGrid({
+  items,
+  columns,
+  loading = false,
+  rows = 2,
+  onSelect,
+}: {
+  items: Listing[];
+  columns: number;
+  loading?: boolean;
+  rows?: number;
+  onSelect: (l: Listing) => void;
+}) {
+  const [width, setWidth] = useState(0);
+  const gap = 12;
+  const card = width ? Math.floor((width - gap * (columns - 1)) / columns) : 0;
+  return (
+    <View style={s.grid} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {!!card &&
+        (loading && !items.length
+          ? Array.from({ length: columns * rows }, (_, i) => <Skeleton key={i} width={card} />)
+          : items.map((l) => (
+              <DealCard
+                key={l.id}
+                listing={l}
+                onPress={() => onSelect(l)}
+                style={{ width: card }}
+              />
+            )))}
+    </View>
+  );
+}
+
+function Skeleton({ width }: { width: number }) {
+  return (
+    <View style={[s.deal, { width }]} accessibilityElementsHidden importantForAccessibility="no">
+      <View style={[s.dealPicture, { backgroundColor: '#e6efea' }]} />
+      <View style={[s.dealBody, { gap: 8 }]}>
+        <View style={[s.bone, { width: '80%' }]} />
+        <View style={[s.bone, { width: '45%', height: 16 }]} />
+        <View style={[s.bone, { width: '60%' }]} />
+      </View>
     </View>
   );
 }
@@ -746,7 +911,10 @@ const unitLabel = (unit?: string) =>
     ? `/${unit}`
     : '';
 
-/** Product card: photo with distance badge, name, price, seller rating and a cart button. */
+/**
+ * Product card: square photo, name, price, then the shop's name and its area on their own lines
+ * (the pin marks a place only), rating and a cart button.
+ */
 function DealCard({
   listing: l,
   onPress,
@@ -757,10 +925,14 @@ function DealCard({
   style?: any;
 }) {
   const preorder = l.available_from && new Date(l.available_from).getTime() > Date.now();
+  const where =
+    l.distance_km != null
+      ? `${Math.max(1, Math.round(Number(l.distance_km)))} km · ${placeLabel(l.area, l.city)}`
+      : placeLabel(l.area, l.city);
   return (
     <PressScale
-      accessibilityRole="button"
-      accessibilityLabel={l.title}
+      accessibilityRole="link"
+      accessibilityLabel={`${l.title}, ${priceLabel(l)}, from ${l.business_name}`}
       onPress={onPress}
       style={[s.deal, style]}
     >
@@ -774,14 +946,6 @@ function DealCard({
         ) : (
           <Text style={{ fontSize: 46 }}>{produceIcon(l.category)}</Text>
         )}
-        <View style={s.distance}>
-          <Text style={s.distanceText}>
-            📍{' '}
-            {l.distance_km != null
-              ? `${Math.max(1, Math.round(Number(l.distance_km)))} km`
-              : l.area || l.city}
-          </Text>
-        </View>
         {preorder && (
           <View style={s.preorder}>
             <Text style={s.preorderText}>Pre-order</Text>
@@ -790,21 +954,34 @@ function DealCard({
         {!!l.open_group_buys && (
           <View style={[s.groupBadge, preorder && { bottom: 36 }]}>
             <Text style={s.groupBadgeText}>
-              👥 Group buy{l.group_discount_bps ? ` −${l.group_discount_bps / 100}%` : ''}
+              Group buy{l.group_discount_bps ? ` −${l.group_discount_bps / 100}%` : ''}
             </Text>
           </View>
         )}
       </View>
       <View style={s.dealBody}>
-        <Text numberOfLines={1} style={s.dealTitle}>
+        <Text numberOfLines={2} style={s.dealTitle}>
           {l.title}
         </Text>
         <Text numberOfLines={1} style={s.dealPrice}>
           {priceLabel(l)}
           <Text style={s.dealUnit}>{unitLabel(l.unit)}</Text>
         </Text>
-        <View style={s.dealFoot}>
+        <View style={s.shopLine}>
+          <Text numberOfLines={1} style={s.shopName}>
+            {l.business_name}
+          </Text>
           {l.seller_verified && <VerifiedBadge small />}
+        </View>
+        {!!where && (
+          <View style={s.shopLine}>
+            <Icon name="pin" size={13} color="#4a6858" />
+            <Text numberOfLines={1} style={s.place}>
+              {where}
+            </Text>
+          </View>
+        )}
+        <View style={s.dealFoot}>
           <Text numberOfLines={1} style={s.rating}>
             {l.rating_count ? (
               <>
@@ -812,24 +989,11 @@ function DealCard({
                 {l.rating_count})
               </>
             ) : (
-              l.business_name
+              'New'
             )}
           </Text>
           <View style={s.cart}>
-            <Svg
-              width={16}
-              height={16}
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="#fff"
-              strokeWidth={2.2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <Path d="M3 4h2l2.4 11h10.2L20 8H6.2" />
-              <Circle cx={9} cy={19.5} r={1.4} />
-              <Circle cx={17} cy={19.5} r={1.4} />
-            </Svg>
+            <Icon name="cart" size={16} color="#fff" strokeWidth={2.2} />
           </View>
         </View>
       </View>
@@ -890,7 +1054,18 @@ const s = StyleSheet.create({
   },
   resultsJumpText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   locRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  locPill: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  locPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#dcebe3',
+  },
   locTitle: { fontSize: 15, fontWeight: '800', color: INK },
   locSub: { fontSize: 12, color: BRAND, fontWeight: '600', textDecorationLine: 'underline' },
   mapButton: {
@@ -921,7 +1096,7 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#fff',
   },
-  body: { fontSize: 13, lineHeight: 20, color: '#587667' },
+  body: { fontSize: 14, lineHeight: 21, color: '#3f5f4f' },
   input: {
     padding: 13,
     borderRadius: 12,
@@ -942,15 +1117,67 @@ const s = StyleSheet.create({
     borderColor: '#dbece3',
   },
   chipActive: { backgroundColor: BRAND, borderColor: BRAND },
+  chipHover: { backgroundColor: '#eef7f2', borderColor: BRAND },
+  clearButton: { padding: 8 },
+  locLabel: { fontSize: 13, color: '#4a6858', fontWeight: '600' },
+  sheet: {
+    padding: 16,
+    gap: 12,
+    borderRadius: 18,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#dcebe3',
+  },
+  topRowWide: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
+  titleWithIcon: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  searchLayout: { flexDirection: 'row', alignItems: 'flex-start', gap: 24 },
+  sidebar: {
+    width: 240,
+    gap: 12,
+    padding: 16,
+    borderRadius: 16,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#e1eee7',
+    ...({ position: 'sticky', top: 16 } as any),
+  },
+  sideItem: { paddingVertical: 8, paddingHorizontal: 10, borderRadius: 8 },
+  sideItemOn: { backgroundColor: '#e2f3ea' },
+  sideText: { fontSize: 14, color: '#2c4d3c', fontWeight: '600' },
+  toolRow: { flexDirection: 'row', gap: 10 },
+  toolWrap: { flex: 1 },
+  tool: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 12,
+    paddingHorizontal: 6,
+    borderRadius: 16,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#dcebe3',
+    minHeight: 92,
+  },
+  toolActive: { backgroundColor: BRAND, borderColor: BRAND },
+  toolIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#e8f5ee',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toolTitle: { fontSize: 13, fontWeight: '700', color: INK, textAlign: 'center' },
+  adBannerWide: { aspectRatio: 3.6 },
   chipText: { fontSize: 13, color: '#305c46', fontWeight: '600' },
   bold: { fontSize: 14, color: INK, fontWeight: '700' },
-  small: { fontSize: 12, lineHeight: 17, color: '#7ea08f' },
+  small: { fontSize: 12, lineHeight: 17, color: '#4a6858' },
   filterBox: { padding: 16, backgroundColor: '#eef9f3', borderRadius: 18, gap: 12 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionTitle: { fontSize: 19, fontWeight: '800', color: INK, letterSpacing: -0.3 },
   seeAll: { fontSize: 13, fontWeight: '700', color: BRAND },
   dealRail: { gap: 12, paddingRight: 6, paddingBottom: 4 },
-  dealCard: { width: 158 },
+  dealCard: { width: 164 },
   deal: {
     borderRadius: 16,
     backgroundColor: '#fff',
@@ -964,7 +1191,8 @@ const s = StyleSheet.create({
     elevation: 2,
   },
   dealPicture: {
-    height: 116,
+    // Square photos with one crop, so the grid lines up (VA-6).
+    aspectRatio: 1,
     backgroundColor: '#e3f5ec',
     alignItems: 'center',
     justifyContent: 'center',
@@ -999,8 +1227,12 @@ const s = StyleSheet.create({
     borderRadius: 8,
   },
   groupBadgeText: { fontSize: 10, fontWeight: '800', color: '#fff' },
-  dealBody: { padding: 11, gap: 3 },
-  dealTitle: { fontSize: 14, fontWeight: '700', color: INK },
+  dealBody: { padding: 11, gap: 4 },
+  shopLine: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  shopName: { flexShrink: 1, fontSize: 13, fontWeight: '600', color: '#2c4d3c' },
+  place: { flexShrink: 1, fontSize: 12, color: '#4a6858' },
+  bone: { height: 12, borderRadius: 6, backgroundColor: '#e6efea' },
+  dealTitle: { fontSize: 14, fontWeight: '700', color: INK, lineHeight: 19 },
   dealPrice: { fontSize: 17, fontWeight: '800', color: BRAND },
   dealUnit: { fontSize: 13, fontWeight: '600', color: '#587667' },
   dealFoot: {

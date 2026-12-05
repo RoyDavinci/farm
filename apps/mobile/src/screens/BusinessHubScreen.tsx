@@ -8,7 +8,8 @@ import { useApp } from '../AppContext';
 import DirectPay from '../DirectPay';
 import { VerifiedBadge } from '../BusinessTools';
 import { request } from '../request';
-import { FadeIn } from '../ui';
+import { Button, FadeIn, useLayout } from '../ui';
+import Icon from '../Icon';
 
 const BRAND = '#1f754a',
   ACCENT = '#f5a524',
@@ -34,51 +35,96 @@ export default function BusinessHubScreen() {
   );
   useEffect(() => void loadSubs(), [loadSubs]);
   const f = subs?.seller_features || {};
+  const [audience, setAudience] = useState<'' | 'brand' | 'fleet' | 'bulk'>('');
+  const { desktop } = useLayout();
+  // Three audiences, each with its own card, benefit and one button (BH-1).
+  const cards = [
+    {
+      key: 'brand',
+      icon: 'shield',
+      title: 'Brands and official stores',
+      text: 'Get the Ahia Official badge and say which sellers may sell your products.',
+      button: 'Set up your brand',
+    },
+    {
+      key: 'fleet',
+      icon: 'bike',
+      title: 'Delivery companies',
+      text: 'Register your fleet, add your riders and get delivery jobs near them.',
+      button: 'Register your fleet',
+    },
+    {
+      key: 'bulk',
+      icon: 'package',
+      title: 'Bulk buyers and sellers',
+      text: 'Post what you need in bulk and get quotes from sellers, or quote on requests.',
+      button: 'Open bulk requests',
+    },
+  ] as const;
   return (
     <View style={{ gap: 14 }}>
       <View>
-        <Text style={styles.title}>Business hub</Text>
-        <Text style={styles.sub}>
-          Tools to grow: insights, bulk buying and selling, and connections.
+        <Text style={styles.title} accessibilityRole="header">
+          For businesses
         </Text>
+        <Text style={styles.sub}>Choose what fits your business.</Text>
       </View>
-      <BrandOwnerPanel />
-      <FleetOwnerPanel />
+      <View style={[{ gap: 12 }, desktop && { flexDirection: 'row' }]}>
+        {cards.map((c) => (
+          <View key={c.key} style={[styles.audience, audience === c.key && styles.audienceOn]}>
+            <View style={styles.audienceIcon}>
+              <Icon name={c.icon} size={24} />
+            </View>
+            <Text style={styles.headText}>{c.title}</Text>
+            <Text style={styles.sub}>{c.text}</Text>
+            <Button
+              secondary={audience !== c.key}
+              title={audience === c.key ? 'Showing below' : c.button}
+              onPress={() => setAudience(audience === c.key ? '' : c.key)}
+            />
+          </View>
+        ))}
+      </View>
+      {audience === 'brand' && <BrandOwnerPanel />}
+      {audience === 'fleet' && <FleetOwnerPanel />}
+      {audience === 'bulk' && (
+        <Section title="Bulk requests (B2B)" open>
+          <BulkRequests isSeller={isSeller} />
+        </Section>
+      )}
+      {isSeller && <Text style={[styles.title, { fontSize: 20, marginTop: 8 }]}>Seller tools</Text>}
       {isSeller && (
         <Section title="Your seller plan" open>
           <SellerPlans subs={subs} onChanged={loadSubs} />
         </Section>
       )}
       {isSeller && (
-        <Section title="✨ Listing assistant" locked={!f.ai_assistant}>
+        <Section title="Listing assistant" locked={!f.ai_assistant}>
           <ListingAssistant />
         </Section>
       )}
       {isSeller && (
-        <Section title="📈 Business report" locked={!f.business_report}>
+        <Section title="Business report" locked={!f.business_report}>
           <BusinessReport />
         </Section>
       )}
       {isSeller && (
-        <Section title="📊 Market insights" locked={!f.insights}>
+        <Section title="Market insights" locked={!f.insights}>
           <MarketInsights />
         </Section>
       )}
-      <Section title="📦 Bulk requests (B2B)">
-        <BulkRequests isSeller={isSeller} />
-      </Section>
       {isSeller && (
-        <Section title="👥 Team" locked={!f.team_seats}>
+        <Section title="Team" locked={!f.team_seats}>
           <Team />
         </Section>
       )}
       {isSeller && (
-        <Section title="⬆️ Bulk upload" locked={!f.bulk_import}>
+        <Section title="Bulk upload" locked={!f.bulk_import}>
           <BulkUpload />
         </Section>
       )}
       {isSeller && (
-        <Section title="🔌 Connect your systems" locked={!f.api_access}>
+        <Section title="Connect your systems" locked={!f.api_access}>
           <Connections />
         </Section>
       )}
@@ -1039,6 +1085,24 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
+  audience: {
+    flex: 1,
+    gap: 8,
+    padding: 16,
+    borderRadius: 16,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#dcebe3',
+  },
+  audienceOn: { borderColor: '#1f754a', borderWidth: 2 },
+  audienceIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#e8f5ee',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   title: { fontSize: 26, fontWeight: '800', color: INK, letterSpacing: -0.5 },
   sub: { fontSize: 13, color: MUTED, marginTop: 2 },
   card: {

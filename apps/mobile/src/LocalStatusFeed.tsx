@@ -38,7 +38,10 @@ export default function LocalStatusFeed({
   category,
   refreshVersion,
   aside,
+  controlled = false,
 }: {
+  /** Home's one location control sets the area; the feed doesn't show its own (HP-1). */
+  controlled?: boolean;
   point: { latitude: number; longitude: number } | null;
   category: string;
   refreshVersion: number;
@@ -189,14 +192,22 @@ export default function LocalStatusFeed({
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.title}>Local Status</Text>
-            <Pressable accessibilityRole="button" onPress={() => setManual(!manual)}>
+            {controlled ? (
               <Text style={styles.subtitle}>
                 {local
                   ? `Products & offers ${where === 'Near you' ? 'around you' : `in ${where}`}`
-                  : 'Set your area to see local offers'}{' '}
-                ⌄
+                  : 'Stories from sellers on Ahia'}
               </Text>
-            </Pressable>
+            ) : (
+              <Pressable accessibilityRole="button" onPress={() => setManual(!manual)}>
+                <Text style={styles.subtitle}>
+                  {local
+                    ? `Products & offers ${where === 'Near you' ? 'around you' : `in ${where}`}`
+                    : 'Set your area to see local offers'}{' '}
+                  ⌄
+                </Text>
+              </Pressable>
+            )}
           </View>
           <Pressable
             accessibilityRole="button"
@@ -228,7 +239,7 @@ export default function LocalStatusFeed({
               </Text>
             </Pressable>
           )}
-          {!local && (
+          {!local && !controlled && (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Show stories near me"
@@ -272,7 +283,7 @@ export default function LocalStatusFeed({
               </Text>
             </Pressable>
           ))}
-          {!local && (
+          {!local && !controlled && (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Choose an area for stories"

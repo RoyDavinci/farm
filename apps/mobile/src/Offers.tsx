@@ -414,7 +414,14 @@ export function GroupBuysPanel({ query }: { query?: string }) {
 }
 
 /** Product page: join a group for this product, or start one. */
-export function GroupBuyForListing({ listing }: { listing: any }) {
+export function GroupBuyForListing({
+  listing,
+  example = 'a bag of rice',
+}: {
+  listing: any;
+  /** Something from this product's category that people usually share. */
+  example?: string;
+}) {
   const { busy, run } = useApp();
   const [groups, setGroups] = useState<any[]>([]),
     [starting, setStarting] = useState(false),
@@ -440,10 +447,10 @@ export function GroupBuyForListing({ listing }: { listing: any }) {
   const estimate = Math.ceil((listing.price_kobo * quantity * (100 - pct)) / 100 / shares);
   return (
     <View style={s.locationBox}>
-      <Text style={s.bold}>👥 Buy it with others</Text>
+      <Text style={s.bold}>Buy it with others</Text>
       <Text style={s.small}>
-        Share one purchase, like a goat or a bag of rice. Everyone pays their share, held safely
-        until the group fills; Ahia takes 1–3% off.
+        Share one purchase, like {example}. Everyone pays their share, held safely until the group
+        fills; Ahia takes 1–3% off.
       </Text>
       {groups.some((g) => !g.joined) && (
         <Text style={s.bold}>
