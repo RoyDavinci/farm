@@ -23,6 +23,7 @@ import {
   Text,
   View,
   useWindowDimensions,
+  Dimensions,
 } from 'react-native';
 import { KeyboardScroll } from './src/KeyboardScroll';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -829,6 +830,11 @@ function Main() {
       />
     );
   const narrow = width < 480;
+  // Small phones: slimmer header buttons so the avatar always fits (wallet pill, cart, bell).
+  // Phone browsers widen the page to fit anything too wide, so go by the screen as well.
+  const phoneWidth = Math.min(width, Dimensions.get('screen').width || width);
+  const tight = phoneWidth < 440;
+  const pillShown = !!me && !actingAs() && !!wallet && tab !== 'Wallet';
   const overlay = !!(history || selected || shop || groupFocus || editing);
   const hiddenTabs: Tab[] =
     featureOn(settings, 'shopping') || featureOn(settings, 'rides') ? [] : ['Riders'];
@@ -869,9 +875,9 @@ function Main() {
           />
         ) : (
           <View style={s.topbar}>
-            <Brand size={narrow ? 36 : 40} tagline="Everything Connected" />
-            <View style={s.topActions}>
-              {!!me && !actingAs() && wallet && (
+            <Brand size={tight ? 34 : narrow ? 36 : 40} tagline="Everything Connected" />
+            <View style={[s.topActions, tight && { gap: 4 }]}>
+              {pillShown && wallet && (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={
@@ -891,32 +897,35 @@ function Main() {
                   {!narrow && <Icon name="chevron" size={14} color="#18432e" />}
                 </Pressable>
               )}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Cart, ${cartCount} item${cartCount === 1 ? '' : 's'}`}
-                onPress={() => changeTab('Cart')}
-                style={s.iconButton}
-                ref={cartIcon}
-              >
-                <Svg
-                  width={22}
-                  height={22}
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="#18432e"
-                  strokeWidth={1.8}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
+              {/* The bottom bar's big cart button is there too, so very small phones skip this one. */}
+              {!(pillShown && phoneWidth < 430) && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Cart, ${cartCount} item${cartCount === 1 ? '' : 's'}`}
+                  onPress={() => changeTab('Cart')}
+                  style={[s.iconButton, tight && s.iconButtonTight]}
+                  ref={cartIcon}
                 >
-                  <Path d="M3 4h2l2.4 11h10.2L20 8H6.2M9 20.5h.01M17 20.5h.01" />
-                </Svg>
-                <CartCount count={cartCount} style={s.countBadge} />
-              </Pressable>
+                  <Svg
+                    width={22}
+                    height={22}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="#18432e"
+                    strokeWidth={1.8}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <Path d="M3 4h2l2.4 11h10.2L20 8H6.2M9 20.5h.01M17 20.5h.01" />
+                  </Svg>
+                  <CartCount count={cartCount} style={s.countBadge} />
+                </Pressable>
+              )}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Updates, ${unread.updates} unread`}
                 onPress={openUpdates}
-                style={s.iconButton}
+                style={[s.iconButton, tight && s.iconButtonTight]}
               >
                 <Svg
                   width={22}

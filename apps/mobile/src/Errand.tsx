@@ -72,6 +72,9 @@ export default function ErrandPanel({
     [placed, setPlaced] = useState<any>(null),
     [asked, setAsked] = useState(false),
     [customBudget, setCustomBudget] = useState(false),
+    [howItWorks, setHowItWorks] = useState(false),
+    [moreTimes, setMoreTimes] = useState(false),
+    [onMap, setOnMap] = useState(false),
     [open, setOpen] = useState(startOpen);
   useEffect(() => {
     if (open && !ideas.length)
@@ -295,52 +298,68 @@ export default function ErrandPanel({
   return (
     <View style={{ gap: 12 }}>
       <View style={s.rowBetween}>
-        <Text accessibilityRole="header" style={styles.title}>
-          Buy it & bring it
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close Buy it and bring it"
+            onPress={() => (onClose ? onClose() : setOpen(false))}
+            hitSlop={8}
+            style={styles.back}
+          >
+            <Icon name="back" size={24} color="#13321f" strokeWidth={2.2} />
+          </Pressable>
+          <Text accessibilityRole="header" style={styles.title} numberOfLines={1}>
+            Buy it & Bring it
+          </Text>
+        </View>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Close Buy it and bring it"
-          onPress={() => (onClose ? onClose() : setOpen(false))}
-          style={styles.close}
+          accessibilityState={{ expanded: howItWorks }}
+          onPress={() => setHowItWorks(!howItWorks)}
+          style={styles.howPill}
         >
-          <Icon name="x" size={18} color="#13321f" strokeWidth={2.2} />
+          <Text style={styles.howPillText}>How it works</Text>
+          <View style={styles.howIcon}>
+            <Text style={styles.howQ}>?</Text>
+          </View>
         </Pressable>
       </View>
-      <Text style={s.small}>
-        Say what you need, a meal or any list. We find it in shops near you, a rider brings it at
-        your time, and you pay when it arrives.
-      </Text>
-
-      <StepCard n={1} title="Your request" sub="A meal to cook, or a shopping list">
-        <View style={styles.searchRow}>
-          <Icon name="search" size={20} color="#4a6858" strokeWidth={2} />
-          <TextInput
-            style={styles.input}
-            value={text}
-            onChangeText={(v) => {
-              setText(v);
+      {howItWorks && (
+        <Text style={s.small}>
+          Say what you need, a meal or any list. We find it in shops near you, a rider brings it at
+          your time, and you pay when it arrives.
+        </Text>
+      )}
+      <View style={[styles.searchRow, styles.searchBar]}>
+        <Icon name="search" size={20} color="#4a6858" strokeWidth={2} />
+        <TextInput
+          style={styles.input}
+          value={text}
+          onChangeText={(v) => {
+            setText(v);
+            setPlan(null);
+          }}
+          placeholder="Egusi soup for 6 · or diapers size 3, 2 tins of milk"
+          placeholderTextColor="#6f8a7c"
+          multiline
+          accessibilityLabel="What do you want"
+        />
+        {!!text && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Clear"
+            onPress={() => {
+              setText('');
               setPlan(null);
             }}
-            placeholder="Egusi soup for 6 · or diapers size 3, 2 tins of milk"
-            placeholderTextColor="#6f8a7c"
-            multiline
-            accessibilityLabel="What do you want"
-          />
-          {!!text && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Clear"
-              onPress={() => {
-                setText('');
-                setPlan(null);
-              }}
-              style={{ padding: 6 }}
-            >
-              <Icon name="x" size={16} color="#4a6858" strokeWidth={2.2} />
-            </Pressable>
-          )}
-        </View>
+            style={{ padding: 6 }}
+          >
+            <Icon name="x" size={16} color="#4a6858" strokeWidth={2.2} />
+          </Pressable>
+        )}
+      </View>
+
+      <StepCard n={1} title="Your Request" sub="A meal to cook, or a shopping list">
         {!plan && (
           <>
             {!!ideas.length && (
@@ -389,8 +408,8 @@ export default function ErrandPanel({
         </Text>
       </StepCard>
 
-      <StepCard n={2} title="Set your budget" sub="How much do you want to spend? (optional)">
-        <View style={styles.choiceRow}>
+      <StepCard n={2} title="Set Your Budget" sub="How much do you want to spend? (optional)">
+        <View style={[styles.choiceRow, { flexWrap: 'nowrap', gap: 6 }]}>
           {[10000, 15000, 20000].map((n) => {
             const on = budgetValue === n && !customBudget;
             return (
@@ -403,9 +422,11 @@ export default function ErrandPanel({
                   setBudget(on ? '' : String(n));
                   setPlan(null);
                 }}
-                style={[styles.choice, on && styles.choiceOn]}
+                style={[styles.choice, styles.choiceFlex, on && styles.choiceOn]}
               >
-                <Text style={[styles.choiceText, on && { color: '#fff' }]}>{money(n * 100)}</Text>
+                <Text style={[styles.choiceText, styles.choiceSmall, on && { color: '#fff' }]}>
+                  {money(n * 100)}
+                </Text>
                 {on && <Icon name="check" size={14} color="#fff" strokeWidth={3} />}
               </Pressable>
             );
@@ -414,9 +435,13 @@ export default function ErrandPanel({
             accessibilityRole="radio"
             accessibilityState={{ checked: customBudget }}
             onPress={() => setCustomBudget(!customBudget)}
-            style={[styles.choice, customBudget && styles.choiceOn]}
+            style={[styles.choice, styles.choiceFlex, customBudget && styles.choiceOn]}
           >
-            <Text style={[styles.choiceText, customBudget && { color: '#fff' }]}>Other</Text>
+            <Text
+              style={[styles.choiceText, styles.choiceSmall, customBudget && { color: '#fff' }]}
+            >
+              Other
+            </Text>
           </Pressable>
         </View>
         {customBudget && (
@@ -434,52 +459,107 @@ export default function ErrandPanel({
       </StepCard>
 
       <StepCard n={3} title="When do you want it?" sub="Shops need about 90 minutes to pack">
-        {days.map((d) => (
-          <View key={d} style={{ gap: 6 }}>
-            <Text style={s.fine}>{d}</Text>
-            <View style={styles.choiceRow}>
-              {options
-                .filter((o) => o.day === d)
-                .map((o) => {
-                  const on = when === o.iso;
-                  return (
-                    <Pressable
-                      key={o.iso}
-                      accessibilityRole="radio"
-                      accessibilityLabel={`${d} ${o.label}`}
-                      accessibilityState={{ checked: on }}
-                      onPress={() => setWhen(o.iso)}
-                      style={[styles.slot, on && styles.choiceOn]}
-                    >
-                      <Icon
-                        name="clock"
-                        size={14}
-                        color={on ? '#fff' : '#1a7f37'}
-                        strokeWidth={2}
-                      />
-                      <Text style={[styles.choiceText, on && { color: '#fff' }]}>{o.label}</Text>
-                    </Pressable>
-                  );
-                })}
+        {/* The four soonest times in one row, as in the design; the rest behind "More times". */}
+        <View style={[styles.choiceRow, { flexWrap: 'nowrap', gap: 6 }]}>
+          {options.slice(0, 4).map((o) => {
+            const on = when === o.iso;
+            return (
+              <Pressable
+                key={o.iso}
+                accessibilityRole="radio"
+                accessibilityLabel={`${o.day} ${o.label}`}
+                accessibilityState={{ checked: on }}
+                onPress={() => setWhen(o.iso)}
+                style={[styles.timeCard, on && styles.choiceOn]}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                  <Icon name="clock" size={13} color={on ? '#fff' : '#1a7f37'} strokeWidth={2.2} />
+                  <Text style={[styles.timeText, on && { color: '#fff' }]}>{o.label}</Text>
+                </View>
+                <Text style={[styles.timeDay, on && { color: '#e6f6ea' }]} numberOfLines={1}>
+                  ({o.day === 'Today' ? 'Today' : o.day === 'Tomorrow' ? 'Tmrw' : o.day.slice(0, 3)}
+                  )
+                </Text>
+              </Pressable>
+            );
+          })}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: moreTimes }}
+            onPress={() => setMoreTimes(!moreTimes)}
+            style={[
+              styles.timeCard,
+              styles.timeMore,
+              !!when && !options.slice(0, 4).some((o) => o.iso === when) && styles.choiceOn,
+            ]}
+          >
+            <Icon name="calendar" size={14} color="#1a7f37" strokeWidth={2.2} />
+            <Text style={styles.timeMoreText} numberOfLines={2}>
+              {moreTimes ? 'Fewer' : 'More Times'}
+            </Text>
+          </Pressable>
+        </View>
+        {moreTimes &&
+          days.map((d) => (
+            <View key={d} style={{ gap: 6 }}>
+              <Text style={s.fine}>{d}</Text>
+              <View style={styles.choiceRow}>
+                {options
+                  .filter((o) => o.day === d)
+                  .map((o) => {
+                    const on = when === o.iso;
+                    return (
+                      <Pressable
+                        key={o.iso}
+                        accessibilityRole="radio"
+                        accessibilityLabel={`${d} ${o.label}`}
+                        accessibilityState={{ checked: on }}
+                        onPress={() => setWhen(o.iso)}
+                        style={[styles.slot, on && styles.choiceOn]}
+                      >
+                        <Icon
+                          name="clock"
+                          size={14}
+                          color={on ? '#fff' : '#1a7f37'}
+                          strokeWidth={2}
+                        />
+                        <Text style={[styles.choiceText, on && { color: '#fff' }]}>{o.label}</Text>
+                      </Pressable>
+                    );
+                  })}
+              </View>
             </View>
-          </View>
-        ))}
+          ))}
       </StepCard>
 
-      <StepCard n={4} title="Delivery details" sub="Where the rider should bring it">
+      <StepCard n={4} title="Delivery Details" sub="Enter delivery location and address">
         <View style={styles.place}>
           <Icon name="pin" size={20} color="#1a7f37" strokeWidth={2} />
-          <Text style={[s.bold, { flex: 1 }]}>{point ? 'Location set' : 'No location yet'}</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={s.bold}>{point ? 'Location set' : 'No location yet'}</Text>
+            {!!address.trim() && (
+              <Text style={s.small} numberOfLines={1}>
+                {address}
+              </Text>
+            )}
+          </View>
           <Pressable
             accessibilityRole="button"
             disabled={busy}
-            onPress={() => void run(async () => setPoint(await currentPosition()))}
+            onPress={() =>
+              point ? setOnMap(!onMap) : void run(async () => setPoint(await currentPosition()))
+            }
             style={styles.change}
           >
-            <Text style={styles.changeText}>{point ? 'Use mine again' : 'Use my location'}</Text>
+            <Text style={styles.changeText}>{point ? 'Change' : 'Use my location'}</Text>
           </Pressable>
         </View>
-        <PointFields title="Or pick on the map" value={point} onChange={setPoint} />
+        {onMap || !point ? (
+          <Pressable accessibilityRole="button" onPress={() => setOnMap(!onMap)}>
+            <Text style={styles.changeText}>{onMap ? 'Hide map' : 'Or pick on the map ›'}</Text>
+          </Pressable>
+        ) : null}
+        {onMap && <PointFields title="Pick on the map" value={point} onChange={setPoint} />}
         <Field
           label="Address for the rider"
           value={address}
@@ -691,7 +771,53 @@ function StepCard({
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 22, fontWeight: '800', color: '#14532d', letterSpacing: -0.4 },
+  title: { fontSize: 22, fontWeight: '900', color: '#1a6b34', letterSpacing: -0.4 },
+  back: { width: 34, height: 40, justifyContent: 'center' },
+  howPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 36,
+    paddingLeft: 12,
+    paddingRight: 4,
+    borderRadius: 18,
+    backgroundColor: '#e4f4e8',
+  },
+  howPillText: { fontSize: 13, fontWeight: '800', color: '#1a7f37' },
+  howIcon: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#1a7f37',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  howQ: { color: '#fff', fontWeight: '900', fontSize: 14 },
+  searchBar: { backgroundColor: '#fff' },
+  choiceFlex: { flex: 1, paddingHorizontal: 4, justifyContent: 'center' },
+  choiceSmall: { fontSize: 13, letterSpacing: -0.3 },
+  timeCard: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    minHeight: 54,
+    borderRadius: 14,
+    backgroundColor: '#eef8f1',
+    borderWidth: 1,
+    borderColor: '#d6ebdd',
+    paddingHorizontal: 2,
+  },
+  timeText: { fontSize: 13, fontWeight: '800', color: '#13321f' },
+  timeDay: { fontSize: 10.5, color: '#4a6858' },
+  timeMore: { backgroundColor: '#fff', borderColor: '#1a7f37' },
+  timeMoreText: {
+    fontSize: 10,
+    lineHeight: 12,
+    fontWeight: '800',
+    color: '#1a7f37',
+    textAlign: 'center',
+  },
   close: {
     width: 40,
     height: 40,

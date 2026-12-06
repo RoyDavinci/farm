@@ -37,7 +37,8 @@ export default function SellScreen({
   incoming: Booking[];
   onEditListing: (listing: Listing | null) => void;
 }) {
-  const { seller, settings, busy, run, refresh, scrollToView } = useApp();
+  const { seller, settings, busy, run, refresh, scrollToView, goBack } = useApp();
+  const { desktop } = useLayout();
   const { t } = useI18n();
   const [docVersion, setDocVersion] = useState(0);
   const [panel, setPanel] = useState<'catalogue' | 'prices' | null>(null);
@@ -55,16 +56,29 @@ export default function SellScreen({
   return (
     <>
       <View style={s.rowBetween}>
-        <Text accessibilityRole="header" style={styles.title}>
-          {approved ? 'My shop' : 'Start selling'}
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
+          {!desktop && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              onPress={goBack}
+              hitSlop={8}
+              style={styles.back}
+            >
+              <Icon name="back" size={24} color="#13321f" strokeWidth={2.2} />
+            </Pressable>
+          )}
+          <Text accessibilityRole="header" style={styles.title}>
+            {approved ? 'My Shop' : 'Start Selling'}
+          </Text>
+        </View>
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: help }}
           onPress={() => setHelp(!help)}
           style={styles.helpPill}
         >
-          <Text style={styles.helpText}>Seller help</Text>
+          <Text style={styles.helpText}>Seller Help</Text>
           <View style={styles.helpIcon}>
             <Text style={styles.helpQ}>?</Text>
           </View>
@@ -93,20 +107,20 @@ export default function SellScreen({
               {
                 key: 'add',
                 icon: 'plus',
-                label: 'Add a product',
+                label: 'Add a Product',
                 onPress: () => onEditListing(null),
               },
               {
                 key: 'catalogue',
                 icon: 'package',
-                label: 'Add from catalogue',
+                label: 'Add from Catalogue',
                 on: panel === 'catalogue',
                 onPress: () => setPanel(panel === 'catalogue' ? null : 'catalogue'),
               },
               {
                 key: 'prices',
                 icon: 'tag',
-                label: 'Prices & stock',
+                label: 'Prices & Stock',
                 on: panel === 'prices',
                 onPress: () =>
                   mine.length
@@ -116,14 +130,13 @@ export default function SellScreen({
               {
                 key: 'till',
                 icon: 'card',
-                label: 'Take payment',
+                label: 'Take Payment',
                 onPress: () => scrollToView(till.current),
               },
             ]}
           />
           {panel === 'catalogue' && <CatalogueAdd onDone={() => setPanel(null)} />}
           {panel === 'prices' && <PriceStock listings={mine} onDone={() => setPanel(null)} />}
-          <SellerToday incoming={incoming} mine={mine} onPrices={() => setPanel('prices')} />
           <SellerAnalytics refreshVersion={incoming.length + mine.length} />
           {featureOn(settings, 'local_status') && <LocalStatusPublisher />}
           <GrowTiles
@@ -131,22 +144,22 @@ export default function SellScreen({
               {
                 key: 'verify',
                 icon: 'file',
-                title: 'Business verification',
-                sub: 'Upload ID & documents',
+                title: 'Business Verification',
+                sub: 'Upload CAC & documents',
                 onPress: () => scrollToView(verify.current),
               },
               promotions
                 ? {
                     key: 'feature',
                     icon: 'megaphone',
-                    title: 'Feature your shop',
+                    title: 'Feature Your Shop',
                     sub: 'Get more visibility',
                     onPress: () => scrollToView(feature.current),
                   }
                 : {
                     key: 'share',
                     icon: 'share',
-                    title: 'Share your shop',
+                    title: 'Share Your Shop',
                     sub: 'Send it on WhatsApp',
                     onPress: () => void shareOnWhatsApp(shopMessage(seller)),
                   },
@@ -154,7 +167,7 @@ export default function SellScreen({
                 ? {
                     key: 'sponsor',
                     icon: 'trend',
-                    title: 'Sponsor a listing',
+                    title: 'Sponsor a Listing',
                     sub: 'Reach more buyers',
                     onPress: () => {
                       setAll(true);
@@ -165,14 +178,14 @@ export default function SellScreen({
                 : {
                     key: 'offers',
                     icon: 'tag',
-                    title: 'Make an offer',
+                    title: 'Make an Offer',
                     sub: 'Discounts and deals',
                     onPress: () => scrollToView(brands.current),
                   },
               {
                 key: 'brands',
                 icon: 'handshake',
-                title: 'Join a brand',
+                title: 'Join a Brand',
                 sub: 'Partner with top brands',
                 onPress: () => scrollToView(brands.current),
               },
@@ -191,7 +204,7 @@ export default function SellScreen({
                 onPress={() => setAll(!all)}
                 style={styles.manage}
               >
-                <Text style={styles.manageText}>{all ? 'Show fewer' : 'Manage all'}</Text>
+                <Text style={styles.manageText}>{all ? 'Show Fewer' : 'Manage All'}</Text>
                 <Icon name="chevron" size={14} color="#1a7f37" strokeWidth={2.4} />
               </Pressable>
             )}
@@ -293,6 +306,7 @@ export default function SellScreen({
           <Text style={s.fine}>
             Archived listings stay in your history. Restore them, then edit and publish when ready.
           </Text>
+          <SellerToday incoming={incoming} mine={mine} onPrices={() => setPanel('prices')} />
           <SellerOffers />
           <View ref={brands as any}>
             <BrandInvitations />
@@ -623,7 +637,8 @@ const signUp = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
-  title: { fontSize: 24, fontWeight: '800', color: '#14532d', letterSpacing: -0.5 },
+  title: { fontSize: 24, fontWeight: '900', color: '#1a6b34', letterSpacing: -0.5 },
+  back: { width: 36, height: 40, justifyContent: 'center' },
   helpPill: {
     flexDirection: 'row',
     alignItems: 'center',

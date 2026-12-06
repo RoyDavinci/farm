@@ -672,6 +672,7 @@ export const s = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#f1f9f5',
   },
+  iconButtonTight: { width: 38, height: 38, borderRadius: 19 },
   avatar: {
     height: 40,
     width: 40,

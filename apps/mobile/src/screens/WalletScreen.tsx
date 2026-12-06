@@ -1,6 +1,7 @@
 import { money, statusLabel } from '@ahia/shared';
 import { useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { useApp } from '../AppContext';
 import { describeFunding, startCheckout, type FundingRow, type PaymentProvider } from '../funding';
 import { featureOn } from '../features';
@@ -36,7 +37,7 @@ export interface WalletData {
   }[];
 }
 export default function WalletScreen({ wallet }: { wallet: WalletData }) {
-  const { seller, settings, busy, run, refresh, me, setTab, scrollToView } = useApp();
+  const { seller, settings, busy, run, refresh, me, setTab, scrollToView, goBack } = useApp();
   const { desktop } = useLayout();
   const earner = !!seller || !!wallet.earner || Number(wallet.seller_payable_kobo) > 0;
   const [fund, setFund] = useState('5000');
@@ -65,13 +66,13 @@ export default function WalletScreen({ wallet }: { wallet: WalletData }) {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Icon name="clock" size={22} color="#1a7f37" strokeWidth={2} />
           <Text accessibilityRole="header" style={styles.txHeading}>
-            {t('wallet.recent')}
+            {t('wallet.recent') === 'Recent activity' ? 'Recent Transactions' : t('wallet.recent')}
           </Text>
         </View>
         {wallet.entries.length > 3 && (
           <Pressable accessibilityRole="button" onPress={() => setAll(!all)} style={styles.seeAll}>
-            <Text style={styles.seeAllText}>{all ? 'Show less' : 'See all'}</Text>
-            <Icon name="chevron" size={14} color="#1a7f37" strokeWidth={2.4} />
+            <Text style={styles.seeAllText}>{all ? 'Show less' : 'See All'}</Text>
+            <Icon name="arrowRight" size={16} color="#1a7f37" strokeWidth={2.4} />
           </Pressable>
         )}
       </View>
@@ -85,21 +86,14 @@ export default function WalletScreen({ wallet }: { wallet: WalletData }) {
                 <Icon name={kind.icon} size={22} color={kind.color} strokeWidth={2} />
               </View>
               <View style={s.flex}>
-                <Text style={styles.txTitle}>{kind.label}</Text>
-                <Text style={s.small}>
-                  {new Date(e.created_at).toLocaleString(undefined, {
-                    month: 'short',
-                    day: 'numeric',
-                    year: 'numeric',
-                    hour: 'numeric',
-                    minute: '2-digit',
-                  })}
-                </Text>
+                <Text style={styles.txTitle}>{titled(kind.label)}</Text>
+                <Text style={styles.txDate}>{when(e.created_at)}</Text>
               </View>
               <Text style={[styles.txAmount, amount > 0 && { color: '#1a7f37' }]}>
                 {amount > 0 ? '+' : '−'}
                 {masked(money(Math.abs(amount)), hidden)}
               </Text>
+              <Icon name="chevron" size={18} color="#1a7f37" strokeWidth={2.4} />
             </View>
           );
         })
@@ -108,26 +102,82 @@ export default function WalletScreen({ wallet }: { wallet: WalletData }) {
       )}
       {wallet.entries.length > 3 && !all && (
         <Pressable accessibilityRole="button" onPress={() => setAll(true)} style={styles.viewAll}>
-          <Text style={styles.seeAllText}>View all transactions</Text>
+          <Text style={styles.seeAllText}>View All Transactions</Text>
           <Icon name="arrowRight" size={15} color="#1a7f37" strokeWidth={2.4} />
         </Pressable>
       )}
+    </View>
+  );
+  // Personal vouchers and My Planner side by side, under the transactions (design).
+  const pair = (
+    <View style={styles.pair}>
+      <PressScale
+        accessibilityRole="button"
+        onPress={() => scrollToView(vouchers.current)}
+        wrapStyle={{ flex: 1 }}
+        style={styles.pairCard}
+      >
+        <View style={[styles.pairIcon, { backgroundColor: '#fff1df' }]}>
+          <Icon name="gift" size={24} color="#1a7f37" fill="#ffd84d" strokeWidth={2} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.pairTitle} numberOfLines={2}>
+            Personal Vouchers
+          </Text>
+          <Text style={styles.pairSub}>Gift money to family and friends</Text>
+        </View>
+        <View style={styles.pairGo}>
+          <Icon name="arrowRight" size={13} color="#1a7f37" strokeWidth={2.6} />
+        </View>
+      </PressScale>
+      <PressScale
+        accessibilityRole="button"
+        onPress={() => setTab('Planner')}
+        wrapStyle={{ flex: 1 }}
+        style={styles.pairCard}
+      >
+        <View style={[styles.pairIcon, { backgroundColor: '#e5f6ea' }]}>
+          <Icon name="calendar" size={24} color="#1a7f37" fill="#bfe8c9" strokeWidth={2} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.pairTitle} numberOfLines={1}>
+            My Planner
+          </Text>
+          <Text style={styles.pairSub}>Plan your spending and shopping</Text>
+        </View>
+        <View style={styles.pairGo}>
+          <Icon name="arrowRight" size={13} color="#1a7f37" strokeWidth={2.6} />
+        </View>
+      </PressScale>
     </View>
   );
   // Computers: money actions on the left, cards and history on the right.
   const main = (
     <>
       <View style={s.rowBetween}>
-        <Text accessibilityRole="header" style={styles.title}>
-          Ahia Wallet
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
+          {!desktop && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              onPress={goBack}
+              hitSlop={8}
+              style={styles.back}
+            >
+              <Icon name="back" size={24} color="#13321f" strokeWidth={2.2} />
+            </Pressable>
+          )}
+          <Text accessibilityRole="header" style={styles.title}>
+            Ahia Wallet
+          </Text>
+        </View>
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: help }}
           onPress={() => setHelp(!help)}
           style={styles.helpPill}
         >
-          <Text style={styles.helpText}>Wallet help</Text>
+          <Text style={styles.helpText}>Wallet Help</Text>
           <View style={styles.helpIcon}>
             <Text style={styles.helpQ}>?</Text>
           </View>
@@ -143,13 +193,20 @@ export default function WalletScreen({ wallet }: { wallet: WalletData }) {
         </View>
       )}
       <GreenCard style={styles.balanceCard}>
+        <View style={styles.walletArt} accessible={false} pointerEvents="none">
+          <WalletArt />
+        </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Text style={styles.balanceLabel}>
             {settings?.payment_mode === 'demo' ? 'Simulated balance' : 'Available balance'}
           </Text>
           <BalanceEye color="#fff" />
         </View>
-        <Text style={styles.balance} numberOfLines={1} adjustsFontSizeToFit>
+        <Text
+          style={[styles.balance, !desktop && { maxWidth: '70%' }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+        >
           {masked(money(wallet.balance_kobo), hidden)}
         </Text>
         {earner && (
@@ -162,14 +219,14 @@ export default function WalletScreen({ wallet }: { wallet: WalletData }) {
             <Icon name="shield" size={26} color="#fff" strokeWidth={1.8} />
             <View style={{ flexShrink: 1 }}>
               <Text style={styles.footTitle}>Ahia SecurePay</Text>
-              <Text style={styles.footSub}>Protected payments</Text>
+              <Text style={styles.footSub}>Protected Payments</Text>
             </View>
           </View>
           <View style={styles.footDivider} />
           <View style={styles.footItem}>
             <Icon name="wallet" size={26} color="#fff" strokeWidth={1.8} />
             <View style={{ flexShrink: 1 }}>
-              <Text style={styles.footTitle}>Wallet status</Text>
+              <Text style={styles.footTitle}>Wallet Status</Text>
               <View style={[styles.statusPill, me?.frozen_at && { backgroundColor: '#f59e0b' }]}>
                 <Text style={styles.statusText}>{me?.frozen_at ? 'On hold' : 'Active'}</Text>
               </View>
@@ -187,8 +244,8 @@ export default function WalletScreen({ wallet }: { wallet: WalletData }) {
       <View style={styles.actions}>
         {(
           [
-            ['deposit', 'plus', 'Add money'],
-            ['send', 'send', 'Send money'],
+            ['deposit', 'plus', 'Add Money'],
+            ['send', 'send', 'Send Money'],
             ['withdraw', 'download', 'Withdrawal'],
             ['vouchers', 'gift', 'Vouchers'],
           ] as const
@@ -205,10 +262,16 @@ export default function WalletScreen({ wallet }: { wallet: WalletData }) {
               wrapStyle={{ flex: 1 }}
               style={[styles.action, on && styles.actionOn]}
             >
-              <View style={[styles.actionIcon, key === 'withdraw' && styles.actionIconSquare]}>
-                <Icon name={icon} size={22} color="#fff" strokeWidth={2.2} />
+              <View style={[styles.actionIcon, actionLook[key]]}>
+                <Icon
+                  name={icon}
+                  size={key === 'deposit' ? 26 : 24}
+                  color={key === 'withdraw' || key === 'vouchers' ? '#1a7f37' : '#fff'}
+                  fill={key === 'vouchers' ? '#ffd84d' : undefined}
+                  strokeWidth={2.3}
+                />
               </View>
-              <Text style={styles.actionText} numberOfLines={1} adjustsFontSizeToFit>
+              <Text style={styles.actionText} numberOfLines={1}>
                 {label}
               </Text>
             </PressScale>
@@ -305,11 +368,14 @@ export default function WalletScreen({ wallet }: { wallet: WalletData }) {
       )}
       <View style={styles.protect}>
         <View style={styles.protectIcon}>
-          <Icon name="shield" size={30} color="#fff" strokeWidth={2} />
+          <Icon name="shield" size={40} color="#1a7f37" fill="#1a7f37" strokeWidth={1.6} />
+          <View style={styles.protectTick}>
+            <Icon name="check" size={16} color="#fff" strokeWidth={3.2} />
+          </View>
         </View>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={styles.protectTitle}>Your payments are protected</Text>
-          <Text style={s.small}>Shop, sell and pay with confidence on Ahia.</Text>
+          <Text style={styles.protectTitle}>Your Payments are Protected</Text>
+          <Text style={styles.protectSub}>Shop, sell and pay with confidence on Ahia.</Text>
         </View>
         <Pressable
           accessibilityRole="button"
@@ -317,7 +383,8 @@ export default function WalletScreen({ wallet }: { wallet: WalletData }) {
           onPress={() => setLearn(!learn)}
           style={styles.learn}
         >
-          <Text style={styles.learnText}>{learn ? 'Close' : 'Learn more'}</Text>
+          <Text style={styles.learnText}>{learn ? 'Close' : 'Learn More'}</Text>
+          {!learn && <Icon name="arrowRight" size={14} color="#fff" strokeWidth={2.4} />}
         </Pressable>
       </View>
       {learn && (
@@ -331,6 +398,7 @@ export default function WalletScreen({ wallet }: { wallet: WalletData }) {
         </View>
       )}
       {!desktop && transactions}
+      {!desktop && pair}
       <TransactionPinCard />
       {settings?.payment_mode === 'disabled' && (
         <Text style={s.body}>Wallet funding is not enabled on this server.</Text>
@@ -391,38 +459,7 @@ export default function WalletScreen({ wallet }: { wallet: WalletData }) {
         <PromoCodeCard />
         <InviteCard />
       </View>
-      <View style={styles.pair}>
-        <PressScale
-          accessibilityRole="button"
-          onPress={() => scrollToView(vouchers.current)}
-          wrapStyle={{ flex: 1 }}
-          style={styles.pairCard}
-        >
-          <View style={[styles.pairIcon, { backgroundColor: '#fff1df' }]}>
-            <Icon name="gift" size={24} color="#d9700a" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.pairTitle}>Personal vouchers</Text>
-            <Text style={s.small}>Gift money to family and friends</Text>
-          </View>
-          <Icon name="chevron" size={16} color="#1a7f37" strokeWidth={2.4} />
-        </PressScale>
-        <PressScale
-          accessibilityRole="button"
-          onPress={() => setTab('Planner')}
-          wrapStyle={{ flex: 1 }}
-          style={styles.pairCard}
-        >
-          <View style={[styles.pairIcon, { backgroundColor: '#e5f6ea' }]}>
-            <Icon name="calendar" size={24} color="#1a7f37" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.pairTitle}>My Planner</Text>
-            <Text style={s.small}>Plan your spending and shopping</Text>
-          </View>
-          <Icon name="chevron" size={16} color="#1a7f37" strokeWidth={2.4} />
-        </PressScale>
-      </View>
+      {desktop && pair}
     </>
   );
   return desktop ? (
@@ -435,6 +472,47 @@ export default function WalletScreen({ wallet }: { wallet: WalletData }) {
       {main}
       {side}
     </>
+  );
+}
+
+/** "Wallet top up" → "Wallet Top Up", as the design writes them. */
+const titled = (t: string) => t.replace(/(^|\s)\S/g, (c) => c.toUpperCase());
+
+/** "Dec 1, 2026 • 2:30 PM", as in the design. */
+const when = (iso: string) => {
+  const d = new Date(iso);
+  const day = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  return `${day} • ${time}`;
+};
+
+/** The four wallet buttons each have their own icon shape, as in the design. */
+const actionLook: Record<string, any> = {
+  deposit: { borderRadius: 24 },
+  send: { borderRadius: 12 },
+  withdraw: { borderRadius: 12, backgroundColor: '#fff', borderWidth: 2, borderColor: '#1a7f37' },
+  vouchers: { borderRadius: 12, backgroundColor: '#e5f6ea' },
+};
+
+/** A green Ahia wallet with gold coins, for the balance card. */
+function WalletArt() {
+  return (
+    <Svg width={128} height={104} viewBox="0 0 128 104">
+      <Rect x="14" y="30" width="96" height="66" rx="16" fill="#2fae55" />
+      <Rect x="14" y="30" width="96" height="66" rx="16" fill="#ffffff" fillOpacity={0.08} />
+      <Path d="M14 46h96" stroke="#16692f" strokeWidth={3} strokeOpacity={0.35} />
+      <Rect x="80" y="52" width="40" height="26" rx="10" fill="#1f8f42" />
+      <Circle cx="96" cy="65" r="5" fill="#ffd84d" />
+      <Rect x="40" y="52" width="26" height="28" rx="6" fill="#ffffff" />
+      <Path d="M46 58h14l-2 16H48z" fill="#1a7f37" />
+      <Circle cx="34" cy="20" r="12" fill="#f5b100" />
+      <Circle cx="34" cy="20" r="8" fill="#ffd84d" />
+      <Circle cx="70" cy="12" r="10" fill="#f5b100" />
+      <Circle cx="70" cy="12" r="6.5" fill="#ffd84d" />
+      <Circle cx="112" cy="28" r="9" fill="#f5b100" />
+      <Circle cx="112" cy="28" r="6" fill="#ffd84d" />
+      <Circle cx="8" cy="58" r="7" fill="#f5b100" />
+    </Svg>
   );
 }
 
@@ -556,16 +634,31 @@ function PaymentsView({ wallet }: { wallet: WalletData }) {
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 24, fontWeight: '800', color: '#14532d', letterSpacing: -0.5 },
+  title: { fontSize: 24, fontWeight: '900', color: '#1a6b34', letterSpacing: -0.5 },
+  back: { width: 36, height: 40, justifyContent: 'center' },
+  walletArt: { position: 'absolute', right: 8, top: 14, opacity: 0.95 },
+  txDate: { fontSize: 13, color: '#4a6858' },
+  protectTick: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
+  protectSub: { fontSize: 12, lineHeight: 16, color: '#3f5f4f' },
+  pairSub: { fontSize: 11.5, lineHeight: 15, color: '#3f5f4f', paddingRight: 22 },
+  pairGo: {
+    position: 'absolute',
+    right: 8,
+    bottom: 8,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#d6efdd',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   helpPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     minHeight: 40,
-    paddingLeft: 12,
-    paddingRight: 5,
-    borderRadius: 20,
-    backgroundColor: '#e4f4e8',
+    paddingLeft: 4,
+    paddingRight: 0,
   },
   helpText: { fontSize: 13, fontWeight: '800', color: '#1a7f37' },
   helpIcon: {
@@ -615,7 +708,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderRadius: 18,
     paddingVertical: 14,
-    paddingHorizontal: 4,
+    paddingHorizontal: 2,
     alignItems: 'center',
     gap: 8,
     borderWidth: 1.5,
@@ -631,7 +724,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   actionIconSquare: { borderRadius: 14 },
-  actionText: { fontSize: 13, fontWeight: '800', color: '#13321f' },
+  actionText: { fontSize: 12.5, fontWeight: '800', color: '#13321f', letterSpacing: -0.3 },
   protect: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -642,21 +735,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#cfe9d6',
   },
-  protectIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: '#1a7f37',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  protectTitle: { fontSize: 15, fontWeight: '800', color: '#13321f' },
+  protectIcon: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  protectTitle: { fontSize: 14, fontWeight: '800', color: '#13321f' },
   learn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     backgroundColor: '#14532d',
     borderRadius: 18,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     minHeight: 36,
-    justifyContent: 'center',
   },
   learnText: { color: '#fff', fontSize: 13, fontWeight: '800' },
   txCard: {
@@ -686,7 +774,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   txTitle: { fontSize: 15, fontWeight: '700', color: '#13321f' },
-  txAmount: { fontSize: 16, fontWeight: '800', color: '#13321f' },
+  txAmount: { fontSize: 16, fontWeight: '900', color: '#13321f' },
   viewAll: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -697,26 +785,27 @@ const styles = StyleSheet.create({
     backgroundColor: '#e4f4e8',
     marginTop: 6,
   },
-  pair: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
+  pair: { flexDirection: 'row', gap: 10 },
   pairCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    padding: 12,
+    gap: 8,
+    padding: 10,
+    minHeight: 76,
+    flexGrow: 1,
     borderRadius: 18,
     backgroundColor: '#eef8f1',
     borderWidth: 1,
     borderColor: '#dcefe3',
-    minWidth: 160,
   },
   pairIcon: {
-    width: 44,
-    height: 44,
+    width: 34,
+    height: 34,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pairTitle: { fontSize: 14, fontWeight: '800', color: '#13321f' },
+  pairTitle: { fontSize: 13, fontWeight: '800', color: '#13321f', letterSpacing: -0.2 },
 });
 
 /**

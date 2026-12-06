@@ -31,7 +31,7 @@ export function ShopCard({ mine }: { mine: Listing[] }) {
   const count = Number(profile?.rating_count || 0);
   return (
     <View style={styles.shopCard}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <View style={styles.shopPicture}>
           {picture ? (
             <Image source={{ uri: picture }} style={StyleSheet.absoluteFill} resizeMode="cover" />
@@ -70,7 +70,7 @@ export function ShopCard({ mine }: { mine: Listing[] }) {
           onPress={() => openSeller(seller.user_id)}
           style={styles.viewShop}
         >
-          <Text style={styles.viewShopText}>View shop</Text>
+          <Text style={styles.viewShopText}>View Shop</Text>
           <Icon name="chevron" size={14} color={GREEN} strokeWidth={2.4} />
         </Pressable>
       </View>
@@ -108,9 +108,15 @@ export function ActionTiles({
           wrapStyle={{ flex: 1 }}
           style={[styles.action, i.on && styles.actionOn]}
         >
-          <View style={styles.actionIcon}>
-            <Icon name={i.icon} size={22} color="#fff" strokeWidth={2.2} />
-          </View>
+          {i.icon === 'plus' ? (
+            <View style={styles.actionIcon}>
+              <Icon name="plus" size={26} color="#fff" strokeWidth={2.6} />
+            </View>
+          ) : (
+            <View style={[styles.actionIcon, styles.actionGlyph]}>
+              <Icon name={i.icon} size={34} color={GREEN} fill="#4fc36b" strokeWidth={1.9} />
+            </View>
+          )}
           <Text style={styles.actionText} numberOfLines={2}>
             {i.label}
           </Text>
@@ -131,7 +137,7 @@ export function GrowTiles({
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Icon name="shield" size={24} color={GREEN} strokeWidth={2} />
         <Text accessibilityRole="header" style={styles.heading}>
-          Grow your business
+          Grow Your Business
         </Text>
       </View>
       <View style={styles.grow}>
@@ -144,16 +150,16 @@ export function GrowTiles({
             wrapStyle={{ width: '50%', padding: 4 }}
             style={styles.growCard}
           >
-            <Icon name={i.icon} size={26} color={GREEN} strokeWidth={1.9} />
+            <Icon name={i.icon} size={24} color={GREEN} fill="#bfe8c9" strokeWidth={1.9} />
             <View style={{ flex: 1 }}>
-              <Text style={styles.growTitle} numberOfLines={1}>
+              <Text style={styles.growTitle} numberOfLines={2}>
                 {i.title}
               </Text>
-              <Text style={styles.growSub} numberOfLines={1}>
+              <Text style={styles.growSub} numberOfLines={2}>
                 {i.sub}
               </Text>
             </View>
-            <Icon name="chevron" size={16} color="#13321f" strokeWidth={2.2} />
+            <Icon name="chevron" size={14} color="#13321f" strokeWidth={2.4} />
           </PressScale>
         ))}
       </View>
@@ -231,15 +237,21 @@ const styles = StyleSheet.create({
     borderColor: '#e1efe6',
   },
   shopPicture: {
-    width: 72,
-    height: 72,
+    width: 56,
+    height: 56,
     borderRadius: 16,
     backgroundColor: '#e5f6ea',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  shopName: { fontSize: 19, fontWeight: '800', color: '#13321f', flexShrink: 1 },
+  shopName: {
+    fontSize: 17,
+    fontWeight: '900',
+    color: '#13321f',
+    flexShrink: 1,
+    letterSpacing: -0.4,
+  },
   tick: {
     width: 20,
     height: 20,
@@ -249,17 +261,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   line: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  lineText: { fontSize: 13, color: '#3f5f4f', flexShrink: 1 },
+  lineText: { fontSize: 12.5, color: '#3f5f4f', flexShrink: 1 },
   viewShop: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
     backgroundColor: '#e4f4e8',
     borderRadius: 14,
-    paddingHorizontal: 12,
-    minHeight: 40,
+    paddingHorizontal: 8,
+    minHeight: 34,
   },
-  viewShopText: { fontSize: 13, fontWeight: '800', color: GREEN },
+  viewShopText: { fontSize: 12, fontWeight: '800', color: GREEN },
   verifiedStrip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -292,22 +304,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  actionText: { fontSize: 13, fontWeight: '800', color: '#13321f', textAlign: 'center' },
+  actionText: {
+    fontSize: 12.5,
+    lineHeight: 15,
+    fontWeight: '800',
+    color: '#13321f',
+    textAlign: 'center',
+    letterSpacing: -0.2,
+  },
+  actionGlyph: { backgroundColor: 'transparent' },
   heading: { fontSize: 19, fontWeight: '800', color: '#13321f' },
   grow: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4 },
   growCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
     backgroundColor: '#fff',
     borderRadius: 16,
-    padding: 12,
-    minHeight: 64,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    minHeight: 62,
     borderWidth: 1,
     borderColor: '#e1efe6',
   },
-  growTitle: { fontSize: 13, fontWeight: '800', color: '#13321f' },
-  growSub: { fontSize: 11, color: '#4a6858' },
+  growTitle: { fontSize: 12, lineHeight: 15, fontWeight: '800', color: '#13321f' },
+  growSub: { fontSize: 10.5, lineHeight: 13, color: '#4a6858' },
   listing: {
     flexDirection: 'row',
     alignItems: 'center',
