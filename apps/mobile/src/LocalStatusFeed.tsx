@@ -1,4 +1,4 @@
-import Icon from './Icon';
+import Icon, { type IconName } from './Icon';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Image,
@@ -40,7 +40,16 @@ export default function LocalStatusFeed({
   refreshVersion,
   aside,
   controlled = false,
+  railOnly = false,
+  shortcuts = [],
+  onMyStatus,
 }: {
+  /** Coloured circles after the stories (Home): offers, shops, updates, the market. */
+  shortcuts?: { key: string; label: string; icon: IconName; color: string; onPress: () => void }[];
+  /** "My status" for people who can't post one yet (Home sends them to selling). */
+  onMyStatus?: () => void;
+  /** Just the row of story circles (Home's top), without the large featured story. */
+  railOnly?: boolean;
   /** Home's one location control sets the area; the feed doesn't show its own (HP-1). */
   controlled?: boolean;
   point: { latitude: number; longitude: number } | null;
@@ -186,44 +195,82 @@ export default function LocalStatusFeed({
 
   return (
     <View style={styles.section}>
-      <View style={styles.card}>
-        <View style={styles.titleRow}>
-          <View style={styles.titleIcon}>
-            <View style={styles.titleIconDot} />
+      <View style={railOnly ? styles.plain : styles.card}>
+        {railOnly ? (
+          <View style={styles.titleRow}>
+            <Icon name="refresh" size={22} color={GREEN} strokeWidth={2.4} />
+            <Text accessibilityRole="header" style={[styles.title, styles.titleBig]}>
+              Ahia Status
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="See all statuses"
+              onPress={() => (ordered.length ? play(ordered[0].id) : shortcuts[0]?.onPress())}
+              style={styles.seeAllButton}
+            >
+              <Text style={styles.seeAllBig}>See All</Text>
+              <Icon name="chevron" size={14} color={GREEN} strokeWidth={2.6} />
+            </Pressable>
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.title}>Local Status</Text>
-            {controlled ? (
-              <Text style={styles.subtitle}>
-                {local
-                  ? `Products & offers ${where === 'Near you' ? 'around you' : `in ${where}`}`
-                  : 'Stories from sellers on Ahia'}
-              </Text>
-            ) : (
-              <Pressable accessibilityRole="button" onPress={() => setManual(!manual)}>
+        ) : (
+          <View style={styles.titleRow}>
+            <View style={styles.titleIcon}>
+              <View style={styles.titleIconDot} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.title}>Ahia Status</Text>
+              {controlled ? (
                 <Text style={styles.subtitle}>
                   {local
                     ? `Products & offers ${where === 'Near you' ? 'around you' : `in ${where}`}`
-                    : 'Set your area to see local offers'}{' '}
-                  ⌄
+                    : 'Stories from sellers on Ahia'}
                 </Text>
-              </Pressable>
-            )}
+              ) : (
+                <Pressable accessibilityRole="button" onPress={() => setManual(!manual)}>
+                  <Text style={styles.subtitle}>
+                    {local
+                      ? `Products & offers ${where === 'Near you' ? 'around you' : `in ${where}`}`
+                      : 'Set your area to see local offers'}{' '}
+                    ⌄
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => (ordered.length ? play(ordered[0].id) : setManual(true))}
+            >
+              <Text style={styles.seeAll}>See all ›</Text>
+            </Pressable>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => (ordered.length ? play(ordered[0].id) : setManual(true))}
-          >
-            <Text style={styles.seeAll}>See all ›</Text>
-          </Pressable>
-        </View>
+        )}
 
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.rail}
         >
-          {seller?.status === 'APPROVED' && (
+          {railOnly && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={seller?.status === 'APPROVED' ? 'Add your status' : 'My status'}
+              onPress={() => (seller?.status === 'APPROVED' ? setComposing(true) : onMyStatus?.())}
+              style={styles.circleWrap}
+            >
+              <View style={[styles.ring, styles.ringMine]}>
+                <View style={[styles.avatar, styles.addAvatar]}>
+                  <Icon name="user" size={30} color={GREEN} strokeWidth={1.8} />
+                </View>
+                <View style={styles.plus}>
+                  <Icon name="plus" size={13} color="#fff" strokeWidth={3} />
+                </View>
+              </View>
+              <Text numberOfLines={1} style={styles.name}>
+                My Status
+              </Text>
+            </Pressable>
+          )}
+          {!railOnly && seller?.status === 'APPROVED' && (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Add your status"
@@ -236,7 +283,7 @@ export default function LocalStatusFeed({
                 </View>
               </View>
               <Text numberOfLines={1} style={styles.name}>
-                Add status
+                My status
               </Text>
             </Pressable>
           )}
@@ -272,7 +319,15 @@ export default function LocalStatusFeed({
             >
               <View style={[styles.ring, unseen ? styles.ringNew : styles.ringSeen]}>
                 <Image source={{ uri: first.thumbnail_url }} style={styles.avatar} />
-                {unseen && <View style={styles.newDot} />}
+                {unseen &&
+                  (railOnly &&
+                  Date.now() - new Date((first as any).created_at).getTime() < 3600_000 ? (
+                    <View style={styles.live}>
+                      <Text style={styles.liveText}>LIVE</Text>
+                    </View>
+                  ) : (
+                    <View style={styles.newDot} />
+                  ))}
                 {sponsored && (
                   <View style={styles.badge}>
                     <Text style={styles.badgeText}>★</Text>
@@ -281,6 +336,23 @@ export default function LocalStatusFeed({
               </View>
               <Text numberOfLines={1} style={[styles.name, !unseen && styles.nameSeen]}>
                 {first.seller_id === me?.id ? 'Your status' : first.business_name}
+              </Text>
+            </Pressable>
+          ))}
+          {shortcuts.map((c) => (
+            <Pressable
+              key={c.key}
+              accessibilityRole="button"
+              onPress={c.onPress}
+              style={styles.circleWrap}
+            >
+              <View style={[styles.ring, styles.ringMine]}>
+                <View style={[styles.avatar, styles.addAvatar, { backgroundColor: c.color }]}>
+                  <Icon name={c.icon} size={28} color="#fff" strokeWidth={2} />
+                </View>
+              </View>
+              <Text numberOfLines={2} style={styles.name}>
+                {c.label}
               </Text>
             </Pressable>
           ))}
@@ -320,7 +392,7 @@ export default function LocalStatusFeed({
         </ScrollView>
       </View>
 
-      {(feature || aside) && (
+      {!railOnly && (feature || aside) && (
         <View style={styles.featureRow}>
           {feature && (
             <FeaturedStory
@@ -534,10 +606,26 @@ function FeaturedStory({
   );
 }
 
-const GREEN = '#1f754a',
+const GREEN = '#1a7f37',
   GOLD = '#f5a524';
 const styles = StyleSheet.create({
   section: { gap: 14 },
+  plain: { gap: 10 },
+  titleBig: { fontSize: 20, letterSpacing: -0.4, flex: 1 },
+  seeAllButton: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 40 },
+  seeAllBig: { fontSize: 15, fontWeight: '800', color: GREEN },
+  live: {
+    position: 'absolute',
+    top: -6,
+    right: -8,
+    backgroundColor: '#e5372b',
+    borderRadius: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderWidth: 2,
+    borderColor: '#fff',
+  },
+  liveText: { color: '#fff', fontSize: 10, fontWeight: '900', letterSpacing: 0.4 },
   card: {
     backgroundColor: '#eefaf4',
     borderRadius: 22,
@@ -677,12 +765,12 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   viewProductText: { color: '#143022', fontWeight: '800', fontSize: 12 },
-  rail: { gap: 14, paddingVertical: 4, paddingRight: 8 },
-  circleWrap: { width: 72, alignItems: 'center', gap: 6 },
-  ring: { padding: 3, borderWidth: 2.5, borderRadius: 40 },
+  rail: { gap: 8, paddingVertical: 6, paddingRight: 8 },
+  circleWrap: { width: 76, alignItems: 'center', gap: 5 },
+  ring: { padding: 3, borderWidth: 3, borderRadius: 40 },
   ringNew: { borderColor: GREEN },
   ringSeen: { borderColor: '#caddd3' },
-  ringMine: { borderColor: GREEN },
+  ringMine: { borderColor: GREEN, backgroundColor: '#fff' },
   avatar: { width: 60, height: 60, borderRadius: 30, backgroundColor: '#e3f3eb' },
   addAvatar: { alignItems: 'center', justifyContent: 'center' },
   addInitial: { fontSize: 22, fontWeight: '800', color: GREEN },
@@ -714,7 +802,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   badgeText: { color: '#fff', fontSize: 10, fontWeight: '800' },
-  name: { fontSize: 11, color: '#1f4432', fontWeight: '600', textAlign: 'center', width: 72 },
+  name: {
+    fontSize: 12,
+    lineHeight: 15,
+    color: '#13321f',
+    fontWeight: '700',
+    textAlign: 'center',
+    width: 76,
+  },
   nameSeen: { color: '#5b7769', fontWeight: '500' },
   error: { color: '#a33e32', fontSize: 13, lineHeight: 19 },
   muteRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },

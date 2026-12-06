@@ -6,7 +6,7 @@ import ProfileDetailsPanel from '../ProfileDetailsPanel';
 import LocalStatusPublisher from '../LocalStatusPublisher';
 import { money, statusLabel, type Booking, type Listing, type Seller } from '@ahia/shared';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../AppContext';
 import { featureOn } from '../features';
@@ -25,6 +25,8 @@ import { shareOnWhatsApp, shopMessage } from '../share';
 import { Badge, Button, Chip, Empty, Field, s, Select, useLayout } from '../ui';
 import { NIGERIA, STATES } from '../nigeria';
 import BookingCard from './BookingCard';
+import Icon from '../Icon';
+import { ActionTiles, GrowTiles, ListingRow, ShopCard } from '../SellerHome';
 
 export default function SellScreen({
   mine,
@@ -35,162 +37,251 @@ export default function SellScreen({
   incoming: Booking[];
   onEditListing: (listing: Listing | null) => void;
 }) {
-  const { seller, settings, busy, run, refresh, openSeller } = useApp();
+  const { seller, settings, busy, run, refresh, scrollToView } = useApp();
   const { t } = useI18n();
   const [docVersion, setDocVersion] = useState(0);
   const [panel, setPanel] = useState<'catalogue' | 'prices' | null>(null);
+  const [help, setHelp] = useState(false),
+    [all, setAll] = useState(false),
+    [openListing, setOpenListing] = useState<string | null>(null);
+  const till = useRef<View>(null),
+    verify = useRef<View>(null),
+    feature = useRef<View>(null),
+    brands = useRef<View>(null),
+    listings = useRef<View>(null);
+  const approved = seller?.status === 'APPROVED';
+  const promotions = featureOn(settings, 'promotions');
+  const shown = all ? mine : mine.slice(0, 3);
   return (
     <>
-      <Text style={s.eyebrow}>{t('sell.eyebrow')}</Text>
-      <Text style={s.heading}>{seller ? seller.business_name : 'Meet your next customer.'}</Text>
-      {seller?.status === 'APPROVED' && (
-        <SellerToday incoming={incoming} mine={mine} onPrices={() => setPanel('prices')} />
+      <View style={s.rowBetween}>
+        <Text accessibilityRole="header" style={styles.title}>
+          {approved ? 'My shop' : 'Start selling'}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: help }}
+          onPress={() => setHelp(!help)}
+          style={styles.helpPill}
+        >
+          <Text style={styles.helpText}>Seller help</Text>
+          <View style={styles.helpIcon}>
+            <Text style={styles.helpQ}>?</Text>
+          </View>
+        </Pressable>
+      </View>
+      {help && (
+        <View style={styles.note}>
+          <Text style={s.body}>
+            Add products with a photo, or pick them from the catalogue without one. Keep prices and
+            stock up to date so buyers can order straight away. Buyers pay through Ahia; your
+            earnings move to your wallet once they confirm, and you can withdraw them to your bank.
+            Post a status to show nearby buyers what’s fresh today.
+          </Text>
+        </View>
       )}
-      {seller && <SellerLocationPanel seller={seller} onSaved={refresh} />}
-      {seller && <ProfileDetailsPanel subject="seller" />}
-      {seller && seller.status !== 'REJECTED' && (
-        <VerificationDocuments version={docVersion} onChange={() => setDocVersion((v) => v + 1)} />
+      {!approved && (
+        <Text style={s.subtitle}>
+          {seller ? seller.business_name : 'Meet your next customer. Open a shop in minutes.'}
+        </Text>
       )}
-      {seller?.status === 'APPROVED' && (
-        <VerificationPanel version={docVersion} onDocuments={() => setDocVersion((v) => v + 1)} />
-      )}
-      {seller?.status === 'APPROVED' && featureOn(settings, 'promotions') && <FeatureShop />}
-      {!seller || seller.status === 'REJECTED' ? (
-        <SellerSignUp reason={seller?.reason} />
-      ) : seller.status !== 'APPROVED' ? (
-        <ApplicationStatus seller={seller} />
-      ) : (
+      {approved && (
         <>
-          <View style={s.sellerStrip}>
-            <Badge status="APPROVED" />
-            <Text style={s.small}>
-              {seller.area}, {seller.city} · {settings ? settings.commission_bps / 100 : 5}%
-              commission
-            </Text>
-          </View>
-          <View style={s.inlineActions}>
-            <Button
-              secondary
-              title={t('sell.viewShop')}
-              onPress={() => openSeller(seller.user_id)}
-            />
-            <Button
-              secondary
-              title={t('sell.shareShop')}
-              onPress={() => void shareOnWhatsApp(shopMessage(seller))}
-            />
-          </View>
-          {featureOn(settings, 'local_status') && <LocalStatusPublisher />}
-          <SellerOffers />
-          <BrandInvitations />
-          <SellerAnalytics refreshVersion={incoming.length + mine.length} />
-          <Button
-            title="Add from catalogue (no photos needed)"
-            onPress={() => setPanel(panel === 'catalogue' ? null : 'catalogue')}
+          <ShopCard mine={mine} />
+          <ActionTiles
+            items={[
+              {
+                key: 'add',
+                icon: 'plus',
+                label: 'Add a product',
+                onPress: () => onEditListing(null),
+              },
+              {
+                key: 'catalogue',
+                icon: 'package',
+                label: 'Add from catalogue',
+                on: panel === 'catalogue',
+                onPress: () => setPanel(panel === 'catalogue' ? null : 'catalogue'),
+              },
+              {
+                key: 'prices',
+                icon: 'tag',
+                label: 'Prices & stock',
+                on: panel === 'prices',
+                onPress: () =>
+                  mine.length
+                    ? setPanel(panel === 'prices' ? null : 'prices')
+                    : onEditListing(null),
+              },
+              {
+                key: 'till',
+                icon: 'card',
+                label: 'Take payment',
+                onPress: () => scrollToView(till.current),
+              },
+            ]}
           />
-          <View style={s.inlineActions}>
-            <Button secondary title={t('sell.addProduce')} onPress={() => onEditListing(null)} />
-            {!!mine.length && (
-              <Button
-                secondary
-                title="Prices & stock"
-                onPress={() => setPanel(panel === 'prices' ? null : 'prices')}
-              />
-            )}
-          </View>
           {panel === 'catalogue' && <CatalogueAdd onDone={() => setPanel(null)} />}
           {panel === 'prices' && <PriceStock listings={mine} onDone={() => setPanel(null)} />}
-          <ShopTill listings={mine} />
-          <OutletsPanel listings={mine} />
-          {featureOn(settings, 'parcels') && <ParcelPanel shopMode />}
-          <SellerRequests listings={mine} />
-          <Text style={s.sectionTitle}>{t('sell.listings')}</Text>
-          <Text style={s.fine}>
-            Archived listings stay in your history. Restore them, then edit and publish when ready.
-          </Text>
+          <SellerToday incoming={incoming} mine={mine} onPrices={() => setPanel('prices')} />
+          <SellerAnalytics refreshVersion={incoming.length + mine.length} />
+          {featureOn(settings, 'local_status') && <LocalStatusPublisher />}
+          <GrowTiles
+            items={[
+              {
+                key: 'verify',
+                icon: 'file',
+                title: 'Business verification',
+                sub: 'Upload ID & documents',
+                onPress: () => scrollToView(verify.current),
+              },
+              promotions
+                ? {
+                    key: 'feature',
+                    icon: 'megaphone',
+                    title: 'Feature your shop',
+                    sub: 'Get more visibility',
+                    onPress: () => scrollToView(feature.current),
+                  }
+                : {
+                    key: 'share',
+                    icon: 'share',
+                    title: 'Share your shop',
+                    sub: 'Send it on WhatsApp',
+                    onPress: () => void shareOnWhatsApp(shopMessage(seller)),
+                  },
+              promotions
+                ? {
+                    key: 'sponsor',
+                    icon: 'trend',
+                    title: 'Sponsor a listing',
+                    sub: 'Reach more buyers',
+                    onPress: () => {
+                      setAll(true);
+                      if (mine[0]) setOpenListing(mine[0].id);
+                      scrollToView(listings.current);
+                    },
+                  }
+                : {
+                    key: 'offers',
+                    icon: 'tag',
+                    title: 'Make an offer',
+                    sub: 'Discounts and deals',
+                    onPress: () => scrollToView(brands.current),
+                  },
+              {
+                key: 'brands',
+                icon: 'handshake',
+                title: 'Join a brand',
+                sub: 'Partner with top brands',
+                onPress: () => scrollToView(brands.current),
+              },
+            ]}
+          />
+          <View ref={listings as any} style={s.rowBetween}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Icon name="list" size={22} color="#1a7f37" strokeWidth={2.2} />
+              <Text accessibilityRole="header" style={styles.sectionHeading}>
+                {t('sell.listings')}
+              </Text>
+            </View>
+            {mine.length > 3 && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setAll(!all)}
+                style={styles.manage}
+              >
+                <Text style={styles.manageText}>{all ? 'Show fewer' : 'Manage all'}</Text>
+                <Icon name="chevron" size={14} color="#1a7f37" strokeWidth={2.4} />
+              </Pressable>
+            )}
+          </View>
           {mine.length ? (
-            mine.map((l) => (
-              <View key={l.id} style={s.orderCard}>
-                <View style={s.rowBetween}>
-                  <Text style={s.cardTitle}>{l.title}</Text>
-                  <Badge status={l.status} />
-                  <Text style={s.fine}>
-                    Stock checked {new Date(l.confirmed_at).toLocaleDateString()}
-                  </Text>
-                </View>
-                <Text style={s.body}>
-                  {money(l.price_kobo)} / {l.unit} · {l.stock} available
-                </Text>
-                <View style={s.inlineActions}>
-                  <Button secondary title="Edit stock & price" onPress={() => onEditListing(l)} />
-                  <Button
-                    secondary
-                    disabled={busy}
-                    title={l.status === 'ACTIVE' ? 'Pause' : 'Activate'}
-                    onPress={() =>
-                      void run(
-                        () =>
-                          request('patch', '/listings/{id}', {
+            shown.map((l) => (
+              <View key={l.id} style={{ gap: 8 }}>
+                <ListingRow
+                  listing={l}
+                  open={openListing === l.id}
+                  onMore={() => setOpenListing(openListing === l.id ? null : l.id)}
+                  onEdit={() => onEditListing(l)}
+                />
+                {openListing === l.id && (
+                  <View style={[s.orderCard, { marginTop: -2 }]}>
+                    <Text style={s.body}>
+                      {money(l.price_kobo)} / {l.unit} · stock checked{' '}
+                      {new Date(l.confirmed_at).toLocaleDateString()}
+                    </Text>
+                    <View style={s.inlineActions}>
+                      <Button
+                        secondary
+                        disabled={busy}
+                        title={l.status === 'ACTIVE' ? 'Pause' : 'Activate'}
+                        onPress={() =>
+                          void run(
+                            () =>
+                              request('patch', '/listings/{id}', {
+                                params: { id: l.id },
+                                body: {
+                                  status: l.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE',
+                                },
+                              }),
+                            'Listing visibility updated.',
+                          )
+                        }
+                      />
+                    </View>
+                    <Button
+                      secondary
+                      title="Reconfirm current stock"
+                      disabled={busy}
+                      onPress={() =>
+                        void run(async () => {
+                          await request('post', '/listings/{id}/confirm-stock', {
                             params: { id: l.id },
-                            body: {
-                              status: l.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE',
-                            },
-                          }),
-                        'Listing visibility updated.',
-                      )
-                    }
-                  />
-                </View>
-                <Button
-                  secondary
-                  title="Reconfirm current stock"
-                  disabled={busy}
-                  onPress={() =>
-                    void run(async () => {
-                      await request('post', '/listings/{id}/confirm-stock', {
-                        params: { id: l.id },
-                      });
-                    }, 'Stock reconfirmed.')
-                  }
-                />
-                <Button
-                  secondary
-                  title={l.archived_at ? 'Restore archived listing' : 'Archive listing'}
-                  disabled={busy}
-                  onPress={() =>
-                    void run(async () => {
-                      await request('post', '/listings/{id}/archive', {
-                        params: { id: l.id },
-                        body: { archived: !l.archived_at },
-                      });
-                    }, 'Catalogue entry updated; restored items stay paused until published.')
-                  }
-                />
-                <Button
-                  secondary
-                  title={
-                    l.preorder_advance_allowed
-                      ? 'Disable pre-order advance payments'
-                      : 'Preview accepting pre-order advances'
-                  }
-                  disabled={busy}
-                  onPress={() =>
-                    void run(async () => {
-                      await request('put', '/listings/{id}/advance-preference', {
-                        params: { id: l.id },
-                        body: { allowed: !l.preorder_advance_allowed },
-                      });
-                    }, 'Pre-order payment preference updated; enabling advances is simulation-only until provider approval.')
-                  }
-                />
-                <Text style={s.small}>
-                  Ahia fee for {l.category}:{' '}
-                  {((settings?.catalog as any)?.commission_rates?.[l.category] ??
-                    settings?.commission_bps ??
-                    500) / 100}
-                  % of each completed order
-                </Text>
-                {featureOn(settings, 'promotions') && <PromoteWithPackage listing={l} />}
+                          });
+                        }, 'Stock reconfirmed.')
+                      }
+                    />
+                    <Button
+                      secondary
+                      title={l.archived_at ? 'Restore archived listing' : 'Archive listing'}
+                      disabled={busy}
+                      onPress={() =>
+                        void run(async () => {
+                          await request('post', '/listings/{id}/archive', {
+                            params: { id: l.id },
+                            body: { archived: !l.archived_at },
+                          });
+                        }, 'Catalogue entry updated; restored items stay paused until published.')
+                      }
+                    />
+                    <Button
+                      secondary
+                      title={
+                        l.preorder_advance_allowed
+                          ? 'Disable pre-order advance payments'
+                          : 'Preview accepting pre-order advances'
+                      }
+                      disabled={busy}
+                      onPress={() =>
+                        void run(async () => {
+                          await request('put', '/listings/{id}/advance-preference', {
+                            params: { id: l.id },
+                            body: { allowed: !l.preorder_advance_allowed },
+                          });
+                        }, 'Pre-order payment preference updated; enabling advances is simulation-only until provider approval.')
+                      }
+                    />
+                    <Text style={s.small}>
+                      Ahia fee for {l.category}:{' '}
+                      {((settings?.catalog as any)?.commission_rates?.[l.category] ??
+                        settings?.commission_bps ??
+                        500) / 100}
+                      % of each completed order
+                    </Text>
+                    {featureOn(settings, 'promotions') && <PromoteWithPackage listing={l} />}
+                  </View>
+                )}
               </View>
             ))
           ) : (
@@ -199,6 +290,45 @@ export default function SellScreen({
               text="Add your products, prices and stock to start reaching local buyers."
             />
           )}
+          <Text style={s.fine}>
+            Archived listings stay in your history. Restore them, then edit and publish when ready.
+          </Text>
+          <SellerOffers />
+          <View ref={brands as any}>
+            <BrandInvitations />
+          </View>
+          <View ref={till as any}>
+            <ShopTill listings={mine} />
+          </View>
+          <OutletsPanel listings={mine} />
+          {featureOn(settings, 'parcels') && <ParcelPanel shopMode />}
+          <SellerRequests listings={mine} />
+        </>
+      )}
+      {seller && <SellerLocationPanel seller={seller} onSaved={refresh} />}
+      {seller && <ProfileDetailsPanel subject="seller" />}
+      <View ref={verify as any} style={{ gap: 16 }}>
+        {seller && seller.status !== 'REJECTED' && (
+          <VerificationDocuments
+            version={docVersion}
+            onChange={() => setDocVersion((v) => v + 1)}
+          />
+        )}
+        {approved && (
+          <VerificationPanel version={docVersion} onDocuments={() => setDocVersion((v) => v + 1)} />
+        )}
+      </View>
+      {approved && promotions && (
+        <View ref={feature as any}>
+          <FeatureShop />
+        </View>
+      )}
+      {!seller || seller.status === 'REJECTED' ? (
+        <SellerSignUp reason={seller?.reason} />
+      ) : !approved ? (
+        <ApplicationStatus seller={seller} />
+      ) : (
+        <>
           <Text style={s.sectionTitle}>{t('sell.incoming')}</Text>
           {incoming.length ? (
             incoming.map((b) => <BookingCard key={b.id} booking={b} isSeller />)
@@ -475,7 +605,7 @@ function ApplicationStatus({ seller }: { seller: Seller }) {
 
 const signUp = StyleSheet.create({
   track: { height: 8, borderRadius: 4, backgroundColor: '#e1eee7', overflow: 'hidden' },
-  fill: { height: 8, borderRadius: 4, backgroundColor: '#1f754a' },
+  fill: { height: 8, borderRadius: 4, backgroundColor: '#1a7f37' },
   pair: { flexDirection: 'row', gap: 16 },
   half: { flex: 1 },
   stages: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, marginVertical: 6 },
@@ -488,6 +618,48 @@ const signUp = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dotOn: { backgroundColor: '#1f754a' },
+  dotOn: { backgroundColor: '#1a7f37' },
   dotText: { fontWeight: '800', color: '#2f5a45' },
+});
+
+const styles = StyleSheet.create({
+  title: { fontSize: 24, fontWeight: '800', color: '#14532d', letterSpacing: -0.5 },
+  helpPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 40,
+    paddingLeft: 12,
+    paddingRight: 5,
+    borderRadius: 20,
+    backgroundColor: '#e4f4e8',
+  },
+  helpText: { fontSize: 13, fontWeight: '800', color: '#1a7f37' },
+  helpIcon: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#1a7f37',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  helpQ: { color: '#fff', fontWeight: '900', fontSize: 14 },
+  note: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#dcefe3',
+  },
+  sectionHeading: { fontSize: 19, fontWeight: '800', color: '#13321f' },
+  manage: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    minHeight: 40,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    backgroundColor: '#e4f4e8',
+  },
+  manageText: { fontSize: 13, fontWeight: '800', color: '#1a7f37' },
 });

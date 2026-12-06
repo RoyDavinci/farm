@@ -71,6 +71,7 @@ export default function ErrandPanel({
     [note, setNote] = useState(''),
     [placed, setPlaced] = useState<any>(null),
     [asked, setAsked] = useState(false),
+    [customBudget, setCustomBudget] = useState(false),
     [open, setOpen] = useState(startOpen);
   useEffect(() => {
     if (open && !ideas.length)
@@ -277,7 +278,7 @@ export default function ErrandPanel({
             onPress={() => setSkip({ ...skip, [i.key]: !out })}
             style={[styles.remove, out && styles.addBack]}
           >
-            <Text style={[styles.removeText, out && { color: '#1f754a' }]}>
+            <Text style={[styles.removeText, out && { color: '#1a7f37' }]}>
               {out ? '＋ Add back' : '✕ Remove'}
             </Text>
           </Pressable>
@@ -285,62 +286,142 @@ export default function ErrandPanel({
       </View>
     );
   };
+  const budgetValue = Number(budget.replace(/[^\d]/g, '')) || 0;
+  const days = [
+    'Today',
+    'Tomorrow',
+    ...new Set(options.map((o) => o.day).filter((d) => !['Today', 'Tomorrow'].includes(d))),
+  ].filter((d) => options.some((o) => o.day === d));
   return (
-    <View style={s.locationBox}>
-      <Text style={s.bold}>Buy it & bring it</Text>
-      <View style={styles.how}>
-        {[
-          ['1', 'Say what you need: a meal or any list'],
-          ['2', 'Remove what you have'],
-          ['3', 'Rider brings it · pay on arrival'],
-        ].map(([n, label]) => (
-          <View key={n} style={styles.howStep}>
-            <Text style={styles.howNum}>{n}</Text>
-            <Text style={styles.howText}>{label}</Text>
-          </View>
-        ))}
+    <View style={{ gap: 12 }}>
+      <View style={s.rowBetween}>
+        <Text accessibilityRole="header" style={styles.title}>
+          Buy it & bring it
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close Buy it and bring it"
+          onPress={() => (onClose ? onClose() : setOpen(false))}
+          style={styles.close}
+        >
+          <Icon name="x" size={18} color="#13321f" strokeWidth={2.2} />
+        </Pressable>
       </View>
-      <TextInput
-        style={styles.input}
-        value={text}
-        onChangeText={(v) => {
-          setText(v);
-          setPlan(null);
-        }}
-        placeholder="Ogbono soup for 2 · or a list: diapers size 3, 2 tins of milk, toothpaste"
-        placeholderTextColor="#8aa698"
-        multiline
-        accessibilityLabel="What do you want"
-      />
-      {!plan && (
-        <>
-          <Text style={s.fine}>A shopping list</Text>
-          <View style={s.chipWrap}>
-            {LISTS.map(([label, list]) => (
-              <Chip key={label} title={label} active={false} onPress={() => setText(list)} />
-            ))}
-          </View>
-          {!!ideas.length && (
-            <>
-              <Text style={s.fine}>Or a meal to cook</Text>
-              <View style={s.chipWrap}>
-                {ideas.map((i) => (
-                  <Chip
-                    key={i.key}
-                    title={i.name}
-                    active={false}
-                    onPress={() => setText(i.prompt)}
-                  />
-                ))}
-              </View>
-            </>
+      <Text style={s.small}>
+        Say what you need, a meal or any list. We find it in shops near you, a rider brings it at
+        your time, and you pay when it arrives.
+      </Text>
+
+      <StepCard n={1} title="Your request" sub="A meal to cook, or a shopping list">
+        <View style={styles.searchRow}>
+          <Icon name="search" size={20} color="#4a6858" strokeWidth={2} />
+          <TextInput
+            style={styles.input}
+            value={text}
+            onChangeText={(v) => {
+              setText(v);
+              setPlan(null);
+            }}
+            placeholder="Egusi soup for 6 · or diapers size 3, 2 tins of milk"
+            placeholderTextColor="#6f8a7c"
+            multiline
+            accessibilityLabel="What do you want"
+          />
+          {!!text && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Clear"
+              onPress={() => {
+                setText('');
+                setPlan(null);
+              }}
+              style={{ padding: 6 }}
+            >
+              <Icon name="x" size={16} color="#4a6858" strokeWidth={2.2} />
+            </Pressable>
           )}
-        </>
-      )}
-      <View style={styles.twoCol}>
-        <View style={{ flex: 1, minWidth: 150 }}>
+        </View>
+        {!plan && (
+          <>
+            {!!ideas.length && (
+              <>
+                <Text style={s.fine}>A meal to cook</Text>
+                <View style={s.chipWrap}>
+                  {ideas.map((i) => (
+                    <Chip
+                      key={i.key}
+                      title={i.name}
+                      active={false}
+                      onPress={() => setText(i.prompt)}
+                    />
+                  ))}
+                </View>
+              </>
+            )}
+            <Text style={s.fine}>Or a shopping list</Text>
+            <View style={s.chipWrap}>
+              {LISTS.map(([label, list]) => (
+                <Chip key={label} title={label} active={false} onPress={() => setText(list)} />
+              ))}
+            </View>
+          </>
+        )}
+        {!!plan && (
+          <View style={styles.confirmed}>
+            <Icon name="shield" size={16} color="#1a7f37" strokeWidth={2.2} />
+            <Text style={styles.confirmedText}>
+              List ready · {kept.length} item{kept.length === 1 ? '' : 's'}
+            </Text>
+          </View>
+        )}
+        <Field
+          label="Leave out (allergies, things you don’t want)"
+          value={avoid}
+          onChangeText={(v: string) => {
+            setAvoid(v);
+            setPlan(null);
+          }}
+          placeholder="e.g. crayfish, pepper"
+        />
+        <Text style={s.fine}>
+          Allergies saved in your Planner diet profile are left out too. Always check labels: brands
+          differ.
+        </Text>
+      </StepCard>
+
+      <StepCard n={2} title="Set your budget" sub="How much do you want to spend? (optional)">
+        <View style={styles.choiceRow}>
+          {[10000, 15000, 20000].map((n) => {
+            const on = budgetValue === n && !customBudget;
+            return (
+              <Pressable
+                key={n}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: on }}
+                onPress={() => {
+                  setCustomBudget(false);
+                  setBudget(on ? '' : String(n));
+                  setPlan(null);
+                }}
+                style={[styles.choice, on && styles.choiceOn]}
+              >
+                <Text style={[styles.choiceText, on && { color: '#fff' }]}>{money(n * 100)}</Text>
+                {on && <Icon name="check" size={14} color="#fff" strokeWidth={3} />}
+              </Pressable>
+            );
+          })}
+          <Pressable
+            accessibilityRole="radio"
+            accessibilityState={{ checked: customBudget }}
+            onPress={() => setCustomBudget(!customBudget)}
+            style={[styles.choice, customBudget && styles.choiceOn]}
+          >
+            <Text style={[styles.choiceText, customBudget && { color: '#fff' }]}>Other</Text>
+          </Pressable>
+        </View>
+        {customBudget && (
           <Field
-            label="My budget (₦, optional)"
+            label="My budget (₦)"
             value={budget}
             onChangeText={(v: string) => {
               setBudget(v.replace(/[^\d,]/g, ''));
@@ -349,37 +430,64 @@ export default function ErrandPanel({
             keyboardType="number-pad"
             placeholder="e.g. 15,000"
           />
+        )}
+      </StepCard>
+
+      <StepCard n={3} title="When do you want it?" sub="Shops need about 90 minutes to pack">
+        {days.map((d) => (
+          <View key={d} style={{ gap: 6 }}>
+            <Text style={s.fine}>{d}</Text>
+            <View style={styles.choiceRow}>
+              {options
+                .filter((o) => o.day === d)
+                .map((o) => {
+                  const on = when === o.iso;
+                  return (
+                    <Pressable
+                      key={o.iso}
+                      accessibilityRole="radio"
+                      accessibilityLabel={`${d} ${o.label}`}
+                      accessibilityState={{ checked: on }}
+                      onPress={() => setWhen(o.iso)}
+                      style={[styles.slot, on && styles.choiceOn]}
+                    >
+                      <Icon
+                        name="clock"
+                        size={14}
+                        color={on ? '#fff' : '#1a7f37'}
+                        strokeWidth={2}
+                      />
+                      <Text style={[styles.choiceText, on && { color: '#fff' }]}>{o.label}</Text>
+                    </Pressable>
+                  );
+                })}
+            </View>
+          </View>
+        ))}
+      </StepCard>
+
+      <StepCard n={4} title="Delivery details" sub="Where the rider should bring it">
+        <View style={styles.place}>
+          <Icon name="pin" size={20} color="#1a7f37" strokeWidth={2} />
+          <Text style={[s.bold, { flex: 1 }]}>{point ? 'Location set' : 'No location yet'}</Text>
+          <Pressable
+            accessibilityRole="button"
+            disabled={busy}
+            onPress={() => void run(async () => setPoint(await currentPosition()))}
+            style={styles.change}
+          >
+            <Text style={styles.changeText}>{point ? 'Use mine again' : 'Use my location'}</Text>
+          </Pressable>
         </View>
-        <View style={{ flex: 1, minWidth: 150 }}>
-          <Field
-            label="Leave out (allergies, things you don’t want)"
-            value={avoid}
-            onChangeText={(v: string) => {
-              setAvoid(v);
-              setPlan(null);
-            }}
-            placeholder="e.g. crayfish, pepper"
-          />
-        </View>
-      </View>
-      <Text style={s.fine}>
-        Allergies saved in your Planner diet profile are left out too. Always check labels: brands
-        differ.
-      </Text>
-      <Text style={s.small}>Deliver to</Text>
-      <Button
-        secondary
-        title={point ? 'Location set · use my location again' : 'Use my location'}
-        disabled={busy}
-        onPress={() => void run(async () => setPoint(await currentPosition()))}
-      />
-      <PointFields title="Or pick on the map" value={point} onChange={setPoint} />
-      <Field
-        label="Address for the rider"
-        value={address}
-        onChangeText={setAddress}
-        placeholder="Office name, street, floor, landmark"
-      />
+        <PointFields title="Or pick on the map" value={point} onChange={setPoint} />
+        <Field
+          label="Address for the rider"
+          value={address}
+          onChangeText={setAddress}
+          placeholder="Office name, street, floor, landmark"
+        />
+      </StepCard>
+
       {!plan ? (
         <>
           <Button
@@ -390,139 +498,133 @@ export default function ErrandPanel({
           {!point && <Text style={s.fine}>Set the delivery location first.</Text>}
         </>
       ) : (
-        <View style={{ gap: 8 }}>
-          {!!plan.recipes.length && (
-            <Text style={s.small}>
-              {plan.recipes.map((r: any) => r.name).join(', ')} for {plan.servings}. Remove anything
-              you already have.
-            </Text>
-          )}
-          {kept.map(row)}
-          {!!removed.length && (
-            <>
-              <Text style={s.fine}>Removed ({removed.length})</Text>
-              {removed.map(row)}
-            </>
-          )}
-          <View style={styles.totals}>
-            <Text style={s.small}>
-              {shops.size} shop{shops.size === 1 ? '' : 's'} · goods {money(goods)} · delivery{' '}
-              {money(delivery)}
-            </Text>
-            <Text style={styles.total}>About {money(total)}</Text>
-            {shops.size > 1 && (
-              <Text style={s.fine}>
-                One rider collects from all {shops.size} shops on one trip, so each extra shop costs
-                only a small stop fee.
+        <>
+          <StepCard
+            n={5}
+            title="Shops near you"
+            sub={`${shops.size} verified shop${shops.size === 1 ? '' : 's'} pack your basket; one rider collects it`}
+          >
+            {!!plan.recipes.length && (
+              <Text style={s.small}>
+                {plan.recipes.map((r: any) => r.name).join(', ')} for {plan.servings}. Remove
+                anything you already have.
               </Text>
             )}
-            {!!limit && (
+            {kept.map(row)}
+            {!!removed.length && (
               <>
-                <View style={styles.bar}>
-                  <View
-                    style={[
-                      styles.barFill,
-                      {
-                        width: `${Math.min(100, (total / limit) * 100)}%`,
-                        backgroundColor: over > 0 ? '#c0392b' : '#1f754a',
-                      },
-                    ]}
-                  />
-                </View>
-                <Text style={[s.small, over > 0 && { color: '#c0392b', fontWeight: '700' }]}>
-                  {over > 0
-                    ? `${money(over)} over your ${money(limit)} budget`
-                    : `${money(limit - total)} left of your ${money(limit)} budget`}
-                  {plan.budget.cheaper_swaps
-                    ? ` · we picked ${plan.budget.cheaper_swaps} cheaper option${plan.budget.cheaper_swaps === 1 ? '' : 's'}`
-                    : ''}
-                </Text>
-                {over > 0 && delivery >= limit && (
-                  <Text style={s.fine}>
-                    Delivery from {shops.size} shop{shops.size === 1 ? '' : 's'} is already{' '}
-                    {money(delivery)}. Remove items from the farther shops, or raise the budget.
-                  </Text>
-                )}
-                {over > 0 && (
-                  <View style={s.chipWrap}>
-                    {trims.map((i) => (
-                      <Chip
-                        key={i.key}
-                        title={`Remove ${i.name} (−${money(lineOf(i))})`}
-                        active={false}
-                        onPress={() => setSkip({ ...skip, [i.key]: true })}
-                      />
-                    ))}
-                    {!!fits && fits < plan.servings && (
-                      <Chip
-                        title={`Make it for ${fits} instead`}
-                        active={false}
-                        onPress={() => find(fits)}
-                      />
-                    )}
-                  </View>
-                )}
+                <Text style={s.fine}>Removed ({removed.length})</Text>
+                {removed.map(row)}
               </>
             )}
-          </View>
-          {!!notFound.length && (
-            <View style={styles.missing}>
-              <Text style={s.bold}>
-                {notFound.length} item{notFound.length === 1 ? '' : 's'} not sold nearby yet
+            <View style={styles.totals}>
+              <Text style={s.small}>
+                {shops.size} shop{shops.size === 1 ? '' : 's'} · goods {money(goods)} · delivery{' '}
+                {money(delivery)}
               </Text>
-              <Text style={s.small}>{notFound.map((i) => i.name).join(', ')}</Text>
-              {asked ? (
-                <Text style={s.small}>
-                  Sent. If nobody close sells them, we ask further away, and tell you when a seller
-                  lists them. Quotes come to Account.
+              <Text style={styles.total}>About {money(total)}</Text>
+              {shops.size > 1 && (
+                <Text style={s.fine}>
+                  One rider collects from all {shops.size} shops on one trip, so each extra shop
+                  costs only a small stop fee.
                 </Text>
-              ) : (
-                <Button
-                  secondary
-                  title="Ask sellers for these"
-                  disabled={busy}
-                  onPress={askSellers}
-                />
               )}
-              {featureOn(settings, 'shopping') && (
-                <Pressable onPress={() => setTab('Riders')}>
-                  <Text style={s.link}>Or have a rider buy them at the market ›</Text>
-                </Pressable>
+              {!!limit && (
+                <>
+                  <View style={styles.bar}>
+                    <View
+                      style={[
+                        styles.barFill,
+                        {
+                          width: `${Math.min(100, (total / limit) * 100)}%`,
+                          backgroundColor: over > 0 ? '#c0392b' : '#1a7f37',
+                        },
+                      ]}
+                    />
+                  </View>
+                  <Text style={[s.small, over > 0 && { color: '#c0392b', fontWeight: '700' }]}>
+                    {over > 0
+                      ? `${money(over)} over your ${money(limit)} budget`
+                      : `${money(limit - total)} left of your ${money(limit)} budget`}
+                    {plan.budget.cheaper_swaps
+                      ? ` · we picked ${plan.budget.cheaper_swaps} cheaper option${plan.budget.cheaper_swaps === 1 ? '' : 's'}`
+                      : ''}
+                  </Text>
+                  {over > 0 && delivery >= limit && (
+                    <Text style={s.fine}>
+                      Delivery from {shops.size} shop{shops.size === 1 ? '' : 's'} is already{' '}
+                      {money(delivery)}. Remove items from the farther shops, or raise the budget.
+                    </Text>
+                  )}
+                  {over > 0 && (
+                    <View style={s.chipWrap}>
+                      {trims.map((i) => (
+                        <Chip
+                          key={i.key}
+                          title={`Remove ${i.name} (−${money(lineOf(i))})`}
+                          active={false}
+                          onPress={() => setSkip({ ...skip, [i.key]: true })}
+                        />
+                      ))}
+                      {!!fits && fits < plan.servings && (
+                        <Chip
+                          title={`Make it for ${fits} instead`}
+                          active={false}
+                          onPress={() => find(fits)}
+                        />
+                      )}
+                    </View>
+                  )}
+                </>
               )}
             </View>
-          )}
-          <Text style={s.small}>When should it arrive?</Text>
-          {[
-            'Today',
-            'Tomorrow',
-            ...new Set(options.map((o) => o.day).filter((d) => !['Today', 'Tomorrow'].includes(d))),
-          ]
-            .filter((d) => options.some((o) => o.day === d))
-            .map((d) => (
-              <View key={d} style={{ gap: 4 }}>
-                <Text style={s.fine}>{d}</Text>
-                <View style={s.chipWrap}>
-                  {options
-                    .filter((o) => o.day === d)
-                    .map((o) => (
-                      <Chip
-                        key={o.iso}
-                        title={o.label}
-                        active={when === o.iso}
-                        onPress={() => setWhen(o.iso)}
-                      />
-                    ))}
-                </View>
+            {!!notFound.length && (
+              <View style={styles.missing}>
+                <Text style={s.bold}>
+                  {notFound.length} item{notFound.length === 1 ? '' : 's'} not sold nearby yet
+                </Text>
+                <Text style={s.small}>{notFound.map((i) => i.name).join(', ')}</Text>
+                {asked ? (
+                  <Text style={s.small}>
+                    Sent. If nobody close sells them, we ask further away, and tell you when a
+                    seller lists them. Quotes come to Account.
+                  </Text>
+                ) : (
+                  <Button
+                    secondary
+                    title="Ask sellers for these"
+                    disabled={busy}
+                    onPress={askSellers}
+                  />
+                )}
+                {featureOn(settings, 'shopping') && (
+                  <Pressable onPress={() => setTab('Riders')}>
+                    <Text style={s.link}>Or have a rider buy them at the market ›</Text>
+                  </Pressable>
+                )}
               </View>
-            ))}
-          <Field
-            label="Note for the shops (optional)"
-            value={note}
-            onChangeText={setNote}
-            placeholder="e.g. Big fresh ugu, please"
-          />
+            )}
+            <Field
+              label="Note for the shops (optional)"
+              value={note}
+              onChangeText={setNote}
+              placeholder="e.g. Big fresh ugu, please"
+            />
+          </StepCard>
+          <View style={styles.secure}>
+            <Icon name="shield" size={28} color="#1a7f37" strokeWidth={2} />
+            <View style={{ flex: 1 }}>
+              <Text style={s.bold}>Ahia SecurePay</Text>
+              <Text style={s.small}>You pay when it arrives</Text>
+            </View>
+            <View style={styles.secureDivider} />
+            <View style={{ alignItems: 'flex-end' }}>
+              <Text style={s.small}>Order total</Text>
+              <Text style={styles.total}>{money(total)}</Text>
+            </View>
+          </View>
           <Button
-            title={`Order ${chosen.length} item${chosen.length === 1 ? '' : 's'} · pay on delivery${when ? ` · ${options.find((o) => o.iso === when)?.day} ${options.find((o) => o.iso === when)?.label}` : ''}`}
+            title={`Place order · ${chosen.length} item${chosen.length === 1 ? '' : 's'}`}
             disabled={busy || !!blocked}
             onPress={() =>
               void run(async () =>
@@ -552,27 +654,153 @@ export default function ErrandPanel({
           <Pressable onPress={() => setPlan(null)}>
             <Text style={s.link}>Change what I asked for</Text>
           </Pressable>
-        </View>
+        </>
       )}
-      <Pressable onPress={() => (onClose ? onClose() : setOpen(false))}>
-        <Text style={s.link}>Close</Text>
-      </Pressable>
+    </View>
+  );
+}
+
+/** One numbered step of the form: a green number, a title and a line under it. */
+function StepCard({
+  n,
+  title,
+  sub,
+  children,
+}: {
+  n: number;
+  title: string;
+  sub?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <View style={styles.card}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <View style={styles.num}>
+          <Text style={styles.numText}>{n}</Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text accessibilityRole="header" style={styles.cardTitle}>
+            {title}
+          </Text>
+          {!!sub && <Text style={s.small}>{sub}</Text>}
+        </View>
+      </View>
+      {children}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  teaser: { padding: 16, borderRadius: 16, backgroundColor: '#1f754a', gap: 6 },
+  title: { fontSize: 22, fontWeight: '800', color: '#14532d', letterSpacing: -0.4 },
+  close: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#e4f4e8',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  card: {
+    backgroundColor: '#fff',
+    borderRadius: 18,
+    padding: 14,
+    gap: 10,
+    borderWidth: 1,
+    borderColor: '#e1efe6',
+  },
+  num: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#1a7f37',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  numText: { color: '#fff', fontWeight: '900', fontSize: 14 },
+  cardTitle: { fontSize: 16, fontWeight: '800', color: '#13321f' },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingLeft: 12,
+    borderWidth: 1,
+    borderColor: '#d1e9dd',
+    borderRadius: 24,
+    backgroundColor: '#fff',
+  },
+  confirmed: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    backgroundColor: '#e4f4e8',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  confirmedText: { fontSize: 13, fontWeight: '800', color: '#14532d' },
+  choiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  choice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: 16,
+    borderRadius: 22,
+    backgroundColor: '#eef8f1',
+    borderWidth: 1,
+    borderColor: '#d3ecdb',
+  },
+  slot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 40,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    backgroundColor: '#eef8f1',
+    borderWidth: 1,
+    borderColor: '#d3ecdb',
+  },
+  choiceOn: { backgroundColor: '#1a7f37', borderColor: '#1a7f37' },
+  choiceText: { fontSize: 14, fontWeight: '800', color: '#13321f' },
+  place: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 10,
+    borderRadius: 14,
+    backgroundColor: '#f4faf6',
+  },
+  change: {
+    backgroundColor: '#e4f4e8',
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    minHeight: 36,
+    justifyContent: 'center',
+  },
+  changeText: { fontSize: 13, fontWeight: '800', color: '#1a7f37' },
+  secure: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 14,
+    borderRadius: 18,
+    backgroundColor: '#e4f4e8',
+    borderWidth: 1,
+    borderColor: '#cfe9d6',
+  },
+  secureDivider: { width: 1, alignSelf: 'stretch', backgroundColor: '#b9dcc4' },
+  teaser: { padding: 16, borderRadius: 16, backgroundColor: '#1a7f37', gap: 6 },
   teaserTitle: { color: '#fff', fontSize: 18, fontWeight: '800' },
   teaserText: { color: '#e4f8ee', fontSize: 13, lineHeight: 19 },
   input: {
-    padding: 12,
-    minHeight: 60,
-    borderWidth: 1,
-    borderColor: '#d1e9dd',
-    borderRadius: 10,
-    backgroundColor: '#fff',
+    flex: 1,
+    paddingVertical: 12,
+    paddingRight: 8,
+    minHeight: 48,
     fontSize: 15,
+    color: '#13321f',
   },
   row: {
     flexDirection: 'row',
@@ -609,7 +837,7 @@ const styles = StyleSheet.create({
     width: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: '#1f754a',
+    backgroundColor: '#1a7f37',
     color: '#fff',
     fontSize: 11,
     fontWeight: '800',
@@ -620,7 +848,7 @@ const styles = StyleSheet.create({
   howText: { fontSize: 11, fontWeight: '700', color: '#1c4b34' },
   twoCol: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
   totals: { gap: 4, padding: 10, borderRadius: 12, backgroundColor: '#f4faf6' },
-  total: { fontSize: 18, fontWeight: '800', color: '#16402b' },
+  total: { fontSize: 20, fontWeight: '900', color: '#13321f' },
   bar: { height: 8, borderRadius: 4, backgroundColor: '#dcebe2', overflow: 'hidden' },
   barFill: { height: 8, borderRadius: 4 },
   missing: {
@@ -634,5 +862,5 @@ const styles = StyleSheet.create({
   blocked: { fontSize: 12, color: '#a83224', fontWeight: '700', textAlign: 'center' },
   photo: { width: 44, height: 44, borderRadius: 8 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  step: { fontSize: 22, fontWeight: '800', color: '#1f754a', paddingHorizontal: 6 },
+  step: { fontSize: 22, fontWeight: '800', color: '#1a7f37', paddingHorizontal: 6 },
 });

@@ -1,8 +1,9 @@
 import { money } from '@ahia/shared';
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Icon, { type IconName } from './Icon';
 import { request } from './request';
-import { Chip, s } from './ui';
+import { s } from './ui';
 
 interface Analytics {
   days: number;
@@ -51,24 +52,47 @@ export default function SellerAnalytics({ refreshVersion }: { refreshVersion: nu
   }
   const barPeak = Math.max(1, ...bars.map((b) => b.gross)) || peak;
   return (
-    <View style={s.orderCard}>
-      <View style={s.rowBetween}>
-        <Text style={s.sectionTitle}>Your sales</Text>
-        <View style={s.inlineActions}>
-          {[7, 30, 90].map((d) => (
-            <Chip key={d} title={`${d} days`} active={days === d} onPress={() => setDays(d)} />
-          ))}
-        </View>
+    <View style={a.card}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Icon name="chart" size={22} color="#1a7f37" strokeWidth={2.4} />
+        <Text accessibilityRole="header" style={a.heading}>
+          Your sales performance
+        </Text>
+      </View>
+      <View style={a.segments} accessibilityRole="tablist">
+        {[7, 30, 90].map((d) => (
+          <Pressable
+            key={d}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: days === d }}
+            onPress={() => setDays(d)}
+            style={[a.segment, days === d && a.segmentOn]}
+          >
+            <Text style={[a.segmentText, days === d && { color: '#fff' }]}>{d} days</Text>
+          </Pressable>
+        ))}
       </View>
       <View style={a.tiles}>
-        <Tile label="Sales" value={money(data.gross_kobo)} detail={`${data.orders} pickups`} />
-        <Tile label="Your earnings" value={money(data.net_kobo)} detail="after commission" />
         <Tile
+          icon="cart"
+          label="Sales"
+          value={money(data.gross_kobo)}
+          detail={`${data.orders} order${data.orders === 1 ? '' : 's'}`}
+        />
+        <Tile
+          icon="wallet"
+          label="Your earnings"
+          value={money(data.net_kobo)}
+          detail="after commission"
+        />
+        <Tile
+          icon="basket"
           label="Average order"
           value={money(data.average_order_kobo)}
           detail={`${data.buyers} buyers`}
         />
         <Tile
+          icon="users"
           label="Repeat buyers"
           value={String(data.repeat_buyers)}
           detail={`${data.followers} following you`}
@@ -118,27 +142,69 @@ export default function SellerAnalytics({ refreshVersion }: { refreshVersion: nu
   );
 }
 
-function Tile({ label, value, detail }: { label: string; value: string; detail: string }) {
+function Tile({
+  icon,
+  label,
+  value,
+  detail,
+}: {
+  icon: IconName;
+  label: string;
+  value: string;
+  detail: string;
+}) {
   return (
     <View style={a.tile}>
-      <Text style={s.small}>{label}</Text>
-      <Text style={a.value}>{value}</Text>
-      <Text style={s.small}>{detail}</Text>
+      <Icon name={icon} size={20} color="#1a7f37" strokeWidth={2.2} />
+      <Text style={a.tileLabel} numberOfLines={1}>
+        {label}
+      </Text>
+      <Text style={a.value} numberOfLines={1} adjustsFontSizeToFit>
+        {value}
+      </Text>
+      <Text style={s.small} numberOfLines={1}>
+        {detail}
+      </Text>
     </View>
   );
 }
 
 const a = StyleSheet.create({
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  card: {
+    backgroundColor: '#e9f6ed',
+    borderRadius: 20,
+    padding: 16,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: '#d3ecdb',
+  },
+  heading: { fontSize: 18, fontWeight: '800', color: '#13321f' },
+  segments: {
+    flexDirection: 'row',
+    alignSelf: 'flex-start',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 3,
+    borderWidth: 1,
+    borderColor: '#d3ecdb',
+  },
+  segment: { paddingHorizontal: 16, minHeight: 36, justifyContent: 'center', borderRadius: 9 },
+  segmentOn: { backgroundColor: '#1a7f37' },
+  segmentText: { fontSize: 13, fontWeight: '800', color: '#13321f' },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tile: {
     flexGrow: 1,
-    flexBasis: '45%',
-    padding: 12,
-    borderRadius: 8,
-    backgroundColor: '#eff9f4',
+    flexBasis: '22%',
+    minWidth: 70,
+    paddingVertical: 10,
+    paddingHorizontal: 4,
+    borderRadius: 14,
+    backgroundColor: '#fff',
+    alignItems: 'center',
     gap: 2,
   },
-  value: { fontSize: 18, fontWeight: '600', color: '#245b40' },
+  tileLabel: { fontSize: 12, fontWeight: '700', color: '#13321f' },
+  value: { fontSize: 15, fontWeight: '900', color: '#13321f' },
   chart: { height: 90, flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
   barSlot: { flex: 1, height: '100%', justifyContent: 'flex-end' },
   bar: { backgroundColor: '#2c8358', borderTopLeftRadius: 2, borderTopRightRadius: 2 },

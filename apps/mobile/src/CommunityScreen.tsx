@@ -459,7 +459,7 @@ const s = StyleSheet.create({
     color: '#1f573b',
     minHeight: 55,
   },
-  button: { padding: 15, backgroundColor: '#1f754a', borderRadius: 8, alignItems: 'center' },
+  button: { padding: 15, backgroundColor: '#1a7f37', borderRadius: 8, alignItems: 'center' },
   buttonText: { fontSize: 12, color: '#e6f8ef', fontWeight: '600' },
   message: { maxWidth: '88%', padding: 13, borderRadius: 10, gap: 9 },
   sent: { alignSelf: 'flex-end', backgroundColor: '#d5f2e3' },

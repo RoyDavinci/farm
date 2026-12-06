@@ -109,7 +109,7 @@ export default function OrderProgress({
         </View>
       )}
       <View style={[styles.next, ended && styles.nextEnded]}>
-        <Icon name={ended ? 'x' : 'clock'} size={16} color={ended ? '#8f2a20' : '#1f754a'} />
+        <Icon name={ended ? 'x' : 'clock'} size={16} color={ended ? '#8f2a20' : '#1a7f37'} />
         <Text style={styles.nextText}>{nextStep(b, isSeller)}</Text>
       </View>
     </View>
@@ -133,7 +133,7 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     backgroundColor: '#dcebe3',
   },
-  lineOn: { right: undefined, backgroundColor: '#1f754a' },
+  lineOn: { right: undefined, backgroundColor: '#1a7f37' },
   step: { alignItems: 'center', gap: 4, width: 64 },
   dot: {
     width: DOT,
@@ -145,7 +145,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dotOn: { backgroundColor: '#1f754a', borderColor: '#1f754a' },
+  dotOn: { backgroundColor: '#1a7f37', borderColor: '#1a7f37' },
   dotNow: Platform.OS === 'web' ? ({ boxShadow: '0 0 0 4px rgba(31,117,74,0.18)' } as any) : {},
   label: { fontSize: 12, color: '#6f8a7c', fontWeight: '600' },
   labelOn: { color: '#1c4430' },

@@ -503,7 +503,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#f3faf6',
     gap: 2,
   },
-  statValue: { fontSize: 18, fontWeight: '800', color: '#1f754a' },
+  statValue: { fontSize: 18, fontWeight: '800', color: '#1a7f37' },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   offDuty: { fontSize: 11, fontWeight: '700', color: '#9b553c' },
 });

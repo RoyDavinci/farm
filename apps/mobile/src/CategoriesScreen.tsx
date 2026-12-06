@@ -64,7 +64,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: 'transparent',
   },
-  selected: { borderColor: '#1f754a' },
+  selected: { borderColor: '#1a7f37' },
   icon: { fontSize: 34 },
   name: { fontSize: 12, fontWeight: '700', color: '#1c4a33', textAlign: 'center' },
 });

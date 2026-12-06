@@ -56,7 +56,7 @@ export function AhiaIdCard() {
             }).catch(() => {})
           }
         >
-          <Text style={[styles.idButtonText, { color: '#1f754a' }]}>Share</Text>
+          <Text style={[styles.idButtonText, { color: '#1a7f37' }]}>Share</Text>
         </Pressable>
       </View>
     </View>
@@ -229,7 +229,7 @@ export function SendMoneyPanel({
               {t.note ? ` · ${t.note}` : ''}
             </Text>
           </View>
-          <Text style={[s.bold, t.direction === 'RECEIVED' && { color: '#1f754a' }]}>
+          <Text style={[s.bold, t.direction === 'RECEIVED' && { color: '#1a7f37' }]}>
             {t.direction === 'SENT' ? '−' : '+'}
             {money(t.amount_kobo)}
           </Text>
@@ -576,7 +576,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#e7f3ed',
   },
-  idBadgeText: { color: '#1f754a', fontWeight: '900', fontSize: 15, letterSpacing: 1 },
+  idBadgeText: { color: '#1a7f37', fontWeight: '900', fontSize: 15, letterSpacing: 1 },
   idLabel: { fontSize: 12, fontWeight: '700', color: '#5f8471' },
   id: { fontSize: 26, fontWeight: '800', letterSpacing: 1.5, color: '#143d29' },
   idHint: { fontSize: 13, lineHeight: 19, color: '#5f7e6f' },
@@ -586,7 +586,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 12,
     borderRadius: 14,
-    backgroundColor: '#1f754a',
+    backgroundColor: '#1a7f37',
   },
   idButtonSoft: { backgroundColor: '#e7f3ed' },
   idButtonText: { color: '#fff', fontWeight: '800', fontSize: 15 },
@@ -606,11 +606,11 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     overflow: 'hidden',
     color: '#fff',
-    backgroundColor: '#1f754a',
+    backgroundColor: '#1a7f37',
     fontWeight: '800',
   },
   error: { fontSize: 13, color: '#b3261e', fontWeight: '600' },
-  done: { fontSize: 14, color: '#1f754a', fontWeight: '700' },
+  done: { fontSize: 14, color: '#1a7f37', fontWeight: '700' },
   transfer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -636,7 +636,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     justifyContent: 'center',
     borderRadius: 12,
-    backgroundColor: '#1f754a',
+    backgroundColor: '#1a7f37',
   },
   applyText: { color: '#fff', fontWeight: '800' },
   invite: {
@@ -681,12 +681,12 @@ const styles = StyleSheet.create({
     borderColor: '#e2c983',
   },
   link: { flex: 1, color: '#3d2a05', fontWeight: '600', fontSize: 14 },
-  linkCopy: { color: '#1f754a', fontWeight: '800' },
+  linkCopy: { color: '#1a7f37', fontWeight: '800' },
   shareButton: {
     alignItems: 'center',
     paddingVertical: 14,
     borderRadius: 14,
-    backgroundColor: '#1f754a',
+    backgroundColor: '#1a7f37',
   },
   shareText: { color: '#fff', fontWeight: '800', fontSize: 15 },
   stats: { flexDirection: 'row', gap: 10 },
@@ -700,6 +700,6 @@ const styles = StyleSheet.create({
   statNumber: { fontSize: 18, fontWeight: '800', color: '#143d29' },
   statLabel: { fontSize: 11, fontWeight: '600', color: '#7a5d22' },
   person: { fontSize: 13, color: '#5c4614' },
-  personToggle: { fontSize: 13, fontWeight: '700', color: '#1f754a' },
+  personToggle: { fontSize: 13, fontWeight: '700', color: '#1a7f37' },
   inviteFine: { fontSize: 11, lineHeight: 16, color: '#8a6f35' },
 });

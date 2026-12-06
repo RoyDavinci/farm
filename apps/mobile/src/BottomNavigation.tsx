@@ -45,7 +45,7 @@ const paths: Partial<Record<Tab, string>> = {
   Account: 'M5 21v-3a7 7 0 0 1 14 0v3M16 6a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
 };
 function Icon({ name, active = false }: { name: Tab | 'More'; active?: boolean }) {
-  const color = active ? '#1f754a' : '#5c7066';
+  const color = active ? '#1a7f37' : '#5c7066';
   return (
     <Svg
       width={24}
@@ -92,9 +92,8 @@ export default function BottomNavigation({
   // Dragging the sheet's top edge down closes it, like any phone sheet.
   const drag = useRef(new Animated.Value(0)).current;
   const closeButton = useRef<ComponentRef<typeof Pressable>>(null);
-  // The cart lives inside Orders (its first tab), so Orders stays lit there.
-  const shown: Tab = tab === 'Cart' ? 'Bookings' : tab;
-  const moreActive = !primary.includes(shown);
+  const shown: Tab = tab;
+  const moreActive = !primary.includes(shown) && shown !== 'Cart';
   useEffect(() => {
     let mounted = true;
     void AccessibilityInfo.isReduceMotionEnabled().then((value) => {
@@ -175,32 +174,54 @@ export default function BottomNavigation({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [visible, dismiss]);
+  const renderTab = (name: Tab) => (
+    <Pressable
+      key={name}
+      accessibilityRole="tab"
+      accessibilityLabel={label(name)}
+      accessibilityState={{ selected: shown === name }}
+      onPress={() => onNavigate(name)}
+      style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
+    >
+      <View style={[styles.icon, shown === name && styles.selectedIcon]}>
+        <Icon name={name} active={shown === name} />
+      </View>
+      <Text style={[styles.label, shown === name && styles.selectedLabel]}>{label(name)}</Text>
+      {!!badges[name] && (
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>{badges[name]! > 99 ? '99+' : badges[name]}</Text>
+        </View>
+      )}
+      {shown === name && <View style={styles.underline} />}
+    </Pressable>
+  );
   return (
     <>
       <View style={styles.bar}>
-        {primary.map((name) => (
-          <Pressable
-            key={name}
-            accessibilityRole="tab"
-            accessibilityLabel={label(name)}
-            accessibilityState={{ selected: shown === name }}
-            onPress={() => onNavigate(name)}
-            style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
-          >
-            <View style={[styles.icon, shown === name && styles.selectedIcon]}>
-              <Icon name={name} active={shown === name} />
-            </View>
-            <Text style={[styles.label, shown === name && styles.selectedLabel]}>
-              {label(name)}
-            </Text>
-            {!!badges[name] && (
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{badges[name]! > 99 ? '99+' : badges[name]}</Text>
+        {primary.slice(0, 2).map(renderTab)}
+        {/* The cart sits raised in the middle, like a checkout button that's always in reach. */}
+        <Pressable
+          accessibilityRole="tab"
+          accessibilityLabel={`${label('Cart')}${badges.Cart ? `, ${badges.Cart} item${badges.Cart === 1 ? '' : 's'}` : ''}`}
+          accessibilityState={{ selected: shown === 'Cart' }}
+          onPress={() => onNavigate('Cart')}
+          style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
+        >
+          <View style={[styles.centerButton, shown === 'Cart' && styles.centerButtonOn]}>
+            <LineIcon name="cart" size={26} color="#fff" strokeWidth={2} />
+            {!!badges.Cart && (
+              <View style={[styles.badge, styles.centerBadge]}>
+                <Text style={styles.badgeText}>{badges.Cart > 99 ? '99+' : badges.Cart}</Text>
               </View>
             )}
-            {shown === name && <View style={styles.underline} />}
-          </Pressable>
-        ))}
+          </View>
+          <Text
+            style={[styles.label, styles.centerLabel, shown === 'Cart' && styles.selectedLabel]}
+          >
+            {label('Cart')}
+          </Text>
+        </Pressable>
+        {primary.slice(2).map(renderTab)}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('tab.More')}
@@ -314,18 +335,45 @@ export default function BottomNavigation({
 const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
+    alignItems: 'flex-end',
     paddingTop: 8,
     paddingBottom: 9,
-    paddingHorizontal: 12,
+    paddingHorizontal: 6,
     borderTopWidth: 1,
     borderTopColor: '#ddede5',
     backgroundColor: '#fff',
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    shadowColor: '#0f3d26',
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: -4 },
+    elevation: 10,
   },
+  centerButton: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    marginTop: -30,
+    backgroundColor: '#1a7f37',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 4,
+    borderColor: '#fff',
+    shadowColor: '#1a7f37',
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+  },
+  centerButtonOn: { backgroundColor: '#14632b' },
+  centerBadge: { top: -4, right: -6, borderWidth: 2, borderColor: '#fff' },
+  centerLabel: { marginTop: 1 },
   tab: { flex: 1, alignItems: 'center', minHeight: 58, gap: 3, borderRadius: 14 },
   icon: { width: 52, height: 32, borderRadius: 16, justifyContent: 'center', alignItems: 'center' },
   selectedIcon: { backgroundColor: '#e6f6ee' },
   label: { fontSize: 12, color: '#4a6858', fontWeight: '600' },
-  selectedLabel: { color: '#1f754a', fontWeight: '700' },
+  selectedLabel: { color: '#1a7f37', fontWeight: '700' },
   badge: {
     position: 'absolute',
     top: -2,
@@ -334,7 +382,7 @@ const styles = StyleSheet.create({
     height: 18,
     paddingHorizontal: 4,
     borderRadius: 9,
-    backgroundColor: '#d63a2c',
+    backgroundColor: '#e5372b',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -345,9 +393,9 @@ const styles = StyleSheet.create({
     width: 34,
     height: 3,
     borderRadius: 2,
-    backgroundColor: '#1f754a',
+    backgroundColor: '#1a7f37',
   },
-  activeDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: '#1f754a' },
+  activeDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: '#1a7f37' },
   pressed: { opacity: 0.7 },
   modal: { flex: 1, justifyContent: 'flex-end' },
   backdrop: { flex: 1, backgroundColor: '#0f3d26' },

@@ -99,7 +99,7 @@ export function FlyHost() {
         {flight.image ? (
           <Image source={{ uri: flight.image }} style={styles.photo} />
         ) : (
-          <View style={[styles.photo, { backgroundColor: '#1f754a' }]} />
+          <View style={[styles.photo, { backgroundColor: '#1a7f37' }]} />
         )}
       </Animated.View>
     </View>

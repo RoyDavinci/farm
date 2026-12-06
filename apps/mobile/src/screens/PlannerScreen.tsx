@@ -17,7 +17,7 @@ import { Back, Button, FadeIn, PressScale, ProduceIcon } from '../ui';
 import AllergenReport, { isFood } from '../AllergenReport';
 import PlanWizard, { type WizardResult } from '../PlanWizard';
 
-const BRAND = '#1f754a',
+const BRAND = '#1a7f37',
   ACCENT = '#f5a524',
   INK = '#143022',
   MUTED = '#587667';

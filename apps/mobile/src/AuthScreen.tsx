@@ -169,7 +169,7 @@ export default function AuthScreen({
               onPress={onCancel}
               style={{ paddingVertical: 10, paddingHorizontal: 12 }}
             >
-              <Text style={{ color: '#1f754a', fontWeight: '700', fontSize: 15 }}>
+              <Text style={{ color: '#1a7f37', fontWeight: '700', fontSize: 15 }}>
                 Keep browsing
               </Text>
             </Pressable>
@@ -530,7 +530,7 @@ const s = StyleSheet.create({
     fontSize: 14,
     color: '#1c4b34',
   },
-  button: { padding: 16, backgroundColor: '#1f754a', borderRadius: 8, alignItems: 'center' },
+  button: { padding: 16, backgroundColor: '#1a7f37', borderRadius: 8, alignItems: 'center' },
   buttonText: { fontSize: 13, color: '#e4f8ee', fontWeight: '600' },
   link: { fontSize: 12, color: '#3a7d5c', textAlign: 'center', padding: 5 },
   tabs: { flexDirection: 'row', borderBottomWidth: 1, borderColor: '#d6eae0' },

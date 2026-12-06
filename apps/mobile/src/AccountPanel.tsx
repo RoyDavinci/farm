@@ -224,7 +224,7 @@ const s = StyleSheet.create({
   },
   body: { fontSize: 12, color: '#537a66' },
   small: { fontSize: 10, lineHeight: 18, color: '#7ca792' },
-  button: { backgroundColor: '#1f754a', padding: 13, borderRadius: 7, alignItems: 'center' },
+  button: { backgroundColor: '#1a7f37', padding: 13, borderRadius: 7, alignItems: 'center' },
   buttonText: { color: '#e3f6ec', fontSize: 12, fontWeight: '600' },
   session: { gap: 8, paddingVertical: 10, borderTopWidth: 1, borderColor: '#e6f1ec' },
   link: { fontSize: 11, color: '#36865e', paddingVertical: 5 },

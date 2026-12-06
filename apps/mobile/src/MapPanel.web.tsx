@@ -30,7 +30,7 @@ export default function MapPanel({
       el.type = 'button';
       el.textContent = '●';
       el.style.cssText =
-        'background:#1f754a;color:white;border:2px solid white;border-radius:50%;width:28px;height:28px;cursor:pointer';
+        'background:#1a7f37;color:white;border:2px solid white;border-radius:50%;width:28px;height:28px;cursor:pointer';
       el.title = pin.label;
       el.setAttribute('aria-label', pin.label);
       el.onclick = (e) => {

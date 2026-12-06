@@ -944,7 +944,7 @@ function SellerCard({
 
 const styles = StyleSheet.create({
   crumbs: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  crumbLink: { color: '#1f754a', fontWeight: '600' },
+  crumbLink: { color: '#1a7f37', fontWeight: '600' },
   title: { fontSize: 24, fontWeight: '700', color: '#163f2b', letterSpacing: -0.4, lineHeight: 30 },
   priceRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
   tag: {
@@ -981,7 +981,7 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: '#1f754a',
+    borderColor: '#1a7f37',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1011,7 +1011,7 @@ const styles = StyleSheet.create({
     height: 48,
     paddingHorizontal: 18,
     borderRadius: 12,
-    backgroundColor: '#1f754a',
+    backgroundColor: '#1a7f37',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1056,7 +1056,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  qtySign: { fontSize: 26, fontWeight: '700', color: '#1f754a' },
+  qtySign: { fontSize: 26, fontWeight: '700', color: '#1a7f37' },
   qtyInput: {
     flex: 1,
     minWidth: 0,
@@ -1239,7 +1239,7 @@ const g = StyleSheet.create({
   },
   arrowText: { fontSize: 26, fontWeight: '700', color: '#184730', marginTop: -3 },
   thumb: { width: 64, height: 64, borderRadius: 10, opacity: 0.65 },
-  thumbOn: { opacity: 1, borderWidth: 3, borderColor: '#1f754a' },
+  thumbOn: { opacity: 1, borderWidth: 3, borderColor: '#1a7f37' },
 });
 
 /**

@@ -379,5 +379,5 @@ const styles = StyleSheet.create({
   match: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   matchPhoto: { width: 44, height: 44, borderRadius: 10 },
   matchEmpty: { backgroundColor: '#eef6f1', alignItems: 'center', justifyContent: 'center' },
-  matchGo: { color: '#1f754a', fontWeight: '800' },
+  matchGo: { color: '#1a7f37', fontWeight: '800' },
 });

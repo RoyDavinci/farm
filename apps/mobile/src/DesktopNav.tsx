@@ -97,7 +97,7 @@ export default function DesktopNav({
       ref={to === 'Cart' ? cartIcon : undefined}
       style={({ hovered }: any) => [styles.link, hovered && styles.hover, active && styles.active]}
     >
-      <Icon name={icon} size={20} color={active ? '#1f754a' : '#2c4d3c'} />
+      <Icon name={icon} size={20} color={active ? '#1a7f37' : '#2c4d3c'} />
       {!compact && <Text style={[styles.linkText, active && styles.activeText]}>{label}</Text>}
       {to === 'Cart' ? (
         <CartCount count={badge} style={styles.badge} textStyle={styles.badgeText} />
@@ -317,7 +317,7 @@ const styles = StyleSheet.create({
   hover: { backgroundColor: '#eef7f2' },
   active: { backgroundColor: '#e2f3ea' },
   linkText: { fontSize: 14, fontWeight: '600', color: '#2c4d3c' },
-  activeText: { color: '#1f754a' },
+  activeText: { color: '#1a7f37' },
   badge: {
     minWidth: 18,
     height: 18,
@@ -346,7 +346,7 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, fontSize: 15, color: '#143022', height: '100%' },
   clear: { padding: 6 },
   searchGo: {
-    backgroundColor: '#1f754a',
+    backgroundColor: '#1a7f37',
     borderRadius: 19,
     paddingHorizontal: 16,
     height: 38,
@@ -357,7 +357,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#1f754a',
+    backgroundColor: '#1a7f37',
     alignItems: 'center',
     justifyContent: 'center',
     marginLeft: 4,

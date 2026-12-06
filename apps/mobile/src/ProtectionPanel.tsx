@@ -127,7 +127,7 @@ export default function ProtectionPanel({
 }
 
 const styles = StyleSheet.create({
-  box: { borderLeftWidth: 3, borderLeftColor: '#1f754a' },
-  check: { borderWidth: 2, borderColor: '#1f754a', backgroundColor: '#f0faf4', gap: 10 },
-  timer: { fontSize: 34, fontWeight: '800', color: '#1f754a', letterSpacing: 1 },
+  box: { borderLeftWidth: 3, borderLeftColor: '#1a7f37' },
+  check: { borderWidth: 2, borderColor: '#1a7f37', backgroundColor: '#f0faf4', gap: 10 },
+  timer: { fontSize: 34, fontWeight: '800', color: '#1a7f37', letterSpacing: 1 },
 });

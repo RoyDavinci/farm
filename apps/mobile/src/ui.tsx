@@ -282,7 +282,7 @@ export function Select({
         style={({ hovered }: any) => [
           s.input,
           s.select,
-          hovered && !disabled && { borderColor: '#1f754a' },
+          hovered && !disabled && { borderColor: '#1a7f37' },
           disabled && { backgroundColor: '#f1f3f2' },
         ]}
       >
@@ -484,9 +484,9 @@ export function Button({
           pressed && { opacity: 0.9 },
         ]}
       >
-        {loading && <ActivityIndicator size="small" color={secondary ? '#1f754a' : '#fff'} />}
+        {loading && <ActivityIndicator size="small" color={secondary ? '#1a7f37' : '#fff'} />}
         {done && (
-          <Icon name="check" size={18} color={secondary ? '#1f754a' : '#fff'} strokeWidth={2.6} />
+          <Icon name="check" size={18} color={secondary ? '#1a7f37' : '#fff'} strokeWidth={2.6} />
         )}
         <Text
           style={[
@@ -578,7 +578,7 @@ export function Back({ onPress }: { onPress: () => void }) {
 }
 export const s = StyleSheet.create({
   flex: { flex: 1 },
-  safe: { flex: 1, backgroundColor: '#f5fcf9' },
+  safe: { flex: 1, backgroundColor: '#f3faf5' },
   center: {
     flex: 1,
     alignItems: 'center',
@@ -590,19 +590,19 @@ export const s = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 18,
+    paddingHorizontal: 14,
     paddingVertical: 10,
     backgroundColor: '#fff',
     borderBottomWidth: 1,
     borderBottomColor: '#e5f2ec',
   },
   wordmark: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  logo: { fontSize: 30, color: '#1f754a' },
+  logo: { fontSize: 30, color: '#1a7f37' },
   brand: {
     fontSize: 20,
-    fontWeight: '700',
-    letterSpacing: -0.7,
-    color: '#14472e',
+    fontWeight: '800',
+    letterSpacing: -0.9,
+    color: '#14532d',
   },
   countBadge: {
     position: 'absolute',
@@ -612,42 +612,62 @@ export const s = StyleSheet.create({
     height: 18,
     paddingHorizontal: 4,
     borderRadius: 9,
-    backgroundColor: '#f5a524',
+    backgroundColor: '#e5372b',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
     borderColor: '#fff',
   },
-  countText: { fontSize: 10, fontWeight: '900', color: '#1b1503' },
-  tagline: { fontSize: 10, color: '#587667', fontWeight: '600', marginTop: 2 },
-  topActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  countText: { fontSize: 10, fontWeight: '900', color: '#fff' },
+  tagline: { fontSize: 10, color: '#1a7f37', fontWeight: '700', marginTop: 1 },
+  topActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   walletPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     height: 40,
-    paddingHorizontal: 12,
+    paddingLeft: 5,
+    paddingRight: 10,
     borderRadius: 20,
-    backgroundColor: '#f1f9f5',
-    borderWidth: 0,
-    borderColor: 'transparent',
+    backgroundColor: '#e4f4e8',
+    borderWidth: 1,
+    borderColor: '#cfe9d6',
     maxWidth: 130,
+  },
+  walletPillIconBox: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#1a7f37',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  onlineDot: {
+    position: 'absolute',
+    right: -1,
+    bottom: -1,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#22c55e',
+    borderWidth: 2,
+    borderColor: '#fff',
   },
   walletPillIcon: { fontSize: 16 },
   signInPill: {
     height: 40,
     paddingHorizontal: 16,
     borderRadius: 20,
-    backgroundColor: '#1f754a',
+    backgroundColor: '#1a7f37',
     alignItems: 'center',
     justifyContent: 'center',
   },
   signInText: { color: '#fff', fontWeight: '800', fontSize: 14 },
   walletPillText: { fontSize: 14, fontWeight: '700', color: '#18432e' },
   iconButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#f1f9f5',
@@ -656,7 +676,7 @@ export const s = StyleSheet.create({
     height: 40,
     width: 40,
     borderRadius: 20,
-    backgroundColor: '#1f754a',
+    backgroundColor: '#1a7f37',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -700,7 +720,7 @@ export const s = StyleSheet.create({
     marginBottom: 5,
   },
   authTab: { flex: 1, padding: 13, alignItems: 'center' },
-  authTabActive: { borderBottomWidth: 2, borderColor: '#1f754a' },
+  authTabActive: { borderBottomWidth: 2, borderColor: '#1a7f37' },
   greeting: { gap: 9 },
   eyebrow: {
     fontSize: 9,
@@ -774,7 +794,7 @@ export const s = StyleSheet.create({
     borderColor: '#b9d8c8',
   },
   chipActive: { backgroundColor: '#237d50', borderColor: '#237d50' },
-  chipHover: { backgroundColor: '#eef7f2', borderColor: '#1f754a' },
+  chipHover: { backgroundColor: '#eef7f2', borderColor: '#1a7f37' },
   chipDisabled: { backgroundColor: '#f1f3f2', borderColor: '#dfe5e2' },
   chipText: { fontSize: 13, color: '#2f5a45', fontWeight: '600' },
   rowBetween: {
@@ -865,7 +885,7 @@ export const s = StyleSheet.create({
     color: '#1e4632',
   },
   button: {
-    backgroundColor: '#1f754a',
+    backgroundColor: '#1a7f37',
     borderRadius: 8,
     paddingVertical: 15,
     paddingHorizontal: 16,
@@ -875,9 +895,9 @@ export const s = StyleSheet.create({
   secondary: {
     backgroundColor: '#fff',
     borderWidth: 1.5,
-    borderColor: '#1f754a',
+    borderColor: '#1a7f37',
   },
-  secondaryText: { color: '#1f754a' },
+  secondaryText: { color: '#1a7f37' },
   buttonHover: { backgroundColor: '#175c3a' },
   secondaryHover: { backgroundColor: '#eef7f2' },
   // Disabled looks clearly different from secondary: grey, no outline colour.
@@ -965,7 +985,7 @@ export const s = StyleSheet.create({
   link: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#1f754a',
+    color: '#1a7f37',
     paddingVertical: 4,
   },
   alert: { backgroundColor: '#e1f5eb', padding: 14, borderRadius: 8 },
@@ -982,7 +1002,7 @@ export const s = StyleSheet.create({
     gap: 10,
   },
   actingText: { flex: 1, color: '#5a4200', fontSize: 13, fontWeight: '600' },
-  actingSwitch: { color: '#1f754a', fontWeight: '800', fontSize: 13 },
+  actingSwitch: { color: '#1a7f37', fontWeight: '800', fontSize: 13 },
   demoText: {
     color: '#978456',
     fontSize: 8,

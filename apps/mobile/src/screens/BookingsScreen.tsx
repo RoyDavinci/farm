@@ -113,7 +113,7 @@ export function BookingsScreen({
             ]}
             onPress={() => go(key)}
           >
-            <Text style={[s.bold, section === key && { color: '#1f754a' }]} numberOfLines={1}>
+            <Text style={[s.bold, section === key && { color: '#1a7f37' }]} numberOfLines={1}>
               {label}
             </Text>
           </Pressable>
@@ -173,6 +173,6 @@ export function HistoryView({
 const tabStyles = StyleSheet.create({
   tabs: { flexDirection: 'row', borderBottomWidth: 1, borderColor: '#d7eae0' },
   tab: { flex: 1, paddingVertical: 13, paddingHorizontal: 6, alignItems: 'center' },
-  active: { borderBottomWidth: 3, borderColor: '#1f754a' },
+  active: { borderBottomWidth: 3, borderColor: '#1a7f37' },
   hover: { backgroundColor: '#eef7f2' },
 });

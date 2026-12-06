@@ -98,7 +98,7 @@ export default function CartScreen({ onChanged }: { onChanged: () => void }) {
     );
   };
 
-  if (!cart) return <ActivityIndicator color="#1f754a" style={{ marginTop: 40 }} />;
+  if (!cart) return <ActivityIndicator color="#1a7f37" style={{ marginTop: 40 }} />;
   if (!cart.line_count)
     return (
       <View style={{ gap: 14 }}>
@@ -246,7 +246,7 @@ export default function CartScreen({ onChanged }: { onChanged: () => void }) {
   );
 }
 
-const BRAND = '#1f754a';
+const BRAND = '#1a7f37';
 const styles = StyleSheet.create({
   title: { fontSize: 26, fontWeight: '800', color: '#143022', letterSpacing: -0.5 },
   sub: { fontSize: 13, color: '#587667', marginTop: 2 },

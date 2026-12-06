@@ -7,7 +7,7 @@ import { VerifiedBadge } from '../BusinessTools';
 import { request } from '../request';
 import { FadeIn, PressScale } from '../ui';
 
-const BRAND = '#1f754a',
+const BRAND = '#1a7f37',
   ACCENT = '#f5a524',
   INK = '#143022';
 

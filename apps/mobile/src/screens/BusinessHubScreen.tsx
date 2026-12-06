@@ -11,7 +11,7 @@ import { request } from '../request';
 import { Button, FadeIn, useLayout } from '../ui';
 import Icon from '../Icon';
 
-const BRAND = '#1f754a',
+const BRAND = '#1a7f37',
   ACCENT = '#f5a524',
   INK = '#143022',
   MUTED = '#587667';
@@ -1094,7 +1094,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#dcebe3',
   },
-  audienceOn: { borderColor: '#1f754a', borderWidth: 2 },
+  audienceOn: { borderColor: '#1a7f37', borderWidth: 2 },
   audienceIcon: {
     width: 44,
     height: 44,

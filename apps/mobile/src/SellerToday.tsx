@@ -102,10 +102,10 @@ export default function SellerToday({
               styles.tile,
               { width: desktop ? '19%' : '48%' } as any,
               t.urgent && styles.urgent,
-              hovered && { borderColor: '#1f754a' },
+              hovered && { borderColor: '#1a7f37' },
             ]}
           >
-            <Icon name={t.icon} size={18} color={t.urgent ? '#a5481e' : '#1f754a'} />
+            <Icon name={t.icon} size={18} color={t.urgent ? '#a5481e' : '#1a7f37'} />
             <Text style={[styles.value, t.urgent && { color: '#a5481e' }]} numberOfLines={1}>
               {t.value}
             </Text>

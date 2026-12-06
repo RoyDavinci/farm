@@ -65,6 +65,19 @@ const paths = {
   card: 'M3 6h18v12H3zM3 10h18M7 15h3',
   camera: 'M4 8h3l2-3h6l2 3h3v11H4z',
   image: 'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15 9h.01',
+  chevron: 'M9 6l6 6-6 6',
+  arrowRight: 'M5 12h14M13 6l6 6-6 6',
+  plus: 'M12 5v14M5 12h14',
+  send: 'M21 3 3 10.5l7 3 3 7.5zM10 13.5 21 3',
+  download: 'M12 4v11m-5-5 5 5 5-5M5 20h14',
+  chart: 'M4 20V11M10 20V5M16 20v-6M3 20h18',
+  trend: 'M3 17l6-6 4 4 8-8M15 7h6v6',
+  file: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h6',
+  list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+  scan: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16',
+  bolt: 'M13 3 5 14h6l-1 7 8-11h-6z',
+  handshake: 'M3 12l4-4 4 2 3-2 4 1 3 3M7 8v0M3 12l6 6 2-1 2 2 2-1 2 1 4-5M11 15l2 2',
+  refresh: 'M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4',
   gift: 'M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-1-3-5-4-5-1 0 1 1 1 5 1zm0 0c1-3 5-4 5-1 0 1-1 1-5 1',
 } as const;
 
@@ -73,7 +86,7 @@ export type IconName = keyof typeof paths;
 export default function Icon({
   name,
   size = 22,
-  color = '#1f754a',
+  color = '#1a7f37',
   strokeWidth = 1.8,
   fill = 'none',
 }: {

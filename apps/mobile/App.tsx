@@ -76,7 +76,7 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
     // Pill fields (search): the ring goes round the whole pill, not the text area inside it.
     '[data-focusring="pill"]:focus-within{box-shadow:0 0 0 3px #d3eedf;border-color:#8fd0ac!important}' +
     '[data-focusring="pill"] input:focus{box-shadow:none;border-color:transparent!important}' +
-    '[role="button"]:focus-visible,[role="link"]:focus-visible,[role="tab"]:focus-visible,[role="menuitem"]:focus-visible{outline:2px solid #1f754a;outline-offset:2px}' +
+    '[role="button"]:focus-visible,[role="link"]:focus-visible,[role="tab"]:focus-visible,[role="menuitem"]:focus-visible{outline:2px solid #1a7f37;outline-offset:2px}' +
     // Everything clickable shows the hand pointer.
     '[role="button"],[role="link"],[role="tab"],[role="menuitem"]{cursor:pointer}' +
     // Horizontal rows that scroll: a soft fade at the right edge hints there is more.
@@ -619,6 +619,12 @@ function Main() {
     run,
     refresh,
     setTab: (t) => {
+      // Guests are asked to sign in first, then land where they were going.
+      if (!me && !guestMay({ tab: t })) {
+        afterSignIn.current = { tab: t };
+        setSignIn('');
+        return;
+      }
       setSelected(null);
       setShop(null);
       setGroupFocus(null);
@@ -662,7 +668,7 @@ function Main() {
   if (initializing)
     return (
       <SafeAreaView style={s.center}>
-        <ActivityIndicator color="#1f754a" />
+        <ActivityIndicator color="#1a7f37" />
         <Text style={s.muted}>Opening your market…</Text>
       </SafeAreaView>
     );
@@ -704,6 +710,13 @@ function Main() {
         onCategory={setCategory}
         query={query}
         onQuery={search}
+        walletBalance={
+          me && !actingAs() && wallet
+            ? balanceHidden
+              ? '₦ ••••'
+              : money(wallet.balance_kobo)
+            : null
+        }
       />
     ) : null;
   let screen: React.ReactNode;
@@ -856,7 +869,7 @@ function Main() {
           />
         ) : (
           <View style={s.topbar}>
-            <Brand size={38} tagline={narrow ? undefined : 'Buy · Sell · Discover nearby'} />
+            <Brand size={narrow ? 36 : 40} tagline="Everything Connected" />
             <View style={s.topActions}>
               {!!me && !actingAs() && wallet && (
                 <Pressable
@@ -869,10 +882,13 @@ function Main() {
                   onPress={() => changeTab('Wallet')}
                   style={s.walletPill}
                 >
-                  <Icon name="wallet" size={19} color="#18432e" />
+                  <View style={s.walletPillIconBox}>
+                    <Icon name="wallet" size={15} color="#fff" />
+                  </View>
                   <Text style={s.walletPillText} numberOfLines={1}>
-                    {balanceHidden ? '₦ ••••' : shortMoney(wallet.balance_kobo)}
+                    {balanceHidden ? '••••' : shortMoney(wallet.balance_kobo)}
                   </Text>
+                  {!narrow && <Icon name="chevron" size={14} color="#18432e" />}
                 </Pressable>
               )}
               <Pressable
@@ -932,6 +948,7 @@ function Main() {
                     <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>
                       {me.name.slice(0, 1).toUpperCase()}
                     </Text>
+                    <View style={s.onlineDot} />
                   </View>
                 </Pressable>
               ) : (
@@ -958,8 +975,8 @@ function Main() {
             <RefreshControl
               refreshing={loading}
               onRefresh={() => void refresh().then(() => toast('Updated just now.'))}
-              tintColor="#1f754a"
-              colors={['#1f754a']}
+              tintColor="#1a7f37"
+              colors={['#1a7f37']}
               progressBackgroundColor="#ffffff"
             />
           }
@@ -1044,7 +1061,7 @@ function Main() {
             onNavigate={changeTab}
             hidden={hiddenTabs}
             payments={!featureOn(settings, 'wallet')}
-            badges={{ Inbox: unread.messages }}
+            badges={{ Inbox: unread.messages, Cart: cartCount }}
           />
         )}
       </SafeAreaView>

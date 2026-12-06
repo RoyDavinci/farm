@@ -17,7 +17,7 @@ import { useI18n } from './i18n';
 import { request } from './request';
 import { Button, FadeIn, PressScale } from './ui';
 
-const BRAND = '#1f754a',
+const BRAND = '#1a7f37',
   INK = '#143022',
   MUTED = '#587667',
   SOFT = '#e9f6ef';

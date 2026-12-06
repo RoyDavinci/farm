@@ -321,9 +321,9 @@ const styles = StyleSheet.create({
     borderColor: '#e1efe7',
     gap: 8,
   },
-  rowOn: { borderColor: '#1f754a', backgroundColor: '#f2fbf6' },
+  rowOn: { borderColor: '#1a7f37', backgroundColor: '#f2fbf6' },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  box: { fontSize: 20, width: 24, color: '#1f754a' },
+  box: { fontSize: 20, width: 24, color: '#1a7f37' },
   photo: { width: 44, height: 44, borderRadius: 8 },
   noPhoto: { backgroundColor: '#eef6f1', alignItems: 'center', justifyContent: 'center' },
   pickRow: {
