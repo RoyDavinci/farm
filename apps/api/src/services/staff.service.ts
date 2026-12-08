@@ -62,6 +62,9 @@ export const permissions: Record<string, StaffRole[]> = {
   audit: ['operations', 'finance'],
   planner: ['operations', 'finance', 'support'],
   'allergen-reports': ['operations', 'support'],
+  // How the app is used, and what people tell us in it.
+  usage: ['operations', 'finance', 'support'],
+  feedback: ['operations', 'support'],
   verifications: ['operations'],
   revenue: ['finance'],
   'promotion-packages': ['operations', 'finance'],

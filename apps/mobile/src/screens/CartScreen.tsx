@@ -1,4 +1,5 @@
 import { money } from '@ahia/shared';
+import { finished, useActivityStart } from '../usage';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../AppContext';
@@ -12,6 +13,7 @@ const loadCart = () => request('get', '/cart');
 
 /** The multi-seller cart: lines grouped by seller, then one request per line to each seller. */
 export default function CartScreen({ onChanged }: { onChanged: () => void }) {
+  useActivityStart('checkout');
   const { run, busy, setTab } = useApp();
   const [cart, setCart] = useState<Cart | null>(null);
   const reload = useCallback(async () => {
@@ -233,7 +235,10 @@ export default function CartScreen({ onChanged }: { onChanged: () => void }) {
           disabled={busy || blocked}
           onPress={() =>
             void run(async () => {
-              const result = await request('post', '/cart/checkout', { body: {} });
+              const result = finished(
+                'checkout',
+                await request('post', '/cart/checkout', { body: {} }),
+              );
               onChanged();
               setTab('Bookings');
               return result;

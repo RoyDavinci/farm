@@ -1,4 +1,5 @@
 import { voucherEligible } from './vouchers.service.js';
+import { deliveryTracking, noteRiderMoved } from './delivery-tracking.js';
 import { recordRiderCancellation, requireNotSuspended } from './rider-integrity.service.js';
 import { openDelivery, responseSeconds } from './offer-timeouts.service.js';
 import { regionalFare, loadInput } from './delivery-operations.service.js';
@@ -261,6 +262,8 @@ export function createDeliveriesService(deps: AppDeps) {
   }
   const view = (d: any, u: any) => {
     const { pickup_pin, delivery_pin, pin_failures, pin_locked_until, ...safe } = d;
+    // How far the rider is and roughly when they arrive (buyer, seller and rider alike).
+    safe.tracking = deliveryTracking(d);
     if (u.id === d.driver_id && ['ASSIGNED'].includes(d.status)) safe.pickup_pin = pickup_pin;
     // The buyer's PIN is only useful once everything is paid; it completes the order.
     if (
@@ -544,6 +547,7 @@ export function createDeliveriesService(deps: AppDeps) {
         "UPDATE deliveries SET driver_latitude=$1,driver_longitude=$2,driver_location_at=now() WHERE driver_id=$3 AND status IN ('ASSIGNED','PICKED_UP')",
         [d.latitude, d.longitude, user.id],
       );
+    if (d.latitude != null) await noteRiderMoved(db, user.id).catch(() => {});
     if (d.online && d.latitude != null) {
       await db.query(
         "UPDATE parcel_jobs SET driver_latitude=$1,driver_longitude=$2,location_at=now() WHERE driver_id=$3 AND status IN ('ACCEPTED','PICKED_UP') AND NOT review_open",

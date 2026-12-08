@@ -66,6 +66,7 @@ import { staffRoutes } from './staff.routes.js';
 import { publicEvidenceRoutes, supportRoutes } from './support.routes.js';
 import { publicDocumentRoutes, verificationRoutes } from './verification.routes.js';
 import { walletRoutes } from './wallet.routes.js';
+import { usageRoutes, adminUsageRoutes } from './usage.routes.js';
 
 /** Unauthenticated resource URLs: product images and signed private-file links. */
 export function publicFileRoutes(deps: AppDeps) {
@@ -150,8 +151,10 @@ export function apiRoutes(
   r.use(dealsRoutes(deps));
   r.use(errandRoutes(deps));
   r.use(rewardsRoutes(deps));
+  r.use(usageRoutes(deps));
 
   r.use('/admin', adminRewardsRoutes(deps));
+  r.use('/admin', adminUsageRoutes(deps));
   r.use('/admin', adminMarketOperationsRoutes(deps));
   r.use('/admin', adminDiscoveryOperationsRoutes(deps));
   r.use('/admin', adminReturnsOperationsRoutes(deps));

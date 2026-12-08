@@ -19,7 +19,9 @@ export const searchInput = z.object({
   delivery_available: z.enum(['true', 'false']).optional(),
   availability: z.enum(['in_stock', 'preorder']).optional(),
   wholesale: z.enum(['true', 'false']).default('false'),
-  sort: z.enum(['recent', 'distance', 'price_asc', 'price_desc', 'rating']).default('recent'),
+  sort: z
+    .enum(['recent', 'distance', 'price_asc', 'price_desc', 'rating', 'hot'])
+    .default('recent'),
   cursor: z.string().max(100).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });

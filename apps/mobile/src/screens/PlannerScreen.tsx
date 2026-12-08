@@ -1,3 +1,4 @@
+import { takeSection } from '../serviceTarget';
 import Icon, { type IconName } from '../Icon';
 import { marketMeasure, money } from '@ahia/shared';
 import { useCallback, useEffect, useState } from 'react';
@@ -81,7 +82,14 @@ export default function PlannerScreen({
     | { name: 'plan'; id: string; fresh?: WizardResult }
     | { name: 'edit'; plan: any }
     | { name: 'diet' }
-  >(initialPlanId ? { name: 'plan', id: initialPlanId } : { name: 'list' });
+  >(() =>
+    initialPlanId
+      ? { name: 'plan', id: initialPlanId }
+      : // Opened from All Services at the diet & allergies profile.
+        takeSection('Planner') === 'diet'
+        ? { name: 'diet' }
+        : { name: 'list' },
+  );
   if (view.name === 'edit')
     return (
       <PlanWizard

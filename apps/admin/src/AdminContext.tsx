@@ -4,6 +4,8 @@ export type Page =
   | 'Regional fares'
   | 'Delivery incidents'
   | 'Analytics'
+  | 'Usage insights'
+  | 'Feedback'
   | 'Returns'
   | 'Appeals'
   | 'Parcels'

@@ -5,7 +5,7 @@ import { currentPosition } from './location';
 export { currentPosition } from './location';
 import RiderPicker, { PointFields } from './RiderPicker';
 import { useCallback, useEffect, useState } from 'react';
-import { Linking, Pressable, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useApp } from './AppContext';
 import MapPanel from './MapPanel';
 import DirectPay from './DirectPay';
@@ -338,6 +338,16 @@ export default function DeliveryPanel({
   const live =
     delivery.driver_latitude != null && ['ASSIGNED', 'PICKED_UP'].includes(delivery.status);
   const unpaid = !delivery.fare_paid || !delivery.booking_paid;
+  const tracking = (delivery as any).tracking as
+    | {
+        heading_to: 'pickup' | 'dropoff';
+        remaining_km: number;
+        eta_minutes: number;
+        arriving: boolean;
+        stale: boolean;
+      }
+    | null
+    | undefined;
   return (
     <View style={s.locationBox}>
       <DeliveryProgressPanel delivery={delivery} />
@@ -369,6 +379,33 @@ export default function DeliveryPanel({
       )}
       {live && (
         <>
+          {/* Live tracking: where the rider is, how long until they arrive, and "almost there". */}
+          {!!tracking && (
+            <View
+              style={[styles.eta, tracking.arriving && styles.etaNear]}
+              accessibilityRole="summary"
+              accessibilityLiveRegion="polite"
+            >
+              <Text style={[styles.etaTitle, tracking.arriving && { color: '#fff' }]}>
+                {tracking.arriving
+                  ? 'Your rider is almost there!'
+                  : tracking.heading_to === 'pickup'
+                    ? `Rider is heading to ${delivery.business_name || 'the seller'}`
+                    : `Arriving in about ${tracking.eta_minutes} min`}
+              </Text>
+              <Text style={[s.small, tracking.arriving && { color: '#e8f7ee' }]}>
+                {tracking.arriving
+                  ? isSeller
+                    ? 'The rider is close to the buyer.'
+                    : 'Have your delivery PIN ready.'
+                  : `${tracking.remaining_km} km away${
+                      tracking.heading_to === 'pickup'
+                        ? ` · reaches the seller in about ${tracking.eta_minutes} min`
+                        : ''
+                    }`}
+              </Text>
+            </View>
+          )}
           <MapPanel
             token={token}
             latitude={delivery.driver_latitude}
@@ -378,18 +415,27 @@ export default function DeliveryPanel({
                 id: 'driver',
                 latitude: delivery.driver_latitude,
                 longitude: delivery.driver_longitude,
-                label: 'Driver',
+                label: 'Rider',
               },
-              {
-                id: 'drop',
-                latitude: delivery.dropoff_latitude,
-                longitude: delivery.dropoff_longitude,
-                label: 'Drop-off',
-              },
+              tracking?.heading_to === 'pickup'
+                ? {
+                    id: 'pickup',
+                    latitude: delivery.pickup_latitude,
+                    longitude: delivery.pickup_longitude,
+                    label: 'Seller',
+                  }
+                : {
+                    id: 'drop',
+                    latitude: delivery.dropoff_latitude,
+                    longitude: delivery.dropoff_longitude,
+                    label: 'You',
+                  },
             ]}
           />
           <Text style={s.small}>
-            Driver location updated {new Date(delivery.driver_location_at).toLocaleTimeString()}
+            {tracking?.stale
+              ? `Rider’s location last updated ${new Date(delivery.driver_location_at).toLocaleTimeString()}; they may have weak signal.`
+              : `Updated ${new Date(delivery.driver_location_at).toLocaleTimeString()} · refreshes every 10 seconds`}
           </Text>
         </>
       )}
@@ -481,3 +527,14 @@ export default function DeliveryPanel({
 }
 
 const errorText = { fontSize: 12, color: '#b3261e', fontWeight: '600' as const };
+
+const styles = StyleSheet.create({
+  eta: {
+    backgroundColor: '#e7f6e4',
+    borderRadius: 14,
+    padding: 12,
+    gap: 2,
+  },
+  etaNear: { backgroundColor: '#1a7f37' },
+  etaTitle: { fontSize: 17, fontWeight: '800', color: '#13321f' },
+});

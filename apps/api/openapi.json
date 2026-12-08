@@ -4193,6 +4193,208 @@
         }
       }
     },
+    "/v1/admin/feedback": {
+      "get": {
+        "operationId": "usage.listFeedback",
+        "tags": [
+          "usage"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "confusing",
+                          "problem",
+                          "suggestion",
+                          "request",
+                          "praise"
+                        ]
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "rating": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "screen": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "contact": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "platform": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "app_version": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "NEW",
+                          "REVIEWED",
+                          "ACTIONED"
+                        ]
+                      },
+                      "staff_note": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "created_at": {
+                        "type": "string"
+                      },
+                      "reviewed_at": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "user_name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "reviewer_name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "kind",
+                      "message",
+                      "rating",
+                      "screen",
+                      "contact",
+                      "platform",
+                      "app_version",
+                      "status",
+                      "staff_note",
+                      "created_at",
+                      "reviewed_at",
+                      "user_name",
+                      "reviewer_name"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/admin/feedback/{id}/review": {
+      "post": {
+        "operationId": "usage.reviewFeedback",
+        "tags": [
+          "usage"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "status"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "REVIEWED",
+                      "ACTIONED"
+                    ]
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/admin/fleets": {
       "get": {
         "operationId": "fleets.adminList",
@@ -14238,6 +14440,298 @@
         }
       }
     },
+    "/v1/admin/usage/summary": {
+      "get": {
+        "operationId": "usage.summary",
+        "tags": [
+          "usage"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "days": {
+                      "type": "number"
+                    },
+                    "totals": {
+                      "type": "object",
+                      "properties": {
+                        "events": {
+                          "type": "number"
+                        },
+                        "people": {
+                          "type": "number"
+                        },
+                        "accounts": {
+                          "type": "number"
+                        },
+                        "returning": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "events",
+                        "people",
+                        "accounts",
+                        "returning"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "shortcuts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "opens": {
+                            "type": "number"
+                          },
+                          "people": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "opens",
+                          "people"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "opens": {
+                            "type": "number"
+                          },
+                          "people": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "opens",
+                          "people"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "groups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "opens": {
+                            "type": "number"
+                          },
+                          "people": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "opens",
+                          "people"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "screens": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "opens": {
+                            "type": "number"
+                          },
+                          "people": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "opens",
+                          "people"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "no_match": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "opens": {
+                            "type": "number"
+                          },
+                          "people": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "opens",
+                          "people"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "listings": {
+                      "type": "object",
+                      "properties": {
+                        "views": {
+                          "type": "number"
+                        },
+                        "people": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "views",
+                        "people"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "search": {
+                      "type": "object",
+                      "properties": {
+                        "searches": {
+                          "type": "number"
+                        },
+                        "no_results": {
+                          "type": "number"
+                        },
+                        "people": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "searches",
+                        "no_results",
+                        "people"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "activities": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "started": {
+                            "type": "number"
+                          },
+                          "done": {
+                            "type": "number"
+                          },
+                          "rate": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "started",
+                          "done",
+                          "rate"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "planner": {
+                      "type": "object",
+                      "properties": {
+                        "opened": {
+                          "type": "number"
+                        },
+                        "planned": {
+                          "type": "number"
+                        },
+                        "returned": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "opened",
+                        "planned",
+                        "returned"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "feedback": {
+                      "type": "object",
+                      "properties": {
+                        "total": {
+                          "type": "number"
+                        },
+                        "new": {
+                          "type": "number"
+                        },
+                        "rating": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "total",
+                        "new",
+                        "rating"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "days",
+                    "totals",
+                    "shortcuts",
+                    "sources",
+                    "groups",
+                    "screens",
+                    "no_match",
+                    "listings",
+                    "search",
+                    "activities",
+                    "planner",
+                    "feedback"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/admin/users": {
       "get": {
         "operationId": "communications.listUsers",
@@ -23560,6 +24054,98 @@
           },
           "default": {
             "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/feedback": {
+      "post": {
+        "operationId": "usage.sendFeedback",
+        "tags": [
+          "usage"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "confusing",
+                      "problem",
+                      "suggestion",
+                      "request",
+                      "praise"
+                    ]
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 1000
+                  },
+                  "rating": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5
+                  },
+                  "screen": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "pattern": "^[\\w .&:/-]*$"
+                  },
+                  "contact": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "platform": {
+                    "type": "string",
+                    "maxLength": 20
+                  },
+                  "app_version": {
+                    "type": "string",
+                    "maxLength": 30
+                  }
+                },
+                "required": [
+                  "kind",
+                  "message"
+                ]
+              }
+            }
           }
         }
       }
@@ -40169,7 +40755,8 @@
                 "distance",
                 "price_asc",
                 "price_desc",
-                "rating"
+                "rating",
+                "hot"
               ]
             }
           },
@@ -45471,6 +46058,105 @@
         }
       }
     },
+    "/v1/usage/events": {
+      "post": {
+        "operationId": "usage.record",
+        "tags": [
+          "usage"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "saved": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "saved"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "events": {
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "enum": [
+                            "screen.view",
+                            "service.open",
+                            "directory.no_match",
+                            "search",
+                            "listing.view",
+                            "activity.start",
+                            "activity.done",
+                            "feedback.open"
+                          ]
+                        },
+                        "target": {
+                          "type": "string",
+                          "maxLength": 40,
+                          "pattern": "^[\\w .&:/-]*$"
+                        },
+                        "detail": {
+                          "type": "string",
+                          "maxLength": 40,
+                          "pattern": "^[\\w .&:/-]*$"
+                        },
+                        "source": {
+                          "type": "string",
+                          "maxLength": 40,
+                          "pattern": "^[\\w .&:/-]*$"
+                        }
+                      },
+                      "required": [
+                        "name"
+                      ]
+                    }
+                  },
+                  "platform": {
+                    "type": "string",
+                    "maxLength": 20
+                  }
+                },
+                "required": [
+                  "events"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/voice/{id}/action": {
       "post": {
         "operationId": "voice.action",
@@ -49322,6 +50008,57 @@
               "null"
             ]
           },
+          "tracking": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "heading_to": {
+                    "type": "string",
+                    "enum": [
+                      "pickup",
+                      "dropoff"
+                    ]
+                  },
+                  "latitude": {
+                    "type": "number"
+                  },
+                  "longitude": {
+                    "type": "number"
+                  },
+                  "remaining_km": {
+                    "type": "number"
+                  },
+                  "eta_minutes": {
+                    "type": "number"
+                  },
+                  "arriving": {
+                    "type": "boolean"
+                  },
+                  "updated_at": {
+                    "type": "string"
+                  },
+                  "stale": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "heading_to",
+                  "latitude",
+                  "longitude",
+                  "remaining_km",
+                  "eta_minutes",
+                  "arriving",
+                  "updated_at",
+                  "stale"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "driver_name": {
             "type": [
               "string",
@@ -49587,6 +50324,57 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "tracking": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "heading_to": {
+                    "type": "string",
+                    "enum": [
+                      "pickup",
+                      "dropoff"
+                    ]
+                  },
+                  "latitude": {
+                    "type": "number"
+                  },
+                  "longitude": {
+                    "type": "number"
+                  },
+                  "remaining_km": {
+                    "type": "number"
+                  },
+                  "eta_minutes": {
+                    "type": "number"
+                  },
+                  "arriving": {
+                    "type": "boolean"
+                  },
+                  "updated_at": {
+                    "type": "string"
+                  },
+                  "stale": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "heading_to",
+                  "latitude",
+                  "longitude",
+                  "remaining_km",
+                  "eta_minutes",
+                  "arriving",
+                  "updated_at",
+                  "stale"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "driver_name": {

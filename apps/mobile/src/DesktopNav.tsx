@@ -17,10 +17,11 @@ import { NavSlotHost } from './navSlot';
 
 /** Items in the profile menu (the phone's More sheet). */
 const menu: {
-  tab: 'Account' | 'Sell' | 'Planner' | 'Business' | 'Riders' | 'Drive';
+  tab: 'Account' | 'Services' | 'Sell' | 'Planner' | 'Business' | 'Riders' | 'Drive';
   icon: IconName;
 }[] = [
   { tab: 'Account', icon: 'user' },
+  { tab: 'Services', icon: 'grid' },
   { tab: 'Sell', icon: 'store' },
   { tab: 'Planner', icon: 'calendar' },
   { tab: 'Business', icon: 'briefcase' },

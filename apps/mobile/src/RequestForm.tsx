@@ -1,4 +1,5 @@
 import Icon from './Icon';
+import { finished, useActivityStart } from './usage';
 import { money, type Listing } from '@ahia/shared';
 import { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -38,6 +39,7 @@ export default function RequestForm({
   initialText?: string;
   onDone?: () => void;
 }) {
+  useActivityStart('request');
   const { busy, run, settings, openListing, setTab } = useApp();
   const categories: string[] = settings?.catalog?.categories || [];
   const [text, setText] = useState(initialText),
@@ -107,21 +109,24 @@ export default function RequestForm({
   const send = (anywhere: boolean) =>
     run(async () =>
       setSent(
-        await request('post', '/product-requests', {
-          body: {
-            text: text.trim(),
-            ...(details.trim() ? { details: details.trim() } : {}),
-            ...(condition ? { condition } : {}),
-            ...(category ? { category } : {}),
-            ...(Number(qty) > 0 ? { quantity: Number(qty), unit } : {}),
-            ...(Number(budget) > 0 ? { budget_kobo: Math.round(Number(budget) * 100) } : {}),
-            ...(neededBy ? { needed_by: neededBy } : {}),
-            ...(point ? { latitude: point.latitude, longitude: point.longitude } : {}),
-            ...(area.trim() ? { area: area.trim() } : {}),
-            radius_km: radius === 'anywhere' ? 50 : radius,
-            anywhere,
-          } as any,
-        }),
+        finished(
+          'request',
+          await request('post', '/product-requests', {
+            body: {
+              text: text.trim(),
+              ...(details.trim() ? { details: details.trim() } : {}),
+              ...(condition ? { condition } : {}),
+              ...(category ? { category } : {}),
+              ...(Number(qty) > 0 ? { quantity: Number(qty), unit } : {}),
+              ...(Number(budget) > 0 ? { budget_kobo: Math.round(Number(budget) * 100) } : {}),
+              ...(neededBy ? { needed_by: neededBy } : {}),
+              ...(point ? { latitude: point.latitude, longitude: point.longitude } : {}),
+              ...(area.trim() ? { area: area.trim() } : {}),
+              radius_km: radius === 'anywhere' ? 50 : radius,
+              anywhere,
+            } as any,
+          }),
+        ),
       ),
     );
 

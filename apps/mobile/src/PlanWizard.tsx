@@ -1,4 +1,5 @@
 import Icon from './Icon';
+import { finished, useActivityStart } from './usage';
 import { money } from '@ahia/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -99,6 +100,7 @@ export default function PlanWizard({
   onBack: () => void;
   onCreated: (result: WizardResult) => void;
 }) {
+  useActivityStart('plan', !edit);
   const { run, busy } = useApp();
   const { t, language } = useI18n();
   const draftKey = `fm-plan-draft:${template}`;
@@ -178,15 +180,18 @@ export default function PlanWizard({
             params: { id: edit.planId },
             body: { answers, budget_kobo: budget, target_date },
           })
-        : await request('post', '/plans', {
-            body: {
-              template,
-              title: prefill?.title || title,
-              answers,
-              budget_kobo: budget,
-              target_date,
-            },
-          });
+        : finished(
+            'plan',
+            await request('post', '/plans', {
+              body: {
+                template,
+                title: prefill?.title || title,
+                answers,
+                budget_kobo: budget,
+                target_date,
+              },
+            }),
+          );
       if (!edit) await AsyncStorage.removeItem(draftKey).catch(() => {});
       // Let the checklist play out so people see what was done for them.
       await new Promise((r) => setTimeout(r, Math.max(0, 2600 - (Date.now() - started))));

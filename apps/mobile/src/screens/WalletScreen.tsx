@@ -1,5 +1,5 @@
 import { money, statusLabel } from '@ahia/shared';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { useApp } from '../AppContext';
@@ -9,6 +9,7 @@ import { useI18n } from '../i18n';
 import PayoutPanel from '../PayoutPanel';
 import { TransactionPinCard } from '../TransactionPin';
 import { request } from '../request';
+import { takeSection } from '../serviceTarget';
 import { Badge, Button, Chip, Field, PressScale, s, useLayout } from '../ui';
 import Icon, { type IconName } from '../Icon';
 import { GreenCard } from '../HomeSections';
@@ -57,11 +58,20 @@ export default function WalletScreen({ wallet }: { wallet: WalletData }) {
   const [help, setHelp] = useState(false),
     [learn, setLearn] = useState(false),
     [all, setAll] = useState(false);
-  const vouchers = useRef<View>(null);
+  const vouchers = useRef<View>(null),
+    history = useRef<View>(null);
+  // Opened from All Services at one part of the wallet.
+  useEffect(() => {
+    const part = takeSection('Wallet');
+    if (part === 'all') setAll(true);
+    if (part === 'deposit') setPanel('deposit');
+    const target = part === 'vouchers' ? vouchers : part === 'all' ? history : null;
+    if (target) setTimeout(() => scrollToView(target.current), 350);
+  }, []);
   if (!featureOn(settings, 'wallet')) return <PaymentsView wallet={wallet} />;
   const shown = all ? wallet.entries : wallet.entries.slice(0, 3);
   const transactions = (
-    <View style={styles.txCard}>
+    <View ref={history as any} style={styles.txCard}>
       <View style={s.rowBetween}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Icon name="clock" size={22} color="#1a7f37" strokeWidth={2} />

@@ -349,6 +349,9 @@ describe('seller registration to pickup confirmation', () => {
     const guest = (path: string) => request(app).get(`/v1${path}`);
     const found = await guest('/search?q=yam');
     expect(found.status).toBe(200);
+    // Hot deals, near a place or everywhere.
+    expect((await guest('/search?sort=hot')).body.items.map((i: any) => i.id)).toContain(l);
+    expect((await guest('/search?sort=hot&lat=6.5&lng=3.3&radius_km=50')).status).toBe(200);
     const product = await guest(`/listings/${l}`);
     expect(product.status).toBe(200);
     expect(product.body.id).toBe(l);
@@ -1747,6 +1750,32 @@ describe('delivery network', () => {
     const tracking = await call('buyer', 'get', `/bookings/${b}/delivery`);
     expect(tracking.body.driver_latitude).toBe(6.58);
     expect(tracking.body.delivery_pin).toMatch(/^\d{6}$/);
+    // Live tracking: about 2 km to go on a motorcycle, so a few minutes, not arriving yet.
+    expect(tracking.body.tracking).toMatchObject({
+      heading_to: 'dropoff',
+      arriving: false,
+      stale: false,
+    });
+    expect(tracking.body.tracking.remaining_km).toBeGreaterThan(1.5);
+    expect(tracking.body.tracking.eta_minutes).toBeGreaterThanOrEqual(5);
+    const almost = () =>
+      db.query(
+        "SELECT body FROM notifications WHERE user_id='buyer' AND title='Your rider is almost there'",
+      );
+    expect(await almost()).toHaveLength(0);
+    // Close to the door: the buyer is told once, however often the rider's position updates.
+    for (const latitude of [6.597, 6.598])
+      await call('other', 'put', '/drivers/me/status', {
+        online: true,
+        latitude,
+        longitude: 3.359,
+      });
+    const near = (await call('buyer', 'get', `/bookings/${b}/delivery`)).body.tracking;
+    expect(near.arriving).toBe(true);
+    expect(near.eta_minutes).toBeLessThanOrEqual(3);
+    const told = await almost();
+    expect(told).toHaveLength(1);
+    expect(told[0].body).toContain('min away');
     expect((await call('buyer', 'post', `/bookings/${b}/cancel`)).status).toBe(409);
     const done = await call('other', 'post', `/deliveries/${delivery.body.id}/deliver`, {
       pin: tracking.body.delivery_pin,
@@ -8790,5 +8819,110 @@ describe('Ahia Payment Protection and the dual payment route', () => {
       "SELECT COUNT(*)::int AS n FROM audit WHERE action='seller.settlement'",
     );
     expect(log.n).toBe(1);
+  });
+});
+
+describe('usage insights and in-app feedback', () => {
+  it('counts what people open and finish, for guests too, without anything they typed', async () => {
+    const guest = await request(app)
+      .post('/v1/usage/events')
+      .set('X-Device-Id', 'device-guest-1')
+      .send({
+        platform: 'web',
+        events: [
+          { name: 'service.open', target: 'groups', source: 'directory', detail: 'shop' },
+          { name: 'screen.view', target: 'Services' },
+        ],
+      });
+    expect(guest.status).toBe(200);
+    expect(guest.body).toEqual({ ok: true, saved: 2 });
+    const send = (events: any[]) =>
+      request(app)
+        .post('/v1/usage/events')
+        .set('Authorization', 'Bearer token-buyer')
+        .set('X-Device-Id', 'device-buyer-1')
+        .send({ events });
+    expect(
+      (
+        await send([
+          { name: 'service.open', target: 'groups', source: 'home' },
+          { name: 'service.open', target: 'planner', source: 'directory', detail: 'plan' },
+          { name: 'screen.view', target: 'Planner' },
+          { name: 'activity.start', target: 'checkout' },
+          { name: 'activity.start', target: 'checkout' },
+          { name: 'activity.done', target: 'checkout' },
+          { name: 'activity.done', target: 'plan' },
+          { name: 'search', detail: 'none' },
+          { name: 'search', detail: 'results' },
+          { name: 'directory.no_match', detail: 'loans' },
+        ])
+      ).status,
+    ).toBe(200);
+    // Only known event names, and no free text beyond a short label.
+    expect((await send([{ name: 'location', target: 'x' }])).status).toBe(400);
+    expect((await send([{ name: 'search', detail: 'my phone is 0803<script>' }])).status).toBe(400);
+    expect((await send([])).status).toBe(400);
+    const [row] = await db.query(
+      "SELECT user_id, visitor_key FROM usage_events WHERE target='Planner'",
+    );
+    expect(row.user_id).toBe('buyer');
+    // The install id is never stored as sent.
+    expect(row.visitor_key).not.toContain('device-buyer-1');
+
+    // Only staff see the totals.
+    expect((await call('buyer', 'get', '/admin/usage/summary')).status).toBe(403);
+    const s = await call('admin', 'get', '/admin/usage/summary?days=30');
+    expect(s.status).toBe(200);
+    expect(s.body.totals).toMatchObject({ people: 2, accounts: 1 });
+    expect(s.body.shortcuts[0]).toEqual({ key: 'groups', opens: 2, people: 2 });
+    expect(s.body.groups.map((g: any) => g.key).sort()).toEqual(['plan', 'shop']);
+    expect(s.body.search).toEqual({ searches: 2, no_results: 1, people: 1 });
+    expect(s.body.activities).toContainEqual({ key: 'checkout', started: 2, done: 1, rate: 50 });
+    expect(s.body.planner).toEqual({ opened: 1, planned: 1, returned: 0 });
+    expect(s.body.no_match).toEqual([{ key: 'loans', opens: 1, people: 1 }]);
+  });
+
+  it('takes feedback from the app and lets staff review it', async () => {
+    const mine = await call('buyer', 'post', '/feedback', {
+      kind: 'confusing',
+      message: 'I could not find where to redeem a voucher.',
+      rating: 3,
+      screen: 'Wallet',
+      contact: 'ignored for accounts',
+    });
+    expect(mine.status).toBe(201);
+    const guest = await request(app)
+      .post('/v1/feedback')
+      .set('X-Device-Id', 'device-guest-2')
+      .send({ kind: 'request', message: 'Please add laundry pickup.', contact: '0803 000 0000' });
+    expect(guest.status).toBe(201);
+    expect(
+      (await call('buyer', 'post', '/feedback', { kind: 'praise', message: 'x' })).status,
+    ).toBe(400);
+    expect((await call('buyer', 'get', '/admin/feedback')).status).toBe(403);
+    const list = await call('admin', 'get', '/admin/feedback');
+    expect(list.status).toBe(200);
+    expect(list.body).toHaveLength(2);
+    const fromBuyer = list.body.find((f: any) => f.kind === 'confusing');
+    expect(fromBuyer).toMatchObject({ user_name: 'buyer', contact: null, screen: 'Wallet' });
+    expect(list.body.find((f: any) => f.kind === 'request').contact).toBe('0803 000 0000');
+    const reviewed = await call('admin', 'post', `/admin/feedback/${fromBuyer.id}/review`, {
+      status: 'ACTIONED',
+      note: 'Added Redeem to All Services.',
+    });
+    expect(reviewed.body).toEqual({ ok: true, status: 'ACTIONED' });
+    expect((await call('admin', 'get', '/admin/feedback')).body).toHaveLength(1);
+    const all = await call('admin', 'get', '/admin/feedback?status=ALL');
+    expect(all.body.find((f: any) => f.id === fromBuyer.id)).toMatchObject({
+      status: 'ACTIONED',
+      reviewer_name: 'admin',
+    });
+    // A day's limit stops floods.
+    for (let i = 0; i < 9; i++)
+      await call('buyer', 'post', '/feedback', { kind: 'suggestion', message: `Idea ${i}` });
+    expect(
+      (await call('buyer', 'post', '/feedback', { kind: 'suggestion', message: 'One more' }))
+        .status,
+    ).toBe(429);
   });
 });

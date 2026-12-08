@@ -14,7 +14,8 @@ export type Tab =
   | 'Cart'
   | 'Planner'
   | 'Nearby'
-  | 'Business';
+  | 'Business'
+  | 'Services';
 
 export interface AppState {
   me: any;

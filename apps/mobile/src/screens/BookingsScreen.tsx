@@ -3,6 +3,7 @@ import PreorderInterestPanel from '../PreorderInterestPanel';
 import { statusLabel, type Booking, type OrderEvent } from '@ahia/shared';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { takeSection } from '../serviceTarget';
 import { useApp } from '../AppContext';
 import { featureOn } from '../features';
 import { useI18n } from '../i18n';
@@ -47,8 +48,11 @@ export function BookingsScreen({
       : requested.some((b) => b.id === id)
         ? 'requests'
         : 'orders';
-  const [section, setSection] = useState<Section>(() =>
-    view === 'cart'
+  const [section, setSection] = useState<Section>(() => {
+    // Opened from All Services at one list (orders, requests, or orders to fulfil).
+    const asked = takeSection('Bookings') as Section | null;
+    if (asked && (asked !== 'received' || showsReceived)) return asked;
+    return view === 'cart'
       ? 'cart'
       : focusId
         ? sectionOf(focusId)
@@ -56,8 +60,8 @@ export function BookingsScreen({
           ? 'received'
           : requested.length && !orders.some((b) => b.status !== 'COMPLETED')
             ? 'requests'
-            : 'orders',
-  );
+            : 'orders';
+  });
   useEffect(() => {
     if (view === 'cart') setSection('cart');
   }, [view]);

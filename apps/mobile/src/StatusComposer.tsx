@@ -1,4 +1,5 @@
 import Icon from './Icon';
+import { track, useActivityStart } from './usage';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -37,6 +38,7 @@ export default function StatusComposer({
   onClose: () => void;
   onPosted?: () => void;
 }) {
+  useActivityStart('status', visible);
   const { settings } = useApp();
   const [listings, setListings] = useState<Listing[] | null>(null),
     [listingId, setListingId] = useState(''),
@@ -115,6 +117,7 @@ export default function StatusComposer({
       await request('post', '/local-status', {
         body: { listing_id: listing.id, caption, ...(media ? { media_url: media.url } : {}) },
       });
+      track('activity.done', 'status');
       reset();
       onPosted?.();
       onClose();

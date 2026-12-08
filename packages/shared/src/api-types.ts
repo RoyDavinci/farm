@@ -788,6 +788,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/admin/feedback': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['usage.listFeedback'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/feedback/{id}/review': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['usage.reviewFeedback'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/admin/fleets': {
     parameters: {
       query?: never;
@@ -2237,6 +2269,22 @@ export interface paths {
     };
     get: operations['delivery-operations.tariffs'];
     put: operations['delivery-operations.saveTariff'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/usage/summary': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['usage.summary'];
+    put?: never;
     post?: never;
     delete?: never;
     options?: never;
@@ -3838,6 +3886,22 @@ export interface paths {
     get: operations['revenue.featuredSellers'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/feedback': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['usage.sendFeedback'];
     delete?: never;
     options?: never;
     head?: never;
@@ -6916,6 +6980,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/usage/events': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['usage.record'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/voice/{id}/action': {
     parameters: {
       query?: never;
@@ -7658,6 +7738,17 @@ export interface components {
       driver_latitude?: number | null;
       driver_longitude?: number | null;
       driver_location_at?: string | null;
+      tracking?: {
+        /** @enum {string} */
+        heading_to: 'pickup' | 'dropoff';
+        latitude: number;
+        longitude: number;
+        remaining_km: number;
+        eta_minutes: number;
+        arriving: boolean;
+        updated_at: string;
+        stale: boolean;
+      } | null;
       driver_name?: string | null;
       driver_phone?: string | null;
       vehicle_name?: string;
@@ -7723,6 +7814,17 @@ export interface components {
       driver_latitude?: number | null;
       driver_longitude?: number | null;
       driver_location_at?: string | null;
+      tracking?: {
+        /** @enum {string} */
+        heading_to: 'pickup' | 'dropoff';
+        latitude: number;
+        longitude: number;
+        remaining_km: number;
+        eta_minutes: number;
+        arriving: boolean;
+        updated_at: string;
+        stale: boolean;
+      } | null;
       driver_name?: string | null;
       driver_phone?: string | null;
       vehicle_name?: string;
@@ -9699,6 +9801,79 @@ export interface operations {
           'application/json': {
             ok: boolean;
             refund_kobo: number;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'usage.listFeedback': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            /** @enum {string} */
+            kind: 'confusing' | 'problem' | 'suggestion' | 'request' | 'praise';
+            message: string;
+            rating: number | null;
+            screen: string | null;
+            contact: string | null;
+            platform: string | null;
+            app_version: string | null;
+            /** @enum {string} */
+            status: 'NEW' | 'REVIEWED' | 'ACTIONED';
+            staff_note: string | null;
+            created_at: string;
+            reviewed_at: string | null;
+            user_name: string | null;
+            reviewer_name: string | null;
+          }[];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'usage.reviewFeedback': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {string} */
+          status: 'REVIEWED' | 'ACTIONED';
+          note?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            ok: true;
+            status: string;
           };
         };
       };
@@ -13835,6 +14010,85 @@ export interface operations {
         content: {
           'application/json': {
             ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'usage.summary': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            days: number;
+            totals: {
+              events: number;
+              people: number;
+              accounts: number;
+              returning: number;
+            };
+            shortcuts: {
+              key: string;
+              opens: number;
+              people: number;
+            }[];
+            sources: {
+              key: string;
+              opens: number;
+              people: number;
+            }[];
+            groups: {
+              key: string;
+              opens: number;
+              people: number;
+            }[];
+            screens: {
+              key: string;
+              opens: number;
+              people: number;
+            }[];
+            no_match: {
+              key: string;
+              opens: number;
+              people: number;
+            }[];
+            listings: {
+              views: number;
+              people: number;
+            };
+            search: {
+              searches: number;
+              no_results: number;
+              people: number;
+            };
+            activities: {
+              key: string;
+              started: number;
+              done: number;
+              rate: number | null;
+            }[];
+            planner: {
+              opened: number;
+              planned: number;
+              returned: number;
+            };
+            feedback: {
+              total: number;
+              new: number;
+              rating: number | null;
+            };
           };
         };
       };
@@ -18032,6 +18286,44 @@ export interface operations {
             products: number;
             image_url: string | null;
           }[];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'usage.sendFeedback': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {string} */
+          kind: 'confusing' | 'problem' | 'suggestion' | 'request' | 'praise';
+          message: string;
+          rating?: number;
+          screen?: string;
+          contact?: string;
+          platform?: string;
+          app_version?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            ok: true;
+            id: string;
+          };
         };
       };
       default: components['responses']['Error'];
@@ -24695,7 +24987,7 @@ export interface operations {
         delivery_available?: 'true' | 'false';
         availability?: 'in_stock' | 'preorder';
         wholesale?: 'true' | 'false';
-        sort?: 'recent' | 'distance' | 'price_asc' | 'price_desc' | 'rating';
+        sort?: 'recent' | 'distance' | 'price_asc' | 'price_desc' | 'rating' | 'hot';
         cursor?: string;
         limit?: number;
       };
@@ -26999,6 +27291,52 @@ export interface operations {
           } & {
             [key: string]: unknown;
           })[];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'usage.record': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          events: {
+            /** @enum {string} */
+            name:
+              | 'screen.view'
+              | 'service.open'
+              | 'directory.no_match'
+              | 'search'
+              | 'listing.view'
+              | 'activity.start'
+              | 'activity.done'
+              | 'feedback.open';
+            target?: string;
+            detail?: string;
+            source?: string;
+          }[];
+          platform?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            ok: true;
+            saved: number;
+          };
         };
       };
       default: components['responses']['Error'];

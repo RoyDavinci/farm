@@ -22,6 +22,7 @@ const primary: Tab[] = ['Market', 'Categories', 'Bookings', 'Inbox'];
 const extra: {
   tab: Exclude<Tab, 'Market' | 'Categories' | 'Bookings' | 'Inbox' | 'Cart' | 'Nearby'>;
 }[] = [
+  { tab: 'Services' },
   { tab: 'Planner' },
   { tab: 'Business' },
   { tab: 'Wallet' },
@@ -42,6 +43,7 @@ const paths: Partial<Record<Tab, string>> = {
   Drive: 'M3 16h2m4 0h6m4 0h2M5 12l3-6h8l3 6M3 12h18v6H3zM8 6V4h8v2',
   Inbox: 'M4 4h16v13H9l-5 4zM8 8h8m-8 4h5',
   Business: 'M4 20V9l8-5 8 5v11M9 20v-6h6v6M8 11h.01M16 11h.01',
+  Services: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   Account: 'M5 21v-3a7 7 0 0 1 14 0v3M16 6a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
 };
 function Icon({ name, active = false }: { name: Tab | 'More'; active?: boolean }) {

@@ -41,6 +41,8 @@ import {
 import { GroupBuysPanel, GroupFinder, OffersPanel } from './Offers';
 import RequestForm from './RequestForm';
 import ErrandPanel from './Errand';
+import { takeSection } from './serviceTarget';
+import { track } from './usage';
 
 /** A flexible-amount listing shows the seller's spend range instead of one price. */
 const priceLabel = (l: any) => {
@@ -85,9 +87,12 @@ export default function DiscoveryPanel({
   const [locating, setLocating] = useState(false);
   const toolsRef = useRef<View>(null);
   const dealsRef = useRef<View>(null);
+  // Opened from All Services at one part of Home: a panel (offers, group buy…) or the products.
+  const [asked] = useState(() => takeSection('Market'));
+  const askedTool = (['errand', 'request', 'offers', 'groups'] as const).find((k) => k === asked);
   // Opened from a notification: bring the panel into view once the page has laid out.
   useEffect(() => {
-    if (!initialTool) return;
+    if (!initialTool && !askedTool) return;
     const t = setTimeout(() => scrollToView(toolsRef.current), 700);
     return () => clearTimeout(t);
   }, []);
@@ -100,7 +105,9 @@ export default function DiscoveryPanel({
     [market, setMarket] = useState(''),
     [markets, setMarkets] = useState<any[]>([]),
     [point, setPoint] = useState<{ latitude: number; longitude: number } | null>(null),
-    [tool, setTool] = useState<'' | 'errand' | 'request' | 'offers' | 'groups'>(initialTool),
+    [tool, setTool] = useState<'' | 'errand' | 'request' | 'offers' | 'groups'>(
+      initialTool || askedTool || '',
+    ),
     [radius, setRadius] = useState('25'),
     [sort, setSort] = useState('recent'),
     [min, setMin] = useState(''),
@@ -151,6 +158,49 @@ export default function DiscoveryPanel({
         .catch(() => {});
     })();
   }, [settings, refreshVersion, category, point]);
+  // Hot deals: what's selling now in the shopper's area. Uses their location if they already
+  // allowed it (or the place they picked); with neither, the top hot deals everywhere.
+  const [known, setKnown] = useState<{ latitude: number; longitude: number } | null>(null),
+    [hot, setHot] = useState<{ items: Listing[]; near: boolean } | null>(null);
+  useEffect(() => {
+    void (async () => {
+      try {
+        const p = await Location.getForegroundPermissionsAsync();
+        const last = p.granted ? await Location.getLastKnownPositionAsync() : null;
+        if (last) setKnown({ latitude: last.coords.latitude, longitude: last.coords.longitude });
+      } catch {
+        // no location: area or everywhere
+      }
+    })();
+  }, []);
+  useEffect(() => {
+    const at = point || (!city && !area ? known : null);
+    const base: Record<string, string> = { sort: 'hot', limit: '8' };
+    if (category) base.category = category;
+    if (sellerType) base.seller_type = sellerType;
+    const local = at
+      ? { lat: String(at.latitude), lng: String(at.longitude), radius_km: point ? radius : '25' }
+      : city || area
+        ? { ...(city ? { city } : {}), ...(area ? { area } : {}) }
+        : null;
+    let stale = false;
+    void (async () => {
+      try {
+        let near = !!local;
+        let r = await request('get', '/search', { query: { ...base, ...(local || {}) } as any });
+        if (local && !r.items.length) {
+          near = false;
+          r = await request('get', '/search', { query: base as any });
+        }
+        if (!stale) setHot({ items: r.items, near });
+      } catch {
+        if (!stale) setHot(null);
+      }
+    })();
+    return () => {
+      stale = true;
+    };
+  }, [point, known, city, area, radius, category, sellerType, refreshVersion]);
   const sequence = useRef(0);
   const params = JSON.stringify({
     q,
@@ -204,6 +254,9 @@ export default function DiscoveryPanel({
         );
         setCursor(result.next_cursor);
         if (!next) setSponsored(result.sponsored || []);
+        // Search activity: that a search happened and whether it found anything, not the words.
+        if (d.q && !next)
+          track('search', undefined, { detail: result.items.length ? 'results' : 'none' });
       } catch (e) {
         setError((e as Error).message);
       } finally {
@@ -254,9 +307,11 @@ export default function DiscoveryPanel({
   const searching = !!q.trim();
   // Feeds mix sellers, so no section is one shop's window (HP-4).
   const mixed = mixSellers(items);
-  const deals = mixed.slice(0, desktop ? columns * 2 : 8),
-    more = mixed.slice(deals.length);
-  const place = city || area || (point ? 'Near you' : 'Everywhere');
+  const hotIds = new Set((hot?.items ?? []).map((l) => l.id));
+  const deals = hot?.items.length ? hot.items : mixed.slice(0, desktop ? columns * 2 : 8),
+    more = hot?.items.length ? mixed.filter((l) => !hotIds.has(l.id)) : mixed.slice(deals.length);
+  const hotNear = !!hot?.near;
+  const place = city || area || (point || known ? 'Near you' : 'Everywhere');
   const promoted = sponsored[0];
   const aside = promoted ? (
     <SponsoredCard listing={promoted} onPress={() => onSelect(promoted)} />
@@ -300,10 +355,25 @@ export default function DiscoveryPanel({
   const pageWidth = Math.min(Dimensions.get('window').width, 780) - 28;
   const slideWidth = adWidth || pageWidth;
   const dealWidth = Math.max(84, Math.floor((pageWidth - 3 * 8) / 4));
+  /** Ahia Status circles, counted as shortcuts opened from the status rail. */
+  const tracked = <T extends { key: string; onPress: () => void }>(items: T[]) =>
+    items.map((i) => ({
+      ...i,
+      onPress: (): void => {
+        track('service.open', i.key, { source: 'status' });
+        i.onPress();
+      },
+    }));
   const showStores = () => {
     setSellerType(sellerType === 'shop' ? '' : 'shop');
     scrollToView(dealsRef.current);
   };
+  useEffect(() => {
+    if (asked !== 'stores' && asked !== 'deals') return;
+    if (asked === 'stores') setSellerType('shop');
+    const t = setTimeout(() => scrollToView(dealsRef.current), 700);
+    return () => clearTimeout(t);
+  }, []);
   const locationPill = (
     <Pressable
       accessibilityRole="button"
@@ -711,8 +781,11 @@ export default function DiscoveryPanel({
               refreshVersion={refreshVersion}
               controlled
               railOnly
-              onMyStatus={() => setTab('Sell')}
-              shortcuts={[
+              onMyStatus={() => {
+                track('service.open', 'status', { source: 'status' });
+                setTab('Sell');
+              }}
+              shortcuts={tracked([
                 {
                   key: 'offers',
                   label: 'Special Offers',
@@ -744,7 +817,7 @@ export default function DiscoveryPanel({
                   color: '#d9700a',
                   onPress: () => setTab('Categories'),
                 },
-              ]}
+              ])}
             />
           )}
           {(desktop || !!category) && categoryRow}
@@ -813,6 +886,13 @@ export default function DiscoveryPanel({
 
           {/* Ten coloured shortcuts to the parts of Ahia people use most. */}
           <View ref={toolsRef as any}>
+            {/* The shortcuts people use most; everything else is one tap away in All Services. */}
+            <SectionHead
+              icon="grid"
+              title="Services"
+              action="All Services"
+              onAction={() => setTab('Services')}
+            />
             <ServiceGrid
               active={tool}
               onTool={(k) => setTool(tool === k ? '' : k)}
@@ -840,15 +920,15 @@ export default function DiscoveryPanel({
 
           <View ref={dealsRef as any}>
             <SectionHead
-              icon={point ? 'pin' : 'flame'}
+              icon="flame"
               title={
                 category
-                  ? `${category}${point ? ' near you' : ''}`
+                  ? `Hot in ${category}${hotNear ? ' near you' : ''}`
                   : sellerType === 'shop'
                     ? 'Stores & Supermarkets'
-                    : point
-                      ? 'Nearby Deals'
-                      : 'Hot Deals'
+                    : hotNear
+                      ? 'Hot Deals Near You'
+                      : 'Top Hot Deals'
               }
               action="See More"
               onAction={() => setTool('offers')}
@@ -862,8 +942,18 @@ export default function DiscoveryPanel({
                 style={s.nearLine}
               >
                 <Text style={s.small}>
-                  Near <Text style={{ fontWeight: '800', color: INK }}>{place}</Text>
-                  {point ? ` · ${radius} km` : ''}
+                  {hot && !hot.near && (point || known || city || area)
+                    ? 'Nothing hot nearby yet · showing top deals everywhere'
+                    : place === 'Everywhere'
+                      ? 'Everywhere · set your area for deals near you'
+                      : null}
+                  {!(hot && !hot.near && (point || known || city || area)) &&
+                    place !== 'Everywhere' && (
+                      <>
+                        Near <Text style={{ fontWeight: '800', color: INK }}>{place}</Text>
+                        {point ? ` · ${radius} km` : ''}
+                      </>
+                    )}
                 </Text>
                 <Icon name="chevronDown" size={14} color={INK} />
               </Pressable>
@@ -892,121 +982,131 @@ export default function DiscoveryPanel({
             </ScrollView>
           )}
           <PlannerWalletBanner balance={walletBalance} />
-          {!items.length && !busy && (
-            <Text style={s.body}>
-              No products match these filters. Try another area, category or distance.
-            </Text>
-          )}
-          {!busy && <WantIt query={q} few={items.length < 3} point={point} />}
-
-          {tool !== 'offers' && <OffersPanel />}
-          <GroupBuysPanel />
-
-          {aside && <View style={{ height: 230 }}>{aside}</View>}
-
-          {!!featured.length && (
+          {/* Phones end Home here; computers go on to more products, shops and recently viewed.
+              Group buys live in All Services, not on Home. */}
+          {desktop && (
             <>
-              <View style={s.sectionHead}>
-                <View style={s.titleWithIcon}>
-                  <Icon name="store" size={20} />
-                  <Text style={s.sectionTitle} accessibilityRole="header">
-                    Featured shops
-                  </Text>
-                </View>
-                <Text style={s.small}>Paid placement</Text>
-              </View>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={s.dealRail}
-                {...({ dataSet: { fade: 'right' } } as any)}
-              >
-                {featured.map((f) => (
-                  <PressScale
-                    key={f.seller_id}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Featured shop ${f.business_name}`}
-                    onPress={() => openSeller(f.seller_id)}
-                    style={[s.shopCard, desktop && { width: 210 }]}
+              {!items.length && !busy && (
+                <Text style={s.body}>
+                  No products match these filters. Try another area, category or distance.
+                </Text>
+              )}
+              {!busy && <WantIt query={q} few={items.length < 3} point={point} />}
+
+              {tool !== 'offers' && <OffersPanel />}
+
+              {aside && <View style={{ height: 230 }}>{aside}</View>}
+
+              {!!featured.length && (
+                <>
+                  <View style={s.sectionHead}>
+                    <View style={s.titleWithIcon}>
+                      <Icon name="store" size={20} />
+                      <Text style={s.sectionTitle} accessibilityRole="header">
+                        Featured shops
+                      </Text>
+                    </View>
+                    <Text style={s.small}>Paid placement</Text>
+                  </View>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={s.dealRail}
+                    {...({ dataSet: { fade: 'right' } } as any)}
                   >
-                    <View style={s.shopPicture}>
-                      {f.image_url ? (
-                        <Image
-                          source={{ uri: f.image_url }}
-                          style={StyleSheet.absoluteFill}
-                          resizeMode="cover"
-                        />
-                      ) : (
-                        <Icon name="store" size={36} />
-                      )}
-                      <View style={s.featuredTag}>
-                        <Text style={s.featuredTagText}>Featured</Text>
-                      </View>
-                    </View>
-                    <View style={{ padding: 10, gap: 3 }}>
-                      <Text numberOfLines={1} style={s.dealTitle}>
-                        {f.business_name}
-                      </Text>
-                      <Text numberOfLines={1} style={s.small}>
-                        {placeLabel(f.area, f.city)} · {f.products} products
-                      </Text>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        {f.rating_count > 0 && (
-                          <Text style={s.rating}>
-                            <Text style={{ color: ACCENT }}>★</Text>{' '}
-                            {Number(f.rating_avg).toFixed(1)}
+                    {featured.map((f) => (
+                      <PressScale
+                        key={f.seller_id}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Featured shop ${f.business_name}`}
+                        onPress={() => openSeller(f.seller_id)}
+                        style={[s.shopCard, desktop && { width: 210 }]}
+                      >
+                        <View style={s.shopPicture}>
+                          {f.image_url ? (
+                            <Image
+                              source={{ uri: f.image_url }}
+                              style={StyleSheet.absoluteFill}
+                              resizeMode="cover"
+                            />
+                          ) : (
+                            <Icon name="store" size={36} />
+                          )}
+                          <View style={s.featuredTag}>
+                            <Text style={s.featuredTagText}>Featured</Text>
+                          </View>
+                        </View>
+                        <View style={{ padding: 10, gap: 3 }}>
+                          <Text numberOfLines={1} style={s.dealTitle}>
+                            {f.business_name}
                           </Text>
-                        )}
-                        {f.verified && <VerifiedBadge small />}
-                      </View>
+                          <Text numberOfLines={1} style={s.small}>
+                            {placeLabel(f.area, f.city)} · {f.products} products
+                          </Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            {f.rating_count > 0 && (
+                              <Text style={s.rating}>
+                                <Text style={{ color: ACCENT }}>★</Text>{' '}
+                                {Number(f.rating_avg).toFixed(1)}
+                              </Text>
+                            )}
+                            {f.verified && <VerifiedBadge small />}
+                          </View>
+                        </View>
+                      </PressScale>
+                    ))}
+                  </ScrollView>
+                </>
+              )}
+
+              {viewed.length > 1 && !category && (
+                <>
+                  <View style={s.sectionHead}>
+                    <View style={s.titleWithIcon}>
+                      <Icon name="clock" size={20} />
+                      <Text style={s.sectionTitle} accessibilityRole="header">
+                        Recently viewed
+                      </Text>
                     </View>
-                  </PressScale>
-                ))}
-              </ScrollView>
-            </>
-          )}
+                    <Pressable accessibilityRole="button" onPress={forgetViewed}>
+                      <Text style={s.seeAll}>Clear</Text>
+                    </Pressable>
+                  </View>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={s.dealRail}
+                    {...({ dataSet: { fade: 'right' } } as any)}
+                  >
+                    {viewed.slice(0, 12).map((l) => (
+                      <DealCard
+                        key={l.id}
+                        listing={l}
+                        onPress={() => onSelect(l)}
+                        style={s.dealCard}
+                      />
+                    ))}
+                  </ScrollView>
+                </>
+              )}
 
-          {viewed.length > 1 && !category && (
-            <>
-              <View style={s.sectionHead}>
-                <View style={s.titleWithIcon}>
-                  <Icon name="clock" size={20} />
-                  <Text style={s.sectionTitle} accessibilityRole="header">
-                    Recently viewed
-                  </Text>
-                </View>
-                <Pressable accessibilityRole="button" onPress={forgetViewed}>
-                  <Text style={s.seeAll}>Clear</Text>
-                </Pressable>
-              </View>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={s.dealRail}
-                {...({ dataSet: { fade: 'right' } } as any)}
-              >
-                {viewed.slice(0, 12).map((l) => (
-                  <DealCard key={l.id} listing={l} onPress={() => onSelect(l)} style={s.dealCard} />
-                ))}
-              </ScrollView>
+              {!!more.length && (
+                <>
+                  <View style={s.sectionHead}>
+                    <Text style={s.sectionTitle} accessibilityRole="header">
+                      {point ? 'More near you' : 'More to discover'}
+                    </Text>
+                    <Text style={s.small}>
+                      {items.length}
+                      {cursor ? '+' : ''} products
+                    </Text>
+                  </View>
+                  <ProductGrid items={more} columns={columns} onSelect={onSelect} />
+                </>
+              )}
+              {loadMore}
             </>
           )}
-
-          {!!more.length && (
-            <>
-              <View style={s.sectionHead}>
-                <Text style={s.sectionTitle} accessibilityRole="header">
-                  {point ? 'More near you' : 'More to discover'}
-                </Text>
-                <Text style={s.small}>
-                  {items.length}
-                  {cursor ? '+' : ''} products
-                </Text>
-              </View>
-              <ProductGrid items={more} columns={columns} onSelect={onSelect} />
-            </>
-          )}
-          {loadMore}
         </>
       )}
     </View>
@@ -1180,14 +1280,13 @@ function DealCard({
           </Text>
           {l.seller_verified && <VerifiedBadge small />}
         </View>
-        {!!where && (
-          <View style={s.shopLine}>
-            <Icon name="pin" size={13} color="#4a6858" />
-            <Text numberOfLines={1} style={s.place}>
-              {where}
-            </Text>
-          </View>
-        )}
+        {/* The place line stays (hidden) when there's no area, so every card is the same height. */}
+        <View style={[s.shopLine, !where && { opacity: 0 }]}>
+          <Icon name="pin" size={13} color="#4a6858" />
+          <Text numberOfLines={1} style={s.place}>
+            {where || ' '}
+          </Text>
+        </View>
         <View style={s.dealFoot}>
           <Text numberOfLines={1} style={s.rating}>
             {l.rating_count ? (
@@ -1471,7 +1570,8 @@ const s = StyleSheet.create({
   shopName: { flexShrink: 1, fontSize: 13, fontWeight: '600', color: '#2c4d3c' },
   place: { flexShrink: 1, fontSize: 12, color: '#4a6858' },
   bone: { height: 12, borderRadius: 6, backgroundColor: '#e6efea' },
-  dealTitle: { fontSize: 14, fontWeight: '700', color: INK, lineHeight: 19 },
+  // Two lines kept for every name, so cards in a row end at the same height.
+  dealTitle: { fontSize: 14, fontWeight: '700', color: INK, lineHeight: 19, minHeight: 38 },
   dealPrice: { fontSize: 17, fontWeight: '800', color: BRAND },
   dealUnit: { fontSize: 13, fontWeight: '600', color: '#587667' },
   dealFoot: {

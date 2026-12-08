@@ -1,4 +1,5 @@
 import Icon from './Icon';
+import { finished, useActivityStart } from './usage';
 import { marketMeasure, money } from '@ahia/shared';
 import { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -58,6 +59,7 @@ export default function ErrandPanel({
   onClose,
 }: { startOpen?: boolean; onClose?: () => void } = {}) {
   const { busy, run, setTab, settings } = useApp();
+  useActivityStart('errand');
   const [text, setText] = useState(''),
     [ideas, setIdeas] = useState<any[]>([]),
     [point, setPoint] = useState<{ latitude: number; longitude: number } | null>(null),
@@ -709,23 +711,26 @@ export default function ErrandPanel({
             onPress={() =>
               void run(async () =>
                 setPlaced(
-                  await request('post', '/errands', {
-                    body: {
-                      text: text.trim(),
-                      servings: plan.servings,
-                      dropoff: point!,
-                      dropoff_address: address.trim(),
-                      deliver_at: when!,
-                      ...(note ? { note } : {}),
-                      items: chosen.map((i: any) => ({
-                        listing_id: i.listing.id,
-                        variant_id: i.listing.variant_id,
-                        quantity: amountOf(i) < 1 ? 1 : amountOf(i),
-                        ...(amountOf(i) < 1 ? { portion: amountOf(i) } : {}),
-                        needed: marketMeasure(i.name, i.needed_quantity, i.needed_unit).label,
-                      })),
-                    },
-                  }),
+                  finished(
+                    'errand',
+                    await request('post', '/errands', {
+                      body: {
+                        text: text.trim(),
+                        servings: plan.servings,
+                        dropoff: point!,
+                        dropoff_address: address.trim(),
+                        deliver_at: when!,
+                        ...(note ? { note } : {}),
+                        items: chosen.map((i: any) => ({
+                          listing_id: i.listing.id,
+                          variant_id: i.listing.variant_id,
+                          quantity: amountOf(i) < 1 ? 1 : amountOf(i),
+                          ...(amountOf(i) < 1 ? { portion: amountOf(i) } : {}),
+                          needed: marketMeasure(i.name, i.needed_quantity, i.needed_unit).label,
+                        })),
+                      },
+                    }),
+                  ),
                 ),
               )
             }

@@ -30,6 +30,7 @@ import { errandResponses } from './errand.js';
 import { businessResponses } from './business.js';
 import { growthResponses } from './growth.js';
 import { rewardsResponses } from './rewards.js';
+import { usageResponses } from './usage.js';
 import type { z } from 'zod';
 import { operationResponses } from './operations.js';
 import { coreResponses } from './responses.js';
@@ -73,6 +74,7 @@ export const responses: Record<string, z.ZodType> = {
   ...businessResponses,
   ...growthResponses,
   ...rewardsResponses,
+  ...usageResponses,
   ...localStatusResponses,
   ...statusBoostResponses,
   ...coreResponses,

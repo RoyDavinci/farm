@@ -1,4 +1,5 @@
 import { useBrandAuthorisations } from '../Brands';
+import { finished, useActivityStart } from '../usage';
 import type { Listing, operations } from '@ahia/shared';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useEffect, useState } from 'react';
@@ -88,6 +89,7 @@ export default function ListingEditor({
 }) {
   const { settings, busy, run } = useApp();
   const editingId = listing?.id ?? null;
+  useActivityStart('listing', !listing);
   const [draft, setDraft] = useState(() => (listing ? draftFrom(listing) : blankListing));
   // Detail fields for the chosen category (categories staff added later use the general set).
   const detailSets = settings?.catalog?.detail_fields;
@@ -569,7 +571,7 @@ export default function ListingEditor({
             };
             const saved = editingId
               ? await request('patch', '/listings/{id}', { params: { id: editingId }, body })
-              : await request('post', '/listings', { body });
+              : finished('listing', await request('post', '/listings', { body }));
             if (brands.length && brandId !== ((listing as any)?.brand_id ?? null))
               await request('put', '/listings/{id}/brand', {
                 params: { id: saved.id },

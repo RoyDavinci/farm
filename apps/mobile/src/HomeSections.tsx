@@ -1,4 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
+import { openSection } from './serviceTarget';
+import { track } from './usage';
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useApp, type Tab } from './AppContext';
@@ -208,7 +210,11 @@ export function ServiceGrid({
       icon: 'users',
       tint: '#f1eafd',
       color: '#7c3aed',
-      onPress: () => onTool('groups'),
+      // Group buys have their own page in All Services (yours and open ones).
+      onPress: () => {
+        openSection('Services', 'groups');
+        setTab('Services');
+      },
     },
     {
       key: 'request',
@@ -246,7 +252,10 @@ export function ServiceGrid({
             accessibilityState={{
               expanded: ['groups', 'errand', 'request'].includes(i.key) ? on : undefined,
             }}
-            onPress={i.onPress}
+            onPress={() => {
+              track('service.open', i.key, { source: 'home' });
+              i.onPress();
+            }}
             wrapStyle={{ width: `${100 / columns}%`, padding: 5 }}
             style={[styles.tile, { backgroundColor: i.tint }, on && { borderColor: i.color }]}
           >

@@ -1,4 +1,5 @@
 import { BrandBadge, ReportListing } from '../Brands';
+import { track } from '../usage';
 import { money, type Listing } from '@ahia/shared';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -173,6 +174,7 @@ export default function ListingDetail({
   const book = () =>
     order(
       async () => {
+        track('activity.start', 'order');
         setStage('booking');
         try {
           await request('post', '/bookings', {
@@ -189,6 +191,7 @@ export default function ListingDetail({
           throw e;
         }
         setStage('booked');
+        track('activity.done', 'order');
         haptic('success');
         await new Promise((done) => setTimeout(done, 900));
         setTab('Bookings');

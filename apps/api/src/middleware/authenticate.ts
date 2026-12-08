@@ -39,9 +39,11 @@ const BROWSE = [
 ].map((p) => new RegExp(`^${p}/?$`));
 const RESERVED = /^\/(group-buys|listings)\/(search|mine)\/?$/;
 export const isBrowsePath = (method: string, path: string) =>
-  (method === 'GET' || method === 'HEAD') &&
-  !RESERVED.test(path) &&
-  BROWSE.some((re) => re.test(path));
+  ((method === 'GET' || method === 'HEAD') &&
+    !RESERVED.test(path) &&
+    BROWSE.some((re) => re.test(path))) ||
+  // Guests' usage counts and feedback count too (see services/usage.service.ts).
+  (method === 'POST' && (path === '/usage/events' || path === '/feedback'));
 
 /** The signed-out visitor: an id that matches no account, and no rights. */
 export const GUEST = Object.freeze({

@@ -5,6 +5,7 @@ import VouchersPage from './pages/VouchersPage';
 import OffersPage from './pages/OffersPage';
 import FleetsPage from './pages/FleetsPage';
 import ProtectionPage from './pages/ProtectionPage';
+import { FeedbackPage, UsagePage } from './pages/UsagePage';
 import ShopCheckoutPage from './pages/ShopCheckoutPage';
 import ShippingPage from './pages/ShippingPage';
 import BrandsPage from './pages/BrandsPage';
@@ -50,6 +51,8 @@ import {
   Images,
   Ticket,
   ChartLine,
+  MessageSquareText,
+  MousePointerClick,
   Check,
   CircleDot,
   FileText,
@@ -138,6 +141,8 @@ const pageArea: Record<Page, string> = {
   'Regional fares': 'tariffs',
   'Delivery incidents': 'incidents',
   Analytics: 'analytics',
+  'Usage insights': 'usage',
+  Feedback: 'feedback',
   Returns: 'returns',
   Appeals: 'appeals',
   Parcels: 'parcels',
@@ -276,6 +281,8 @@ const navGroups: { label: string; items: (readonly [Page, LucideIcon])[] }[] = [
     label: 'Insights & admin',
     items: [
       ['Analytics', ChartLine],
+      ['Usage insights', MousePointerClick],
+      ['Feedback', MessageSquareText],
       ['Planner', ClipboardList],
       ['Planner content', BookOpenText],
       ['Audit log', ScrollText],
@@ -551,6 +558,9 @@ function App() {
                       Sellers: 'Meet your sellers. Verify their details. Help them get started.',
                       Bookings: 'Follow every request from reservation to confirmed pickup.',
                       Listings: 'Keep the marketplace fresh, accurate and ready to shop.',
+                      'Usage insights':
+                        'What people open, finish and look for, to guide the 30-day review.',
+                      Feedback: 'What customers tell Ahia from inside the app.',
                       Offers: 'Follow offers buyers make and close any that are abusive.',
                       Ledger: 'An auditable record of wallet funds, held payments and earnings.',
                       'Audit log':
@@ -679,6 +689,8 @@ function App() {
             {page === 'Offers' && <OffersPage />}
             {page === 'Fleets' && <FleetsPage />}
             {page === 'Payment protection' && <ProtectionPage />}
+            {page === 'Usage insights' && <UsagePage />}
+            {page === 'Feedback' && <FeedbackPage />}
             {page === 'Shop payments' && <ShopCheckoutPage />}
             {page === 'Shipping' && <ShippingPage />}
             {page === 'Brands' && <BrandsPage />}

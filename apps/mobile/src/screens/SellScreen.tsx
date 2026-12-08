@@ -15,6 +15,7 @@ import { LocationPicker, SellerLocationPanel } from '../LocationEditor';
 import CatalogueAdd from '../CatalogueAdd';
 import PriceStock from '../PriceStock';
 import SellerToday from '../SellerToday';
+import { takeSection } from '../serviceTarget';
 import { SellerRequests } from '../Deals';
 import { request } from '../request';
 import SellerAnalytics from '../SellerAnalytics';
@@ -49,8 +50,32 @@ export default function SellScreen({
     verify = useRef<View>(null),
     feature = useRef<View>(null),
     brands = useRef<View>(null),
-    listings = useRef<View>(null);
+    listings = useRef<View>(null),
+    stats = useRef<View>(null),
+    status = useRef<View>(null),
+    received = useRef<View>(null),
+    profile = useRef<View>(null);
   const approved = seller?.status === 'APPROVED';
+  // Opened from All Services at one part of My Shop (only once the shop is open for business).
+  useEffect(() => {
+    const part = takeSection('Sell');
+    if (!part || !approved) return;
+    if (part === 'add') return onEditListing(null);
+    if (part === 'catalogue' || part === 'prices') setPanel(part);
+    if (part === 'listings') setAll(true);
+    const target = {
+      listings,
+      stats,
+      status,
+      received,
+      profile,
+      verify,
+      feature,
+      till,
+      brands,
+    }[part];
+    if (target) setTimeout(() => scrollToView(target.current), 350);
+  }, []);
   const promotions = featureOn(settings, 'promotions');
   const shown = all ? mine : mine.slice(0, 3);
   return (
@@ -137,8 +162,14 @@ export default function SellScreen({
           />
           {panel === 'catalogue' && <CatalogueAdd onDone={() => setPanel(null)} />}
           {panel === 'prices' && <PriceStock listings={mine} onDone={() => setPanel(null)} />}
-          <SellerAnalytics refreshVersion={incoming.length + mine.length} />
-          {featureOn(settings, 'local_status') && <LocalStatusPublisher />}
+          <View ref={stats as any}>
+            <SellerAnalytics refreshVersion={incoming.length + mine.length} />
+          </View>
+          {featureOn(settings, 'local_status') && (
+            <View ref={status as any}>
+              <LocalStatusPublisher />
+            </View>
+          )}
           <GrowTiles
             items={[
               {
@@ -319,8 +350,12 @@ export default function SellScreen({
           <SellerRequests listings={mine} />
         </>
       )}
-      {seller && <SellerLocationPanel seller={seller} onSaved={refresh} />}
-      {seller && <ProfileDetailsPanel subject="seller" />}
+      {seller && (
+        <View ref={profile as any} style={{ gap: 16 }}>
+          <SellerLocationPanel seller={seller} onSaved={refresh} />
+          <ProfileDetailsPanel subject="seller" />
+        </View>
+      )}
       <View ref={verify as any} style={{ gap: 16 }}>
         {seller && seller.status !== 'REJECTED' && (
           <VerificationDocuments
@@ -343,7 +378,9 @@ export default function SellScreen({
         <ApplicationStatus seller={seller} />
       ) : (
         <>
-          <Text style={s.sectionTitle}>{t('sell.incoming')}</Text>
+          <Text ref={received as any} style={s.sectionTitle}>
+            {t('sell.incoming')}
+          </Text>
           {incoming.length ? (
             incoming.map((b) => <BookingCard key={b.id} booking={b} isSeller />)
           ) : (

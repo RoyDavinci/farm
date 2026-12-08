@@ -12,6 +12,11 @@ import {
   pathInput,
 } from '../src/services/market-profiles.service.js';
 import { boostInput } from '../src/services/status-boost.service.js';
+import {
+  feedbackInput,
+  feedbackReviewInput,
+  usageEventsInput,
+} from '../src/services/usage.service.js';
 import { statusAreaInput, publishStatusInput } from '../src/services/local-status.service.js';
 import { nearbyRiderInput } from '../src/services/riders.service.js';
 import { shoppingInput, shoppingQuoteInput } from '../src/services/shopping.service.js';
@@ -207,6 +212,9 @@ const bodies: Record<string, Record<string, unknown>> = {
   'regions.saveRegion': json(regionInput),
   'shopping.create': json(shoppingInput),
   'local-status.publish': json(publishStatusInput),
+  'usage.record': json(usageEventsInput),
+  'usage.sendFeedback': json(feedbackInput),
+  'usage.reviewFeedback': json(feedbackReviewInput),
   'status-boost.quote': json(boostInput),
   'status-boost.create': json(
     boostInput.and(z.object({ expected_fee_kobo: z.number().int().min(0) })),

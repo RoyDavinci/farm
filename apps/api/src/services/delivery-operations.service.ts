@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { noteRiderMoved } from './delivery-tracking.js';
 import { z } from 'zod';
 import type { Query } from '../database/client.js';
 import type { AppDeps } from '../types/deps.js';
@@ -113,6 +114,8 @@ export function createDeliveryOperationsService({ db, config }: AppDeps) {
       "UPDATE deliveries SET driver_latitude=$1,driver_longitude=$2,driver_location_at=now() WHERE driver_id=$3 AND status IN ('ASSIGNED','PICKED_UP')",
       [p.latitude, p.longitude, u.id],
     );
+    // Once saved: tell buyers whose order is nearly at the door.
+    q.afterCommit(() => void noteRiderMoved(db, u.id).catch(() => {}));
     await q.query(
       "UPDATE parcel_jobs SET driver_latitude=$1,driver_longitude=$2,location_at=now() WHERE driver_id=$3 AND status IN ('ACCEPTED','PICKED_UP') AND NOT review_open",
       [p.latitude, p.longitude, u.id],

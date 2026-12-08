@@ -265,9 +265,7 @@ export const Wallet = z
     balance_kobo: kobo,
     seller_payable_kobo: kobo,
     sendable_kobo: kobo,
-    protection: z
-      .object({ pending_kobo: kobo, on_hold_kobo: kobo, reserve_kobo: kobo })
-      .optional(),
+    protection: z.object({ pending_kobo: kobo, on_hold_kobo: kobo, reserve_kobo: kobo }).optional(),
     earner: z.boolean().optional(),
     held_until: timestamp.nullable(),
     entries: z.array(
@@ -380,6 +378,19 @@ export const Delivery = z
     driver_latitude: z.number().nullish(),
     driver_longitude: z.number().nullish(),
     driver_location_at: timestamp.nullish(),
+    /** Live tracking while the rider is on the way: distance, rough arrival time, almost there. */
+    tracking: z
+      .object({
+        heading_to: z.enum(['pickup', 'dropoff']),
+        latitude: z.number(),
+        longitude: z.number(),
+        remaining_km: z.number(),
+        eta_minutes: z.number(),
+        arriving: z.boolean(),
+        updated_at: z.string(),
+        stale: z.boolean(),
+      })
+      .nullish(),
     driver_name: z.string().nullish(),
     driver_phone: z.string().nullish(),
     vehicle_name: z.string().optional(),

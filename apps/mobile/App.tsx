@@ -40,6 +40,8 @@ import { AppContext, type AppState, type Tab } from './src/AppContext';
 import AuthScreen from './src/AuthScreen';
 import { CartCount, FlyHost, useCartTarget } from './src/cartFeedback';
 import { ToastHost, toast } from './src/toast';
+import FeedbackSheet from './src/FeedbackSheet';
+import { track } from './src/usage';
 import { rememberViewed } from './src/history';
 import { GroupBuyFocus } from './src/Offers';
 import CommunityScreen from './src/CommunityScreen';
@@ -48,6 +50,8 @@ import CategoriesScreen from './src/CategoriesScreen';
 import PlannerScreen from './src/screens/PlannerScreen';
 import NearbySellersScreen from './src/screens/NearbySellersScreen';
 import BusinessHubScreen from './src/screens/BusinessHubScreen';
+import ServicesScreen from './src/screens/ServicesScreen';
+import { openSection, takeSection } from './src/serviceTarget';
 import { LanguageProvider, useI18n } from './src/i18n';
 import { onConnectivity } from './src/offline';
 import { onNotificationTap, registerForPush } from './src/push';
@@ -106,7 +110,7 @@ function linkForKind(kind: string) {
 /** Signed out: browsing as a guest (no account, so no orders, cart, chats or wallet). */
 const GUEST = { id: 'guest', name: '', guest: true };
 /** Pages a guest can open: Home, search, categories, products, shops and group buys. */
-const guestMay = (r: Route) => r.tab === 'Market' || r.tab === 'Categories';
+const guestMay = (r: Route) => r.tab === 'Market' || r.tab === 'Categories' || r.tab === 'Services';
 function shortMoney(kobo: number) {
   const n = kobo / 100;
   if (n >= 1_000_000)
@@ -363,8 +367,12 @@ function Main() {
     } else if (where === 'group' && id) {
       // A group buy notification (joined, full, invited, chat): open that group.
       setGroupFocus(id);
-    } else if (where === 'home' || where === 'group') {
-      setMarketTool(id === 'groups' || where === 'group' ? 'groups' : '');
+    } else if (where === 'group' || (where === 'home' && id === 'groups')) {
+      // Group buy notifications open the Group Buy page in All Services.
+      openSection('Services', 'groups');
+      changeTab('Services');
+    } else if (where === 'home') {
+      setMarketTool('');
       changeTab('Market');
     } else {
       const tabs: Record<string, Tab> = {
@@ -496,6 +504,10 @@ function Main() {
       window.history.replaceState({ depth: depth.current }, '', path);
     else window.history.pushState({ depth: ++depth.current }, '', path);
   }, [path, me?.id, initializing]);
+  // Usage counts: which screens people open (see src/usage.ts).
+  useEffect(() => {
+    if (!initializing) track('screen.view', tab);
+  }, [tab, initializing]);
   // Screen readers and browser tabs: each page gets its own title, and the page its language.
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
@@ -631,6 +643,11 @@ function Main() {
       setGroupFocus(null);
       setEditing(null);
       setHistory(null);
+      // All Services opens Market Updates in the same Inbox the bell opens.
+      if (t === 'Inbox') {
+        setConversationId(null);
+        setInboxSection(takeSection('Inbox') === 'updates' ? 'updates' : 'messages');
+      }
       setTab(t);
     },
     openHistory: (booking) =>
@@ -661,6 +678,7 @@ function Main() {
     },
     openListing: (listing, options) => {
       void rememberViewed(listing);
+      track('listing.view');
       setSelected({ listing, ...options });
       setError('');
       setNotice('');
@@ -805,6 +823,7 @@ function Main() {
     );
   else if (tab === 'Nearby') screen = <NearbySellersScreen />;
   else if (tab === 'Business') screen = <BusinessHubScreen />;
+  else if (tab === 'Services') screen = <ServicesScreen />;
   else if (tab === 'Planner')
     screen = (
       <PlannerScreen
@@ -1036,6 +1055,7 @@ function Main() {
         </KeyboardScroll>
         {!layout.desktop && <FooterHost />}
         <ToastHost bottom={layout.desktop ? 24 : 96} />
+        <FeedbackSheet signedIn={!!me} />
         <FlyHost />
         <Modal
           visible={!!popup}

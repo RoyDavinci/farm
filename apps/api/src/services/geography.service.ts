@@ -156,7 +156,11 @@ export async function searchListings(db: Database, d: SearchInput) {
     conditions.push('s.public_latitude IS NOT NULL');
     conditions.push(`(${distance})<=${param(d.radius_km)}`);
   }
+  // Hot deals: what people are ordering now (last 14 days), open group buys, good ratings, and a
+  // little lift for new products so fresh stock gets seen.
+  const hot = `(3*(SELECT COUNT(*) FROM bookings hb WHERE hb.listing_id=l.id AND hb.created_at>now()-interval '14 days' AND hb.status NOT IN ('CANCELLED','DECLINED','EXPIRED'))+2*(SELECT COUNT(*) FROM group_buys hg WHERE hg.listing_id=l.id AND hg.status='OPEN' AND hg.expires_at>now())+${rating}/2+CASE WHEN l.created_at>now()-interval '7 days' THEN 1 ELSE 0 END)`;
   const order = {
+    hot: `${hot} DESC,${d.lat !== undefined ? 'distance_km ASC,' : ''}l.created_at DESC,l.id DESC`,
     recent: 'l.created_at DESC,l.id DESC',
     distance: 'distance_km ASC,l.id DESC',
     price_asc: 'search_price ASC,l.id DESC',

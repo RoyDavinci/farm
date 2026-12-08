@@ -1,5 +1,6 @@
 import { MembershipCard, MyTeams } from './BusinessHubScreen';
 import DiscoveryPreferencesPanel from '../DiscoveryPreferencesPanel';
+import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import AccountPanel from '../AccountPanel';
 import { DealsInbox } from '../Deals';
@@ -12,6 +13,7 @@ import { request } from '../request';
 import { Button, Chip, s } from '../ui';
 import { AhiaIdCard, InviteCard } from '../Rewards';
 import { FingerprintSignInToggle } from '../TransactionPin';
+import { openFeedback, setUsageSharing, usageSharing } from '../usage';
 
 export default function AccountScreen({ onSignedOut }: { onSignedOut: () => void }) {
   const { me, settings, busy, run, refresh, openListing } = useApp();
@@ -39,6 +41,7 @@ export default function AccountScreen({ onSignedOut }: { onSignedOut: () => void
         </View>
       </View>
       <LowDataCard />
+      <ImproveCard />
       <DealsInbox
         onOpenListing={(id, quote) =>
           void run(async () =>
@@ -98,6 +101,35 @@ function LowDataCard() {
       <View style={s.chipWrap}>
         <Chip title="Normal" active={!on} onPress={() => setLowData(false)} />
         <Chip title="Save data" active={on} onPress={() => setLowData(true)} />
+      </View>
+    </View>
+  );
+}
+
+/** Send feedback, and the switch for anonymous usage counts (see usage.ts). */
+function ImproveCard() {
+  const [sharing, setSharing] = useState(true);
+  useEffect(() => {
+    void usageSharing().then(setSharing);
+  }, []);
+  const choose = (on: boolean) => {
+    setSharing(on);
+    void setUsageSharing(on);
+  };
+  return (
+    <View style={s.orderCard}>
+      <Text style={s.sectionTitle}>Help us improve Ahia</Text>
+      <Text style={s.small}>
+        Tell us what’s confusing, what’s missing or what you like. We read every message.
+      </Text>
+      <Button title="Send Feedback" onPress={() => openFeedback('Account')} />
+      <Text style={[s.small, { marginTop: 6 }]}>
+        Share usage counts: which screens and services you open, and whether you finish things like
+        checkout. Never what you type, where you are or what you buy.
+      </Text>
+      <View style={s.chipWrap}>
+        <Chip title="Share" active={sharing} onPress={() => choose(true)} />
+        <Chip title="Don’t share" active={!sharing} onPress={() => choose(false)} />
       </View>
     </View>
   );
