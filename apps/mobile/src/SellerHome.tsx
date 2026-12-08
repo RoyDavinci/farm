@@ -4,12 +4,12 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useApp } from './AppContext';
 import Icon, { type IconName } from './Icon';
 import { request } from './request';
-import { PressScale } from './ui';
+import { PressScale, useLayout } from './ui';
 
 /**
- * The top of the seller's dashboard, from the app's design: the shop card, four big actions and
- * the "Grow your business" shortcuts. Every tile opens a tool that already exists further down
- * the page; these only bring it into view.
+ * The seller's dashboard, from the app's design: the shop card, four big actions and groups of
+ * shortcut tiles. Every tile opens its own page (My Shop → Orders → an order), so the dashboard
+ * stays short instead of one long list of tools.
  */
 
 const GREEN = '#1a7f37';
@@ -126,18 +126,31 @@ export function ActionTiles({
   );
 }
 
-/** "Grow your business": two-by-two shortcuts with a title, a line and an arrow. */
+/** A group of shortcuts ("Grow your business"…): two across on phones, four on desktop. */
 export function GrowTiles({
   items,
+  title = 'Grow Your Business',
+  icon = 'shield',
 }: {
-  items: { key: string; icon: IconName; title: string; sub: string; onPress: () => void }[];
+  items: {
+    key: string;
+    icon: IconName;
+    title: string;
+    sub: string;
+    onPress: () => void;
+    /** Something waiting, shown as a count on the tile. */
+    badge?: number;
+  }[];
+  title?: string;
+  icon?: IconName;
 }) {
+  const { desktop } = useLayout();
   return (
     <View style={{ gap: 10 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Icon name="shield" size={24} color={GREEN} strokeWidth={2} />
+        <Icon name={icon} size={24} color={GREEN} strokeWidth={2} />
         <Text accessibilityRole="header" style={styles.heading}>
-          Grow Your Business
+          {title}
         </Text>
       </View>
       <View style={styles.grow}>
@@ -147,10 +160,15 @@ export function GrowTiles({
             accessibilityRole="button"
             accessibilityLabel={`${i.title}. ${i.sub}`}
             onPress={i.onPress}
-            wrapStyle={{ width: '50%', padding: 4 }}
+            wrapStyle={{ width: desktop ? '25%' : '50%', padding: 4 }}
             style={styles.growCard}
           >
             <Icon name={i.icon} size={24} color={GREEN} fill="#bfe8c9" strokeWidth={1.9} />
+            {!!i.badge && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{i.badge > 99 ? '99+' : i.badge}</Text>
+              </View>
+            )}
             <View style={{ flex: 1 }}>
               <Text style={styles.growTitle} numberOfLines={2}>
                 {i.title}
@@ -327,6 +345,19 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#e1efe6',
   },
+  badge: {
+    position: 'absolute',
+    top: 4,
+    left: 22,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    backgroundColor: '#c2410c',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: { color: '#fff', fontSize: 10.5, fontWeight: '900' },
   growTitle: { fontSize: 12, lineHeight: 15, fontWeight: '800', color: '#13321f' },
   growSub: { fontSize: 10.5, lineHeight: 13, color: '#4a6858' },
   listing: {

@@ -16,6 +16,7 @@ import CatalogueAdd from '../CatalogueAdd';
 import PriceStock from '../PriceStock';
 import SellerToday from '../SellerToday';
 import { takeSection } from '../serviceTarget';
+import { track } from '../usage';
 import { SellerRequests } from '../Deals';
 import { request } from '../request';
 import SellerAnalytics from '../SellerAnalytics';
@@ -28,6 +29,96 @@ import { NIGERIA, STATES } from '../nigeria';
 import BookingCard from './BookingCard';
 import Icon from '../Icon';
 import { ActionTiles, GrowTiles, ListingRow, ShopCard } from '../SellerHome';
+
+/** The parts of My Shop that open as their own page, so the dashboard stays short. */
+type Page =
+  | 'products'
+  | 'orders'
+  | 'sales'
+  | 'status'
+  | 'catalogue'
+  | 'prices'
+  | 'till'
+  | 'promote'
+  | 'brands'
+  | 'outlets'
+  | 'delivery'
+  | 'requests'
+  | 'profile'
+  | 'verify';
+
+const PAGES: Record<Page, { title: string; purpose: string }> = {
+  products: {
+    title: 'My Products',
+    purpose: 'Edit, pause, archive or promote what you sell. Tap ⋯ on a product for more.',
+  },
+  orders: {
+    title: 'Orders & Offers',
+    purpose: 'Orders from buyers, newest first, and price offers buyers made on your products.',
+  },
+  sales: { title: 'Sales & Insights', purpose: 'How your shop is doing, from confirmed pickups.' },
+  status: {
+    title: 'Post a Status',
+    purpose: 'Show buyers near you what’s fresh or on offer today.',
+  },
+  catalogue: {
+    title: 'Add from Catalogue',
+    purpose: 'Pick common products and set your price, no photo needed.',
+  },
+  prices: {
+    title: 'Prices & Stock',
+    purpose: 'Update prices and stock for many products at once.',
+  },
+  till: {
+    title: 'Take a Payment',
+    purpose: 'A buyer in your shop pays you through Ahia, from their phone.',
+  },
+  promote: { title: 'Feature Your Shop', purpose: 'Show your shop to more buyers.' },
+  brands: {
+    title: 'Brands',
+    purpose:
+      'Invitations from brands, and joining a brand with its code (for example as a branch).',
+  },
+  outlets: {
+    title: 'Outlets & Warehouses',
+    purpose: 'Other places you sell or keep stock, and moving stock between them.',
+  },
+  delivery: {
+    title: 'Send a Delivery',
+    purpose: 'Send a parcel to a customer with an Ahia rider.',
+  },
+  requests: {
+    title: 'Buyer Requests',
+    purpose:
+      'Products buyers near you asked for. Offer one of yours. New requests also come as alerts.',
+  },
+  profile: {
+    title: 'Shop Profile & Address',
+    purpose: 'Where buyers collect from, your map pin, and your business details.',
+  },
+  verify: {
+    title: 'Business Verification',
+    purpose: 'Upload your CAC and other documents to earn the verified badge.',
+  },
+};
+
+// All Services opens My Shop at one of its parts; older names map onto the pages.
+const SECTION_PAGE: Record<string, Page> = {
+  catalogue: 'catalogue',
+  prices: 'prices',
+  listings: 'products',
+  stats: 'sales',
+  status: 'status',
+  received: 'orders',
+  profile: 'profile',
+  verify: 'verify',
+  feature: 'promote',
+  till: 'till',
+  brands: 'brands',
+  outlets: 'outlets',
+  delivery: 'delivery',
+  requests: 'requests',
+};
 
 export default function SellScreen({
   mine,
@@ -42,45 +133,243 @@ export default function SellScreen({
   const { desktop } = useLayout();
   const { t } = useI18n();
   const [docVersion, setDocVersion] = useState(0);
-  const [panel, setPanel] = useState<'catalogue' | 'prices' | null>(null);
+  const [page, setPage] = useState<Page | null>(null);
+  // Opened straight at a page from All Services: its back arrow returns there, not to My Shop.
+  const [direct, setDirect] = useState(false);
   const [help, setHelp] = useState(false),
-    [all, setAll] = useState(false),
     [openListing, setOpenListing] = useState<string | null>(null);
-  const till = useRef<View>(null),
-    verify = useRef<View>(null),
-    feature = useRef<View>(null),
-    brands = useRef<View>(null),
-    listings = useRef<View>(null),
-    stats = useRef<View>(null),
-    status = useRef<View>(null),
-    received = useRef<View>(null),
-    profile = useRef<View>(null);
+  const top = useRef<View>(null),
+    tiles = useRef<View>(null);
+  // Back from a page opened from the tiles returns to the tiles, not the top of My Shop.
+  const [fromTiles, setFromTiles] = useState(false);
   const approved = seller?.status === 'APPROVED';
+  const promotions = featureOn(settings, 'promotions');
+  const statusOn = featureOn(settings, 'local_status');
+  const parcelsOn = featureOn(settings, 'parcels');
+  const open = (p: Page, viaTiles = false) => {
+    track('screen.view', `Sell ${p}`);
+    setFromTiles(viaTiles);
+    setPage(p);
+  };
   // Opened from All Services at one part of My Shop (only once the shop is open for business).
   useEffect(() => {
     const part = takeSection('Sell');
     if (!part || !approved) return;
     if (part === 'add') return onEditListing(null);
-    if (part === 'catalogue' || part === 'prices') setPanel(part);
-    if (part === 'listings') setAll(true);
-    const target = {
-      listings,
-      stats,
-      status,
-      received,
-      profile,
-      verify,
-      feature,
-      till,
-      brands,
-    }[part];
-    if (target) setTimeout(() => scrollToView(target.current), 350);
+    const p = SECTION_PAGE[part];
+    if (p) {
+      setDirect(true);
+      open(p);
+    }
   }, []);
-  const promotions = featureOn(settings, 'promotions');
-  const shown = all ? mine : mine.slice(0, 3);
+  // Each page opens at its top.
+  useEffect(() => {
+    const back = !page && fromTiles;
+    setTimeout(() => scrollToView((back ? tiles : top).current), 30);
+  }, [page]);
+
+  const close = () => {
+    setOpenListing(null);
+    if (direct) {
+      setDirect(false);
+      setPage(null);
+      goBack();
+    } else setPage(null);
+  };
+
+  if (approved && page) {
+    const info = PAGES[page];
+    return (
+      <View ref={top as any} style={{ gap: 16 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={direct ? 'Back' : 'Back to My Shop'}
+            onPress={close}
+            hitSlop={8}
+            style={styles.back}
+          >
+            <Icon name="back" size={24} color="#13321f" strokeWidth={2.2} />
+          </Pressable>
+          <View style={{ flexShrink: 1 }}>
+            {!direct && <Text style={styles.crumb}>My Shop</Text>}
+            <Text accessibilityRole="header" style={styles.title}>
+              {info.title}
+            </Text>
+          </View>
+        </View>
+        <Text style={styles.purpose}>{info.purpose}</Text>
+        {page === 'products' && (
+          <>
+            <Button title="Add a Product" onPress={() => onEditListing(null)} />
+            {mine.length ? (
+              mine.map((l) => (
+                <View key={l.id} style={{ gap: 8 }}>
+                  <ListingRow
+                    listing={l}
+                    open={openListing === l.id}
+                    onMore={() => setOpenListing(openListing === l.id ? null : l.id)}
+                    onEdit={() => onEditListing(l)}
+                  />
+                  {openListing === l.id && (
+                    <View style={[s.orderCard, { marginTop: -2 }]}>
+                      <Text style={s.body}>
+                        {money(l.price_kobo)} / {l.unit} · stock checked{' '}
+                        {new Date(l.confirmed_at).toLocaleDateString()}
+                      </Text>
+                      <View style={s.inlineActions}>
+                        <Button
+                          secondary
+                          disabled={busy}
+                          title={l.status === 'ACTIVE' ? 'Pause' : 'Activate'}
+                          onPress={() =>
+                            void run(
+                              () =>
+                                request('patch', '/listings/{id}', {
+                                  params: { id: l.id },
+                                  body: {
+                                    status: l.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE',
+                                  },
+                                }),
+                              'Listing visibility updated.',
+                            )
+                          }
+                        />
+                      </View>
+                      <Button
+                        secondary
+                        title="Reconfirm current stock"
+                        disabled={busy}
+                        onPress={() =>
+                          void run(async () => {
+                            await request('post', '/listings/{id}/confirm-stock', {
+                              params: { id: l.id },
+                            });
+                          }, 'Stock reconfirmed.')
+                        }
+                      />
+                      <Button
+                        secondary
+                        title={l.archived_at ? 'Restore archived listing' : 'Archive listing'}
+                        disabled={busy}
+                        onPress={() =>
+                          void run(async () => {
+                            await request('post', '/listings/{id}/archive', {
+                              params: { id: l.id },
+                              body: { archived: !l.archived_at },
+                            });
+                          }, 'Catalogue entry updated; restored items stay paused until published.')
+                        }
+                      />
+                      <Button
+                        secondary
+                        title={
+                          l.preorder_advance_allowed
+                            ? 'Disable pre-order advance payments'
+                            : 'Preview accepting pre-order advances'
+                        }
+                        disabled={busy}
+                        onPress={() =>
+                          void run(async () => {
+                            await request('put', '/listings/{id}/advance-preference', {
+                              params: { id: l.id },
+                              body: { allowed: !l.preorder_advance_allowed },
+                            });
+                          }, 'Pre-order payment preference updated; enabling advances is simulation-only until provider approval.')
+                        }
+                      />
+                      <Text style={s.small}>
+                        Ahia fee for {l.category}:{' '}
+                        {((settings?.catalog as any)?.commission_rates?.[l.category] ??
+                          settings?.commission_bps ??
+                          500) / 100}
+                        % of each completed order
+                      </Text>
+                      {promotions && <PromoteWithPackage listing={l} />}
+                    </View>
+                  )}
+                </View>
+              ))
+            ) : (
+              <Empty
+                title="Create your first listing"
+                text="Add your products, prices and stock to start reaching local buyers."
+              />
+            )}
+            <Text style={s.fine}>
+              Archived listings stay in your history. Restore them, then edit and publish when
+              ready.
+            </Text>
+          </>
+        )}
+        {page === 'orders' && (
+          <>
+            <SellerOffers />
+            {incoming.length ? (
+              <>
+                <Text style={s.sectionTitle}>{t('sell.incoming')}</Text>
+                {incoming.map((b) => (
+                  <BookingCard key={b.id} booking={b} isSeller />
+                ))}
+              </>
+            ) : (
+              <Empty title="No orders yet" text="Orders from buyers will appear here." />
+            )}
+          </>
+        )}
+        {page === 'sales' && <SellerAnalytics refreshVersion={incoming.length + mine.length} />}
+        {page === 'status' && <LocalStatusPublisher />}
+        {page === 'catalogue' && <CatalogueAdd onDone={close} />}
+        {page === 'prices' &&
+          (mine.length ? (
+            <PriceStock listings={mine} onDone={close} />
+          ) : (
+            <Empty title="No products yet" text="Add a product first, then manage it here." />
+          ))}
+        {page === 'till' && <ShopTill listings={mine} />}
+        {page === 'promote' && (
+          <>
+            <FeatureShop />
+            <Button
+              secondary
+              title="Sponsor one of your products"
+              onPress={() => {
+                if (mine[0]) setOpenListing(mine[0].id);
+                setPage('products');
+              }}
+            />
+          </>
+        )}
+        {page === 'brands' && <BrandInvitations />}
+        {page === 'outlets' && <OutletsPanel listings={mine} />}
+        {page === 'delivery' && <ParcelPanel shopMode />}
+        {page === 'requests' && <SellerRequests listings={mine} />}
+        {page === 'profile' && seller && (
+          <>
+            <SellerLocationPanel seller={seller} onSaved={refresh} />
+            <ProfileDetailsPanel subject="seller" />
+          </>
+        )}
+        {page === 'verify' && (
+          <>
+            <VerificationDocuments
+              version={docVersion}
+              onChange={() => setDocVersion((v) => v + 1)}
+            />
+            <VerificationPanel
+              version={docVersion}
+              onDocuments={() => setDocVersion((v) => v + 1)}
+            />
+          </>
+        )}
+      </View>
+    );
+  }
+
+  const waiting = incoming.filter((b) => b.status === 'REQUESTED').length;
   return (
     <>
-      <View style={s.rowBetween}>
+      <View ref={top as any} style={s.rowBetween}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
           {!desktop && (
             <Pressable
@@ -124,7 +413,7 @@ export default function SellScreen({
           {seller ? seller.business_name : 'Meet your next customer. Open a shop in minutes.'}
         </Text>
       )}
-      {approved && (
+      {approved ? (
         <>
           <ShopCard mine={mine} />
           <ActionTiles
@@ -139,37 +428,81 @@ export default function SellScreen({
                 key: 'catalogue',
                 icon: 'package',
                 label: 'Add from Catalogue',
-                on: panel === 'catalogue',
-                onPress: () => setPanel(panel === 'catalogue' ? null : 'catalogue'),
+                onPress: () => open('catalogue'),
               },
               {
                 key: 'prices',
                 icon: 'tag',
                 label: 'Prices & Stock',
-                on: panel === 'prices',
-                onPress: () =>
-                  mine.length
-                    ? setPanel(panel === 'prices' ? null : 'prices')
-                    : onEditListing(null),
+                onPress: () => (mine.length ? open('prices') : onEditListing(null)),
               },
-              {
-                key: 'till',
-                icon: 'card',
-                label: 'Take Payment',
-                onPress: () => scrollToView(till.current),
-              },
+              { key: 'till', icon: 'card', label: 'Take Payment', onPress: () => open('till') },
             ]}
           />
-          {panel === 'catalogue' && <CatalogueAdd onDone={() => setPanel(null)} />}
-          {panel === 'prices' && <PriceStock listings={mine} onDone={() => setPanel(null)} />}
-          <View ref={stats as any}>
-            <SellerAnalytics refreshVersion={incoming.length + mine.length} />
-          </View>
-          {featureOn(settings, 'local_status') && (
-            <View ref={status as any}>
-              <LocalStatusPublisher />
-            </View>
-          )}
+          <SellerToday
+            incoming={incoming}
+            mine={mine}
+            onPrices={() => open('prices')}
+            onOrders={() => open('orders')}
+          />
+          <View ref={tiles as any} />
+          <GrowTiles
+            title="Run Your Shop"
+            icon="store"
+            items={[
+              {
+                key: 'orders',
+                icon: 'orders',
+                title: 'Orders & Offers',
+                sub: waiting ? `${waiting} waiting for you` : `${incoming.length} orders`,
+                badge: waiting,
+                onPress: () => open('orders', true),
+              },
+              {
+                key: 'products',
+                icon: 'list',
+                title: 'My Products',
+                sub: `${mine.length} ${mine.length === 1 ? 'product' : 'products'}`,
+                onPress: () => open('products', true),
+              },
+              {
+                key: 'sales',
+                icon: 'chart',
+                title: 'Sales & Insights',
+                sub: 'How your shop is doing',
+                onPress: () => open('sales', true),
+              },
+              {
+                key: 'requests',
+                icon: 'hand',
+                title: 'Buyer Requests',
+                sub: 'What buyers near you want',
+                onPress: () => open('requests', true),
+              },
+              ...(statusOn
+                ? [
+                    {
+                      key: 'status',
+                      icon: 'sparkles' as const,
+                      title: 'Post a Status',
+                      sub: 'Show what’s fresh today',
+                      onPress: () => open('status', true),
+                    },
+                  ]
+                : []),
+              ...(parcelsOn
+                ? [
+                    {
+                      key: 'delivery',
+                      icon: 'bike' as const,
+                      title: 'Send a Delivery',
+                      sub: 'A rider takes it to your buyer',
+                      onPress: () => open('delivery', true),
+                    },
+                  ]
+                : []),
+            ]}
+          />
           <GrowTiles
             items={[
               {
@@ -177,7 +510,7 @@ export default function SellScreen({
                 icon: 'file',
                 title: 'Business Verification',
                 sub: 'Upload CAC & documents',
-                onPress: () => scrollToView(verify.current),
+                onPress: () => open('verify', true),
               },
               promotions
                 ? {
@@ -185,7 +518,7 @@ export default function SellScreen({
                     icon: 'megaphone',
                     title: 'Feature Your Shop',
                     sub: 'Get more visibility',
-                    onPress: () => scrollToView(feature.current),
+                    onPress: () => open('promote', true),
                   }
                 : {
                     key: 'share',
@@ -201,190 +534,65 @@ export default function SellScreen({
                     title: 'Sponsor a Listing',
                     sub: 'Reach more buyers',
                     onPress: () => {
-                      setAll(true);
                       if (mine[0]) setOpenListing(mine[0].id);
-                      scrollToView(listings.current);
+                      open('products', true);
                     },
                   }
                 : {
                     key: 'offers',
                     icon: 'tag',
-                    title: 'Make an Offer',
-                    sub: 'Discounts and deals',
-                    onPress: () => scrollToView(brands.current),
+                    title: 'Buyer Offers',
+                    sub: 'Accept or counter offers',
+                    onPress: () => open('orders', true),
                   },
               {
                 key: 'brands',
                 icon: 'handshake',
                 title: 'Join a Brand',
                 sub: 'Partner with top brands',
-                onPress: () => scrollToView(brands.current),
+                onPress: () => open('brands', true),
               },
             ]}
           />
-          <View ref={listings as any} style={s.rowBetween}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Icon name="list" size={22} color="#1a7f37" strokeWidth={2.2} />
-              <Text accessibilityRole="header" style={styles.sectionHeading}>
-                {t('sell.listings')}
-              </Text>
-            </View>
-            {mine.length > 3 && (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setAll(!all)}
-                style={styles.manage}
-              >
-                <Text style={styles.manageText}>{all ? 'Show Fewer' : 'Manage All'}</Text>
-                <Icon name="chevron" size={14} color="#1a7f37" strokeWidth={2.4} />
-              </Pressable>
-            )}
-          </View>
-          {mine.length ? (
-            shown.map((l) => (
-              <View key={l.id} style={{ gap: 8 }}>
-                <ListingRow
-                  listing={l}
-                  open={openListing === l.id}
-                  onMore={() => setOpenListing(openListing === l.id ? null : l.id)}
-                  onEdit={() => onEditListing(l)}
-                />
-                {openListing === l.id && (
-                  <View style={[s.orderCard, { marginTop: -2 }]}>
-                    <Text style={s.body}>
-                      {money(l.price_kobo)} / {l.unit} · stock checked{' '}
-                      {new Date(l.confirmed_at).toLocaleDateString()}
-                    </Text>
-                    <View style={s.inlineActions}>
-                      <Button
-                        secondary
-                        disabled={busy}
-                        title={l.status === 'ACTIVE' ? 'Pause' : 'Activate'}
-                        onPress={() =>
-                          void run(
-                            () =>
-                              request('patch', '/listings/{id}', {
-                                params: { id: l.id },
-                                body: {
-                                  status: l.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE',
-                                },
-                              }),
-                            'Listing visibility updated.',
-                          )
-                        }
-                      />
-                    </View>
-                    <Button
-                      secondary
-                      title="Reconfirm current stock"
-                      disabled={busy}
-                      onPress={() =>
-                        void run(async () => {
-                          await request('post', '/listings/{id}/confirm-stock', {
-                            params: { id: l.id },
-                          });
-                        }, 'Stock reconfirmed.')
-                      }
-                    />
-                    <Button
-                      secondary
-                      title={l.archived_at ? 'Restore archived listing' : 'Archive listing'}
-                      disabled={busy}
-                      onPress={() =>
-                        void run(async () => {
-                          await request('post', '/listings/{id}/archive', {
-                            params: { id: l.id },
-                            body: { archived: !l.archived_at },
-                          });
-                        }, 'Catalogue entry updated; restored items stay paused until published.')
-                      }
-                    />
-                    <Button
-                      secondary
-                      title={
-                        l.preorder_advance_allowed
-                          ? 'Disable pre-order advance payments'
-                          : 'Preview accepting pre-order advances'
-                      }
-                      disabled={busy}
-                      onPress={() =>
-                        void run(async () => {
-                          await request('put', '/listings/{id}/advance-preference', {
-                            params: { id: l.id },
-                            body: { allowed: !l.preorder_advance_allowed },
-                          });
-                        }, 'Pre-order payment preference updated; enabling advances is simulation-only until provider approval.')
-                      }
-                    />
-                    <Text style={s.small}>
-                      Ahia fee for {l.category}:{' '}
-                      {((settings?.catalog as any)?.commission_rates?.[l.category] ??
-                        settings?.commission_bps ??
-                        500) / 100}
-                      % of each completed order
-                    </Text>
-                    {featureOn(settings, 'promotions') && <PromoteWithPackage listing={l} />}
-                  </View>
-                )}
-              </View>
-            ))
-          ) : (
-            <Empty
-              title="Create your first listing"
-              text="Add your products, prices and stock to start reaching local buyers."
-            />
-          )}
-          <Text style={s.fine}>
-            Archived listings stay in your history. Restore them, then edit and publish when ready.
-          </Text>
-          <SellerToday incoming={incoming} mine={mine} onPrices={() => setPanel('prices')} />
-          <SellerOffers />
-          <View ref={brands as any}>
-            <BrandInvitations />
-          </View>
-          <View ref={till as any}>
-            <ShopTill listings={mine} />
-          </View>
-          <OutletsPanel listings={mine} />
-          {featureOn(settings, 'parcels') && <ParcelPanel shopMode />}
-          <SellerRequests listings={mine} />
-        </>
-      )}
-      {seller && (
-        <View ref={profile as any} style={{ gap: 16 }}>
-          <SellerLocationPanel seller={seller} onSaved={refresh} />
-          <ProfileDetailsPanel subject="seller" />
-        </View>
-      )}
-      <View ref={verify as any} style={{ gap: 16 }}>
-        {seller && seller.status !== 'REJECTED' && (
-          <VerificationDocuments
-            version={docVersion}
-            onChange={() => setDocVersion((v) => v + 1)}
+          <GrowTiles
+            title="Shop Settings"
+            icon="edit"
+            items={[
+              {
+                key: 'profile',
+                icon: 'pin',
+                title: 'Shop Profile & Address',
+                sub: 'Collection point and details',
+                onPress: () => open('profile', true),
+              },
+              {
+                key: 'outlets',
+                icon: 'store',
+                title: 'Outlets & Warehouses',
+                sub: 'Other branches and stock',
+                onPress: () => open('outlets', true),
+              },
+            ]}
           />
-        )}
-        {approved && (
-          <VerificationPanel version={docVersion} onDocuments={() => setDocVersion((v) => v + 1)} />
-        )}
-      </View>
-      {approved && promotions && (
-        <View ref={feature as any}>
-          <FeatureShop />
-        </View>
-      )}
-      {!seller || seller.status === 'REJECTED' ? (
-        <SellerSignUp reason={seller?.reason} />
-      ) : !approved ? (
-        <ApplicationStatus seller={seller} />
+        </>
       ) : (
         <>
-          <Text ref={received as any} style={s.sectionTitle}>
-            {t('sell.incoming')}
-          </Text>
-          {incoming.length ? (
-            incoming.map((b) => <BookingCard key={b.id} booking={b} isSeller />)
+          {seller && (
+            <View style={{ gap: 16 }}>
+              <SellerLocationPanel seller={seller} onSaved={refresh} />
+              <ProfileDetailsPanel subject="seller" />
+            </View>
+          )}
+          {seller && seller.status !== 'REJECTED' && (
+            <VerificationDocuments
+              version={docVersion}
+              onChange={() => setDocVersion((v) => v + 1)}
+            />
+          )}
+          {!seller || seller.status === 'REJECTED' ? (
+            <SellerSignUp reason={seller?.reason} />
           ) : (
-            <Text style={s.muted}>Buyer requests will appear here.</Text>
+            <ApplicationStatus seller={seller} />
           )}
         </>
       )}
@@ -704,6 +912,8 @@ const styles = StyleSheet.create({
     borderColor: '#dcefe3',
   },
   sectionHeading: { fontSize: 19, fontWeight: '800', color: '#13321f' },
+  crumb: { fontSize: 12.5, fontWeight: '700', color: '#4a6858' },
+  purpose: { fontSize: 14, lineHeight: 20, color: '#3f5f4f', marginTop: -6 },
   manage: {
     flexDirection: 'row',
     alignItems: 'center',

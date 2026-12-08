@@ -13,12 +13,16 @@ export default function SellerToday({
   incoming,
   mine,
   onPrices,
+  onOrders,
 }: {
   incoming: Booking[];
   mine: Listing[];
   onPrices: () => void;
+  /** Opens the seller's orders; without it, the Orders tab. */
+  onOrders?: () => void;
 }) {
   const { setTab } = useApp();
+  const orders = onOrders ?? (() => setTab('Bookings'));
   const { desktop } = useLayout();
   const today = new Date().toDateString();
   const isToday = (d?: string | null) => !!d && new Date(d).toDateString() === today;
@@ -47,20 +51,20 @@ export default function SellerToday({
       value: String(waiting),
       label: waiting === 1 ? 'order to accept' : 'orders to accept',
       urgent: waiting > 0,
-      onPress: () => setTab('Bookings'),
+      onPress: orders,
     },
     {
       icon: 'package',
       value: String(prepare),
       label: 'paid, to get ready',
       urgent: prepare > 0,
-      onPress: () => setTab('Bookings'),
+      onPress: orders,
     },
     {
       icon: 'store',
       value: String(collect),
       label: 'waiting for pickup',
-      onPress: () => setTab('Bookings'),
+      onPress: orders,
     },
     {
       icon: 'wallet',
