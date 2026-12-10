@@ -17,6 +17,8 @@ export const envSchema = z.object({
   VOICE_CALLS_ENABLED: bool(false),
   // Planner: let Claude read typed requests the built-in rules can't (needs ANTHROPIC_API_KEY).
   PLANNER_AI: bool(false),
+  /** Read product photos with Claude in "Add from photos" (needs ANTHROPIC_API_KEY). */
+  LISTING_AI: bool(false),
   VOICE_STUN_URL: str(),
   VOICE_TURN_URL: str(),
   VOICE_TURN_SECRET: str(),

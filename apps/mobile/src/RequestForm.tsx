@@ -9,6 +9,9 @@ import { currentPosition } from './location';
 import { request } from './request';
 import { PointFields } from './RiderPicker';
 import { Button, Chip, Field, s } from './ui';
+import { uploadPhoto } from './api';
+import * as ImagePicker from 'expo-image-picker';
+import { Platform } from 'react-native';
 
 const FOOD = ['Food & groceries', 'Vegetables', 'Fruit', 'Grains', 'Tubers', 'Livestock'];
 const FOOD_UNITS = ['kg', 'bags', 'crates', 'baskets', 'cartons', 'pieces', 'litres', 'tubers'];
@@ -24,6 +27,63 @@ const IDEAS = [
   'Gas cylinder refill',
   'Office chair',
 ];
+async function pickRequestPhoto(source: 'camera' | 'library') {
+  if (source === 'camera' && Platform.OS !== 'web') {
+    const p = await ImagePicker.requestCameraPermissionsAsync();
+    if (!p.granted) throw new Error('Allow camera access to take the photo.');
+  }
+  const options: ImagePicker.ImagePickerOptions = {
+    mediaTypes: ['images'],
+    quality: 0.7,
+    exif: false,
+  };
+  const r =
+    source === 'camera'
+      ? await ImagePicker.launchCameraAsync(options)
+      : await ImagePicker.launchImageLibraryAsync(options);
+  return r.canceled ? null : r.assets[0];
+}
+/** "Show sellers what you mean": a photo of the item, a broken part or a screenshot. */
+function RequestPhoto({
+  photo,
+  busy,
+  onPick,
+  onRemove,
+}: {
+  photo: { url: string; preview: string } | null;
+  busy: boolean;
+  onPick: (source: 'camera' | 'library') => void;
+  onRemove: () => void;
+}) {
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={s.small}>
+        Show sellers what you mean (optional): a photo of it, the old part, or a screenshot.
+      </Text>
+      {photo ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Image source={{ uri: photo.preview }} style={styles.photo} />
+          <Pressable accessibilityRole="button" onPress={onRemove}>
+            <Text style={s.link}>Remove photo</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <View style={s.chipWrap}>
+          <Chip
+            title={busy ? 'Adding photo…' : 'Take a photo'}
+            active={false}
+            onPress={() => !busy && onPick('camera')}
+          />
+          <Chip
+            title="Choose from gallery"
+            active={false}
+            onPress={() => !busy && onPick('library')}
+          />
+        </View>
+      )}
+    </View>
+  );
+}
 const day = (d: number) => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10);
 
 /**
@@ -34,9 +94,12 @@ const day = (d: number) => new Date(Date.now() + d * 86400000).toISOString().sli
  */
 export default function RequestForm({
   initialText = '',
+  initialBulk = false,
   onDone,
 }: {
   initialText?: string;
+  /** Opened from the Business Hub: buying in bulk for a business. */
+  initialBulk?: boolean;
   onDone?: () => void;
 }) {
   useActivityStart('request');
@@ -55,7 +118,11 @@ export default function RequestForm({
     [radius, setRadius] = useState<number | 'anywhere'>(10),
     [matches, setMatches] = useState<Listing[]>([]),
     [similar, setSimilar] = useState(false),
-    [sent, setSent] = useState<any>(null);
+    [sent, setSent] = useState<any>(null),
+    [photo, setPhoto] = useState<{ url: string; preview: string } | null>(null),
+    [photoBusy, setPhotoBusy] = useState(false),
+    [bulk, setBulk] = useState(initialBulk),
+    [businessName, setBusinessName] = useState('');
   const food = FOOD.includes(category);
   const units = food ? FOOD_UNITS : GOODS_UNITS;
   useEffect(() => {
@@ -124,6 +191,13 @@ export default function RequestForm({
               ...(area.trim() ? { area: area.trim() } : {}),
               radius_km: radius === 'anywhere' ? 50 : radius,
               anywhere,
+              ...(photo ? { photo_url: photo.url } : {}),
+              ...(bulk
+                ? {
+                    bulk: true,
+                    ...(businessName.trim() ? { business_name: businessName.trim() } : {}),
+                  }
+                : {}),
             } as any,
           }),
         ),
@@ -250,6 +324,49 @@ export default function RequestForm({
             ))}
           </View>
         </>
+      )}
+      <RequestPhoto
+        photo={photo}
+        busy={photoBusy}
+        onPick={(source) =>
+          void run(async () => {
+            const picked = await pickRequestPhoto(source);
+            if (!picked) return;
+            setPhotoBusy(true);
+            try {
+              const up = await uploadPhoto(picked as any, { chat: true });
+              setPhoto({ url: up.url, preview: picked.uri });
+            } finally {
+              setPhotoBusy(false);
+            }
+          })
+        }
+        onRemove={() => setPhoto(null)}
+      />
+      <Pressable
+        accessibilityRole="switch"
+        accessibilityState={{ checked: bulk }}
+        onPress={() => setBulk(!bulk)}
+        style={styles.bulk}
+      >
+        <View style={[styles.box, bulk && styles.boxOn]}>
+          {bulk && <Icon name="check" size={14} color="#fff" />}
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.bold}>Bulk order for a business</Text>
+          <Text style={s.small}>
+            For a shop, restaurant or event. Sellers see it’s a big order, and it stays open 14
+            days.
+          </Text>
+        </View>
+      </Pressable>
+      {bulk && (
+        <Field
+          label="Business name (optional)"
+          value={businessName}
+          onChangeText={setBusinessName}
+          placeholder="e.g. Mama Put Kitchen"
+        />
       )}
       <Field
         label="Details (optional)"
@@ -385,4 +502,25 @@ const styles = StyleSheet.create({
   matchPhoto: { width: 44, height: 44, borderRadius: 10 },
   matchEmpty: { backgroundColor: '#eef6f1', alignItems: 'center', justifyContent: 'center' },
   matchGo: { color: '#1a7f37', fontWeight: '800' },
+  photo: { width: 72, height: 72, borderRadius: 10, backgroundColor: '#eef6f1' },
+  bulk: {
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'center',
+    padding: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#d9ebe2',
+    backgroundColor: '#fff',
+  },
+  box: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: '#1a7f37',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  boxOn: { backgroundColor: '#1a7f37' },
 });

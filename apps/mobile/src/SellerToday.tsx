@@ -37,7 +37,7 @@ export default function SellerToday({
       )
       .reduce((sum, b) => sum + (b.total_kobo || 0), 0),
     low = mine.filter(
-      (l: any) => !l.archived_at && l.status === 'ACTIVE' && !l.always_in_stock && l.stock <= 3,
+      (l: any) => !l.archived_at && l.status === 'ACTIVE' && l.stock_mode !== 'ALWAYS' && l.stock <= 3,
     ).length;
   const tiles: {
     icon: IconName;

@@ -1,6 +1,9 @@
+import RequestQuotes from './RequestQuotes';
 import { money } from '@ahia/shared';
 import { useCallback, useEffect, useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Image, Platform, Pressable, Text, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { uploadPhoto } from './api';
 import { useApp } from './AppContext';
 import { request } from './request';
 import { Button, Chip, Field, s } from './ui';
@@ -177,57 +180,117 @@ export function DealsInbox({
         </View>
       ))}
       {requests.map((r) => (
-        <View key={r.id} style={{ gap: 6, paddingTop: 6 }}>
-          <Text style={s.bold}>
-            “{r.quantity ? `${r.quantity} ${r.unit ?? ''} ` : ''}
-            {r.text}”{r.area ? ` near ${r.area}` : ''} ·{' '}
-            {r.status === 'OPEN' ? `asked ${r.sellers_alerted} sellers` : 'closed'}
-          </Text>
-          {r.offers.map((o: any) => (
-            <Pressable
-              key={o.id}
-              onPress={() =>
-                onOpenListing?.(
-                  o.listing_id,
-                  r.status === 'OPEN'
-                    ? { id: o.id, price_kobo: o.price_kobo, business_name: o.business_name }
-                    : undefined,
-                )
-              }
-              style={s.walletEntry}
-            >
-              {o.image_url ? (
-                <Image
-                  source={{ uri: o.image_url }}
-                  style={{ width: 40, height: 40, borderRadius: 8 }}
-                />
-              ) : null}
-              <View style={s.flex}>
-                <Text style={s.bold}>{o.title}</Text>
-                <Text style={s.small}>
-                  {o.business_name} · {money(o.price_kobo)} / {o.unit}
-                  {o.quoted ? ` (quoted; usually ${money(o.listed_price_kobo)})` : ''}
-                  {o.available ? ` · ${o.available} available` : ''}
-                  {o.note ? ` · “${o.note}”` : ''}
-                </Text>
-              </View>
-            </Pressable>
-          ))}
-          {!r.offers.length && r.status === 'OPEN' && <Text style={s.small}>No offers yet.</Text>}
-        </View>
+        <RequestQuotes
+          key={r.id}
+          r={r}
+          onChanged={() => void load()}
+          onOpenListing={onOpenListing}
+        />
       ))}
+    </View>
+  );
+}
+
+const UNIT_OF: Record<string, string> = {
+  pieces: 'piece',
+  pairs: 'pair',
+  sets: 'set',
+  packs: 'pack',
+  boxes: 'box',
+  cartons: 'carton',
+  bags: 'bag',
+  crates: 'crate',
+  baskets: 'basket',
+  litres: 'litre',
+  tubers: 'piece',
+  kg: 'kg',
+};
+const SELL_UNITS = [
+  'piece',
+  'kg',
+  'bag',
+  'crate',
+  'basket',
+  'carton',
+  'pack',
+  'litre',
+  'pair',
+  'set',
+  'box',
+  'bunch',
+];
+
+/** "Send me every request for…": categories this seller wants requests for. */
+function RequestCategories() {
+  const { busy, run, settings } = useApp();
+  const all: string[] = settings?.catalog?.categories || [];
+  const [chosen, setChosen] = useState<string[] | null>(null),
+    [editing, setEditing] = useState(false);
+  useEffect(() => {
+    void request('get', '/sellers/me/request-categories')
+      .then((r: any) => setChosen(r.categories))
+      .catch(() => setChosen([]));
+  }, []);
+  if (chosen == null) return null;
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={s.small}>
+        {chosen.length
+          ? `You get every request for: ${chosen.join(', ')}.`
+          : 'You get requests that match what you list. Want more? Choose categories you can source.'}{' '}
+        <Text style={s.link} onPress={() => setEditing(!editing)}>
+          {editing ? 'Done' : 'Change'}
+        </Text>
+      </Text>
+      {editing && (
+        <View style={s.chipWrap}>
+          {all.map((c) => (
+            <Chip
+              key={c}
+              title={c}
+              active={chosen.includes(c)}
+              onPress={() => {
+                const next = chosen.includes(c)
+                  ? chosen.filter((x) => x !== c)
+                  : [...chosen, c].slice(0, 10);
+                void run(async () => {
+                  const r: any = await request(
+                    'put',
+                    '/sellers/me/request-categories' as any,
+                    {
+                      body: { categories: next },
+                    } as any,
+                  );
+                  setChosen(r.categories);
+                });
+              }}
+            />
+          ))}
+          {busy && <Text style={s.fine}>Saving…</Text>}
+        </View>
+      )}
     </View>
   );
 }
 
 /** Sell tab: requests from buyers this seller was alerted about, and offering a listing. */
 export function SellerRequests({ listings }: { listings: any[] }) {
-  const { busy, run } = useApp();
+  const { busy, run, settings } = useApp();
+  const categories: string[] = settings?.catalog?.categories || [];
   const [rows, setRows] = useState<any[]>([]),
     [open, setOpen] = useState<string | null>(null),
     [note, setNote] = useState(''),
     [quote, setQuote] = useState(''),
-    [available, setAvailable] = useState('');
+    [available, setAvailable] = useState(''),
+    [ready, setReady] = useState(''),
+    // "Quote with a photo": a new listing made from a photo, then offered.
+    [fresh, setFresh] = useState<null | {
+      title: string;
+      category: string;
+      unit: string;
+      photo: { url: string; preview: string } | null;
+    }>(null),
+    [working, setWorking] = useState('');
   const load = useCallback(
     () =>
       request('get', '/sellers/me/product-requests')
@@ -238,43 +301,183 @@ export function SellerRequests({ listings }: { listings: any[] }) {
   useEffect(() => {
     void load();
   }, [load]);
-  if (!rows.length) return null;
   const live = listings.filter((l) => l.status === 'ACTIVE' && !l.archived_at);
+  const reset = () => {
+    setOpen(null);
+    setNote('');
+    setQuote('');
+    setAvailable('');
+    setReady('');
+    setFresh(null);
+  };
+  const terms = () => ({
+    ...(note.trim() ? { note: note.trim() } : {}),
+    ...(Number(quote) > 0 ? { price_kobo: Math.round(Number(quote) * 100) } : {}),
+    ...(Number(available) > 0 ? { quantity: Number(available) } : {}),
+    ...(ready !== '' ? { ready_days: Number(ready) } : {}),
+  });
+  const offerListing = (r: any, listingId: string) =>
+    run(async () => {
+      await request('post', '/product-requests/{id}/offer', {
+        params: { id: r.id },
+        body: { listing_id: listingId, ...terms() } as any,
+      });
+      reset();
+      await load();
+    }, 'Quote sent to the buyer.');
+  const snap = async (source: 'camera' | 'library') => {
+    if (source === 'camera' && Platform.OS !== 'web') {
+      const p = await ImagePicker.requestCameraPermissionsAsync();
+      if (!p.granted) throw new Error('Allow camera access to take the photo.');
+    }
+    const options: ImagePicker.ImagePickerOptions = {
+      mediaTypes: ['images'],
+      quality: 0.8,
+      exif: false,
+    };
+    const res =
+      source === 'camera'
+        ? await ImagePicker.launchCameraAsync(options)
+        : await ImagePicker.launchImageLibraryAsync(options);
+    if (res.canceled) return;
+    setWorking('Adding photo…');
+    try {
+      const up = await uploadPhoto(res.assets[0] as any);
+      setFresh((f) => (f ? { ...f, photo: { url: up.url, preview: res.assets[0].uri } } : f));
+    } finally {
+      setWorking('');
+    }
+  };
+  const quoteWithPhoto = (r: any) =>
+    run(async () => {
+      if (!fresh?.photo) throw new Error('Add a photo of the item.');
+      if (!(Number(quote) > 0)) throw new Error('Enter your price.');
+      const l: any = await request('post', '/listings', {
+        body: {
+          title: fresh.title.trim(),
+          description:
+            note.trim().length >= 5 ? note.trim() : `${fresh.title.trim()}, in stock now.`,
+          category: fresh.category,
+          unit: fresh.unit,
+          price_kobo: Math.round(Number(quote) * 100),
+          stock: Math.max(1, Math.round(Number(available) || Number(r.quantity) || 1)),
+          image_url: fresh.photo.url,
+        } as any,
+      });
+      await request('post', '/product-requests/{id}/offer', {
+        params: { id: r.id },
+        body: { listing_id: l.id, ...terms() } as any,
+      });
+      reset();
+      await load();
+    }, 'Listed and quoted. It’s in your shop now too.');
   return (
     <View style={s.orderCard}>
       <Text style={s.sectionTitle}>Buyers are looking for</Text>
-      <Text style={s.small}>
-        Buyers near you want these. Pick the listing, add a price per unit if you’ll do a deal, and
-        send.
-      </Text>
+      <RequestCategories />
+      {!rows.length && <Text style={s.small}>No requests for you right now.</Text>}
       {rows.map((r) => (
-        <View key={r.id} style={{ gap: 6, paddingTop: 6 }}>
-          <Text style={s.bold}>
-            “{r.quantity ? `${r.quantity} ${r.unit ?? ''} · ` : ''}
-            {r.text}”
-          </Text>
-          <Text style={s.small}>
-            {[
-              r.area && `near ${r.area}`,
-              r.distance_km != null && `${Math.max(1, Math.round(r.distance_km))} km from you`,
-              r.budget_kobo && `budget ${money(r.budget_kobo)}`,
-              r.needed_by && `needed by ${r.needed_by}`,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </Text>
-          {r.offered_listing_id ? (
-            <Text style={s.small}>
-              You offered {live.find((l) => l.id === r.offered_listing_id)?.title ?? 'an item'}.
-            </Text>
-          ) : open === r.id ? (
+        <View
+          key={r.id}
+          style={{ gap: 6, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#e6efe9' }}
+        >
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            {!!r.photo_url && (
+              <Image
+                source={{ uri: r.photo_url }}
+                style={{ width: 64, height: 64, borderRadius: 10 }}
+              />
+            )}
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={s.bold}>
+                {r.bulk ? 'BULK · ' : ''}“{r.quantity ? `${r.quantity} ${r.unit ?? ''} · ` : ''}
+                {r.text}”
+              </Text>
+              {!!r.business_name && <Text style={s.small}>For {r.business_name}</Text>}
+              {!!(r.details || r.condition) && (
+                <Text style={s.small}>
+                  {[
+                    r.details,
+                    r.condition === 'NEW'
+                      ? 'New only'
+                      : r.condition === 'USED'
+                        ? 'Used is fine'
+                        : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+              )}
+              <Text style={s.small}>
+                {[
+                  r.area && `near ${r.area}`,
+                  r.distance_km != null && `${Math.max(1, Math.round(r.distance_km))} km from you`,
+                  r.budget_kobo && `budget ${money(r.budget_kobo)}`,
+                  r.needed_by && `needed by ${r.needed_by}`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Text>
+              <Text style={s.fine}>
+                {r.other_quotes
+                  ? `${r.other_quotes} other seller${r.other_quotes === 1 ? ' has' : 's have'} quoted · lowest ${money(r.lowest_other_kobo)} each`
+                  : 'No one else has quoted yet. Be first.'}
+              </Text>
+            </View>
+          </View>
+          {r.counter_status === 'PENDING' && (
+            <View style={{ gap: 6 }}>
+              <Text style={s.bold}>
+                The buyer offers {money(r.counter_kobo)} each
+                {r.quoted_price_kobo ? ` (you quoted ${money(r.quoted_price_kobo)})` : ''}.
+              </Text>
+              <View style={s.chipWrap}>
+                <Button
+                  title="Accept"
+                  disabled={busy}
+                  onPress={() =>
+                    void run(async () => {
+                      await request(
+                        'post',
+                        '/product-requests/{id}/counter-answer' as any,
+                        {
+                          params: { id: r.id },
+                          body: { accept: true },
+                        } as any,
+                      );
+                      await load();
+                    }, 'Accepted. The buyer can order at that price.')
+                  }
+                />
+                <Button
+                  secondary
+                  title="Keep my price"
+                  disabled={busy}
+                  onPress={() =>
+                    void run(async () => {
+                      await request(
+                        'post',
+                        '/product-requests/{id}/counter-answer' as any,
+                        {
+                          params: { id: r.id },
+                          body: { accept: false },
+                        } as any,
+                      );
+                      await load();
+                    })
+                  }
+                />
+              </View>
+            </View>
+          )}
+          {open === r.id ? (
             <>
               <Field
-                label="Your price per unit (₦, optional)"
+                label="Your price per unit (₦)"
                 value={quote}
                 keyboardType="number-pad"
                 onChangeText={(v: string) => setQuote(v.replace(/[^0-9]/g, ''))}
-                placeholder="A bulk price just for this buyer"
+                placeholder={fresh ? 'Required' : 'Optional: a price just for this buyer'}
               />
               <Field
                 label="How many can you supply? (optional)"
@@ -282,45 +485,128 @@ export function SellerRequests({ listings }: { listings: any[] }) {
                 keyboardType="decimal-pad"
                 onChangeText={(v: string) => setAvailable(v.replace(/[^0-9.]/g, ''))}
               />
+              {r.bulk && (
+                <Field
+                  label="Ready in how many days? (optional)"
+                  value={ready}
+                  keyboardType="number-pad"
+                  onChangeText={(v: string) => setReady(v.replace(/[^0-9]/g, ''))}
+                />
+              )}
               <Field
                 label="Note (optional)"
                 value={note}
                 onChangeText={setNote}
-                placeholder="e.g. Fresh today, ₦3,500 for 2 kg"
+                placeholder="e.g. Fresh today, can deliver tomorrow"
               />
-              <View style={s.chipWrap}>
-                {live.slice(0, 30).map((l) => (
-                  <Chip
-                    key={l.id}
-                    title={`${l.title} · ${money(l.price_kobo)}`}
-                    active={false}
+              {fresh ? (
+                <View style={{ gap: 6 }}>
+                  <Text style={s.bold}>Quote with a photo</Text>
+                  <Field
+                    label="What is it?"
+                    value={fresh.title}
+                    onChangeText={(v: string) => setFresh({ ...fresh, title: v })}
+                  />
+                  {fresh.photo ? (
+                    <Image
+                      source={{ uri: fresh.photo.preview }}
+                      style={{ width: 96, height: 96, borderRadius: 10 }}
+                    />
+                  ) : (
+                    <View style={s.chipWrap}>
+                      <Chip
+                        title={working || 'Take a photo'}
+                        active={false}
+                        onPress={() => void snap('camera').catch(() => {})}
+                      />
+                      <Chip
+                        title="From gallery"
+                        active={false}
+                        onPress={() => void snap('library').catch(() => {})}
+                      />
+                    </View>
+                  )}
+                  <Text style={s.small}>Category</Text>
+                  <View style={s.chipWrap}>
+                    {categories.map((c) => (
+                      <Chip
+                        key={c}
+                        title={c}
+                        active={fresh.category === c}
+                        onPress={() => setFresh({ ...fresh, category: c })}
+                      />
+                    ))}
+                  </View>
+                  <Text style={s.small}>Sold per</Text>
+                  <View style={s.chipWrap}>
+                    {SELL_UNITS.map((u) => (
+                      <Chip
+                        key={u}
+                        title={u}
+                        active={fresh.unit === u}
+                        onPress={() => setFresh({ ...fresh, unit: u })}
+                      />
+                    ))}
+                  </View>
+                  <Text style={s.fine}>
+                    This also adds it to your shop, so other buyers can find it.
+                  </Text>
+                  <Button
+                    title="List it and send quote"
+                    disabled={
+                      busy ||
+                      !!working ||
+                      !fresh.photo ||
+                      fresh.title.trim().length < 3 ||
+                      !fresh.category
+                    }
+                    onPress={() => void quoteWithPhoto(r)}
+                  />
+                  <Pressable onPress={() => setFresh(null)}>
+                    <Text style={s.link}>Pick one of my listings instead</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <>
+                  <Text style={s.small}>Which of your products is it?</Text>
+                  <View style={s.chipWrap}>
+                    {live.slice(0, 30).map((l) => (
+                      <Chip
+                        key={l.id}
+                        title={`${l.title} · ${money(l.price_kobo)}`}
+                        active={false}
+                        onPress={() => void offerListing(r, l.id)}
+                      />
+                    ))}
+                  </View>
+                  <Button
+                    secondary
+                    title="Not listed? Quote with a photo"
                     onPress={() =>
-                      void run(async () => {
-                        await request('post', '/product-requests/{id}/offer', {
-                          params: { id: r.id },
-                          body: {
-                            listing_id: l.id,
-                            ...(note ? { note } : {}),
-                            ...(Number(quote) > 0
-                              ? { price_kobo: Math.round(Number(quote) * 100) }
-                              : {}),
-                            ...(Number(available) > 0 ? { quantity: Number(available) } : {}),
-                          },
-                        });
-                        setOpen(null);
-                        setNote('');
-                        setQuote('');
-                        setAvailable('');
-                        await load();
-                      }, 'Offer sent to the buyer.')
+                      setFresh({
+                        title: r.text.slice(0, 120),
+                        category: r.category && categories.includes(r.category) ? r.category : '',
+                        unit: UNIT_OF[r.unit] || 'piece',
+                        photo: null,
+                      })
                     }
                   />
-                ))}
-              </View>
-              <Text style={s.fine}>
-                Not listed yet? Add it from the catalogue first, then offer it.
-              </Text>
+                </>
+              )}
+              <Pressable onPress={reset}>
+                <Text style={s.link}>Cancel</Text>
+              </Pressable>
             </>
+          ) : r.offered_listing_id ? (
+            <View style={{ gap: 4 }}>
+              <Text style={s.small}>
+                You quoted {live.find((l) => l.id === r.offered_listing_id)?.title ?? 'an item'}
+                {r.quoted_price_kobo ? ` at ${money(r.quoted_price_kobo)}` : ''}.
+              </Text>
+              <Pressable onPress={() => setOpen(r.id)}>
+                <Text style={s.link}>Change my quote</Text>
+              </Pressable>
+            </View>
           ) : (
             <Button secondary title="I have this" disabled={busy} onPress={() => setOpen(r.id)} />
           )}

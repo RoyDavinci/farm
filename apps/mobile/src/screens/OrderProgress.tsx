@@ -3,6 +3,19 @@ import { useEffect, useRef } from 'react';
 import { Animated, Platform, StyleSheet, Text, View } from 'react-native';
 import Icon from '../Icon';
 import { reduceMotion } from '../motion';
+import { useI18n } from '../i18n';
+import ReadAloud from '../ReadAloud';
+
+const BUYER_STEPS = {
+  REQUESTED: 'order.next.REQUESTED',
+  ACCEPTED: 'order.next.ACCEPTED',
+  PAID: 'order.next.PAID',
+  READY_FOR_PICKUP: 'order.next.READY_FOR_PICKUP',
+  COMPLETED: 'order.next.COMPLETED',
+  DECLINED: 'order.next.DECLINED',
+  CANCELLED: 'order.next.CANCELLED',
+  EXPIRED: 'order.next.EXPIRED',
+} as const;
 
 /**
  * Where an order is, at a glance: four steps (Requested, Accepted, Paid, Done) with the line
@@ -65,7 +78,14 @@ export default function OrderProgress({
   booking: Booking;
   isSeller: boolean;
 }) {
+  const { t } = useI18n();
   const ended = ['DECLINED', 'CANCELLED', 'EXPIRED'].includes(b.status);
+  // Buyers see (and can hear) the next step in their own language.
+  const buyerKey = (
+    b.status === 'ACCEPTED' && b.paid ? 'PAID' : b.status
+  ) as keyof typeof BUYER_STEPS;
+  const next =
+    !isSeller && BUYER_STEPS[buyerKey] ? t(BUYER_STEPS[buyerKey]) : nextStep(b, isSeller);
   const step = stepOf(b);
   const fill = useRef(
     new Animated.Value(reduceMotion() ? (step - 1) / 3 : Math.max(0, step - 2) / 3),
@@ -110,8 +130,9 @@ export default function OrderProgress({
       )}
       <View style={[styles.next, ended && styles.nextEnded]}>
         <Icon name={ended ? 'x' : 'clock'} size={16} color={ended ? '#8f2a20' : '#1a7f37'} />
-        <Text style={styles.nextText}>{nextStep(b, isSeller)}</Text>
+        <Text style={styles.nextText}>{next}</Text>
       </View>
+      {!!next && <ReadAloud text={`${b.title}. ${next}`} />}
     </View>
   );
 }

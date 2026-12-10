@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { actAsSeller } from '../api';
 import { useApp } from '../AppContext';
+import { openSection } from '../serviceTarget';
 import DirectPay from '../DirectPay';
 import { VerifiedBadge } from '../BusinessTools';
 import { request } from '../request';
@@ -417,19 +418,10 @@ function MarketInsights() {
 }
 
 function BulkRequests({ isSeller }: { isSeller: boolean }) {
-  const { run, busy, settings } = useApp();
+  const { run, busy, setTab } = useApp();
   const [mine, setMine] = useState<any[]>([]);
   const [open, setOpen] = useState<any[]>([]);
   const [detail, setDetail] = useState<any>(null);
-  const [form, setForm] = useState({
-    business_name: '',
-    title: '',
-    category: settings?.catalog?.categories?.[0] || 'Other',
-    quantity: '',
-    unit: 'bag',
-    details: '',
-    budget: '',
-  });
   const [quoting, setQuoting] = useState<string | null>(null);
   const [quote, setQuote] = useState({ total: '', days: '2', note: '' });
   const load = useCallback(() => {
@@ -445,74 +437,19 @@ function BulkRequests({ isSeller }: { isSeller: boolean }) {
   return (
     <>
       <Text style={styles.meta}>
-        Buying in bulk for a shop, restaurant or event? Ask several sellers for a price at once.
+        Buying in bulk for a shop, restaurant or event? Bulk requests now go through Request It:
+        sellers who stock it (or follow the category) get it, send quotes with photos, and you
+        compare totals, chat and counter-offer in one place.
       </Text>
-      <Input
-        value={form.business_name}
-        onChange={(v) => setForm({ ...form, business_name: v })}
-        placeholder="Your business name (optional)"
-      />
-      <Input
-        value={form.title}
-        onChange={(v) => setForm({ ...form, title: v })}
-        placeholder="What do you need? e.g. Tomatoes for our restaurant"
-      />
-      <Chips
-        options={settings?.catalog?.categories || []}
-        value={form.category}
-        onChange={(v) => setForm({ ...form, category: v })}
-      />
-      <View style={styles.row}>
-        <Input
-          value={form.quantity}
-          onChange={(v) => setForm({ ...form, quantity: v })}
-          placeholder="Quantity"
-          flex
-          numeric
-        />
-        <Input
-          value={form.unit}
-          onChange={(v) => setForm({ ...form, unit: v })}
-          placeholder="Unit"
-          flex
-        />
-        <Input
-          value={form.budget}
-          onChange={(v) => setForm({ ...form, budget: v })}
-          placeholder="Budget ₦"
-          flex
-          numeric
-        />
-      </View>
-      <Input
-        value={form.details}
-        onChange={(v) => setForm({ ...form, details: v })}
-        placeholder="Details: quality, delivery, how often"
-        multiline
-      />
       <Small
-        label="Ask for quotes"
+        label="Ask sellers for bulk quotes"
         primary
-        disabled={busy || form.title.trim().length < 3 || !Number(form.quantity)}
-        onPress={() =>
-          void run(async () => {
-            await request('post', '/rfqs', {
-              body: {
-                business_name: form.business_name,
-                title: form.title,
-                category: form.category,
-                quantity: Number(form.quantity),
-                unit: form.unit || 'piece',
-                details: form.details,
-                ...(form.budget ? { budget_kobo: toKobo(form.budget) } : {}),
-              },
-            });
-            setForm({ ...form, title: '', quantity: '', details: '', budget: '' });
-            load();
-          }, 'Request sent. Sellers will reply with quotes.')
-        }
+        onPress={() => {
+          openSection('Market', 'request-bulk');
+          setTab('Market');
+        }}
       />
-      {!!mine.length && <Text style={styles.label}>Your requests</Text>}
+      {!!mine.length && <Text style={styles.label}>Earlier requests</Text>}
       {mine.map((r) => (
         <Pressable
           key={r.id}

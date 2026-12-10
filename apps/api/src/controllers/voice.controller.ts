@@ -19,5 +19,10 @@ export function createVoiceController(deps: AppDeps) {
     deps.mutate(req, res, (q, u) => service.action(q, u, requestInput(req)));
   const signal: RequestHandler = (req, res) =>
     deps.mutate(req, res, (q, u) => service.signal(q, u, requestInput(req)));
-  return { settings, active, signals, start, action, signal };
+  const activeDelivery: RequestHandler = async (req, res) => {
+    res.json(await service.activeDelivery(res.locals.user, requestInput(req)));
+  };
+  const startDelivery: RequestHandler = (req, res) =>
+    deps.mutate(req, res, (q, u) => service.startDelivery(q, u, requestInput(req)));
+  return { settings, active, signals, start, action, signal, activeDelivery, startDelivery };
 }

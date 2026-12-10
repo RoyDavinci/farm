@@ -1,5 +1,7 @@
 import { useOutlets } from '../Outlets';
 import OrderProgress from './OrderProgress';
+import ShowMeFirst from '../ShowMeFirst';
+import { OrderChatMedia } from '../ChatMedia';
 import { biometricKey, biometricOn } from '../biometric';
 import MarketNavigationPanel from '../MarketNavigationPanel';
 import { money, type Booking } from '@ahia/shared';
@@ -78,6 +80,8 @@ export default function BookingCard({
       </View>
       <Text style={s.cardTitle}>{b.title}</Text>
       <OrderProgress booking={b} isSeller={isSeller} />
+      <ShowMeFirst booking={b} isSeller={isSeller} />
+      <OrderChatMedia media={(b as any).chat_media} />
       <Text style={s.small}>
         {b.variant_name || 'Standard option'}
         {b.preorder ? ' · Pre-order' : ''}

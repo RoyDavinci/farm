@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Query } from '../database/client.js';
+import { loyaltyFor, withLoyalty } from './regulars.service.js';
+import { attachChatMedia } from './chat-media.service.js';
 import { AppError, ensure } from '../lib/errors.js';
 import type { RequestInput } from '../lib/http.js';
 import type { AppDeps } from '../types/deps.js';
@@ -264,6 +266,9 @@ export function createCartService(deps: AppDeps) {
         'MEDIUM',
         sellerId,
       );
+    // Regulars' discount applies to every line of the order.
+    const loyalty = await loyaltyFor(q, user.id, sellerId);
+    for (const x of lines) x.price = withLoyalty(x.price, loyalty);
     const [settings] = await q.query('SELECT * FROM settings WHERE id=1');
     let total = 0,
       commission = 0;
@@ -310,6 +315,11 @@ export function createCartService(deps: AppDeps) {
         lines.every((x) => x.delivery_available),
       ],
     );
+    await attachChatMedia(q, b);
+    if (loyalty) {
+      await q.query('UPDATE bookings SET loyalty_bps=$1 WHERE id=$2', [loyalty, id]);
+      b.loyalty_bps = loyalty;
+    }
     for (const x of lines)
       await q.query(
         'INSERT INTO booking_lines(id,booking_id,listing_id,variant_id,title,unit,quantity,price_kobo,needed) VALUES($1,$2,$3,$4,$5,$6,$7,$8,NULL)',

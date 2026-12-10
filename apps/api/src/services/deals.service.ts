@@ -8,7 +8,9 @@ import type { AppDeps } from '../types/deps.js';
 import { audit } from './audit.service.js';
 import { verifiedSql } from './business-verification.service.js';
 import { notify } from './communications.service.js';
-import { haversineKm } from './routing.service.js';
+import { haversineKm, ROAD_FACTOR } from './routing.service.js';
+import { plainMediaUrl } from '../lib/private-media.js';
+import { classifyRequest } from './regulars.service.js';
 import { bookableSql } from './retention.service.js';
 
 /**
@@ -194,9 +196,11 @@ export async function suggestSellers(
     radiusKm?: number;
     /** The kind of thing, when the person chose it (else guessed from the catalogue). */
     category?: string;
+    /** Extra words sellers use for it (from the AI reading of the request). */
+    keywords?: string[];
   } = {},
 ): Promise<{ category: string | null; sellers: SellerSuggestion[] }> {
-  const w = words(text);
+  const w = [...new Set([...words(text), ...words((opts.keywords ?? []).join(' '))])].slice(0, 14);
   if (!w.length && !opts.category) return { category: null, sellers: [] };
   // The catalogue tells us what kind of thing it is ("bell peppers" → Vegetables).
   const [cat] = await q.query(
@@ -214,13 +218,15 @@ export async function suggestSellers(
        (SELECT COUNT(*)::int FROM bookings b WHERE b.seller_id=s.user_id AND b.status='COMPLETED') AS sales,
        (SELECT array_agg(DISTINCT l.title) FROM listings l WHERE l.seller_id=s.user_id AND l.status='ACTIVE' AND l.archived_at IS NULL
           AND EXISTS(SELECT 1 FROM unnest($1::text[]) x WHERE l.title ~* ('\\m'||x))) AS similar,
-       EXISTS(SELECT 1 FROM listings l WHERE l.seller_id=s.user_id AND l.status='ACTIVE' AND l.archived_at IS NULL AND l.category=$2) AS same_category
+       EXISTS(SELECT 1 FROM listings l WHERE l.seller_id=s.user_id AND l.status='ACTIVE' AND l.archived_at IS NULL AND l.category=$2) AS same_category,
+       EXISTS(SELECT 1 FROM seller_request_categories c WHERE c.seller_id=s.user_id AND c.category=$2) AS follows
      FROM sellers s JOIN users u ON u.id=s.user_id
      WHERE s.status='APPROVED' AND u.status='ACTIVE' AND u.frozen_at IS NULL AND s.user_id<>$3`,
     [w, category ?? '', opts.exclude ?? ''],
   );
   const scored = rows
-    .filter((r: any) => (r.similar?.length ?? 0) > 0 || r.same_category)
+    // Sellers who follow the category get its requests even before they list something in it.
+    .filter((r: any) => (r.similar?.length ?? 0) > 0 || r.same_category || r.follows)
     // A chosen location and radius: only sellers within reach of that spot.
     .filter(
       (r: any) =>
@@ -236,7 +242,8 @@ export async function suggestSellers(
       const similar: string[] = r.similar || [];
       // Relevance first (similar products, then the same category), then quality within it.
       const score =
-        (similar.length ? 100 : r.same_category ? 50 : 0) +
+        (similar.length ? 100 : r.same_category ? 50 : r.follows ? 45 : 0) +
+        (r.follows ? 5 : 0) +
         Math.min(3, similar.length) +
         (r.verified ? 3 : 0) +
         (r.reviews ? Number(r.rating) - 3 : 0) +
@@ -244,7 +251,11 @@ export async function suggestSellers(
         Math.min(2, Math.log10(1 + r.sales)) -
         (distance != null ? Math.min(4, distance / 5) : 0);
       const reason = [
-        similar.length ? `Sells ${similar.slice(0, 2).join(', ')}` : `Sells ${category}`,
+        similar.length
+          ? `Sells ${similar.slice(0, 2).join(', ')}`
+          : r.same_category
+            ? `Sells ${category}`
+            : `Takes ${category} requests`,
         r.verified ? 'verified' : null,
         r.reviews ? `${Number(r.rating).toFixed(1)}★` : null,
         r.fulfilment_pct != null ? `fulfils ${r.fulfilment_pct}%` : null,
@@ -286,6 +297,9 @@ function requestMessage(r: {
   condition?: string | null;
   budget_kobo?: number | null;
   needed_by?: string | null;
+  bulk?: boolean | null;
+  business_name?: string | null;
+  photo_url?: string | null;
 }) {
   // "20 crates of eggs", without repeating a unit the buyer already wrote ("crates of eggs").
   const unitInText = r.unit && r.text.toLowerCase().includes(r.unit.toLowerCase());
@@ -293,8 +307,14 @@ function requestMessage(r: {
     ? `${r.quantity} ${unitInText || !r.unit ? r.text : `${r.unit} of ${r.text}`}`
     : r.text;
   return {
-    title: `Wanted${r.area ? ` near ${r.area}` : ''}: ${what}`.slice(0, 120),
+    title:
+      `${r.bulk ? 'Bulk order wanted' : 'Wanted'}${r.area ? ` near ${r.area}` : ''}: ${what}`.slice(
+        0,
+        120,
+      ),
     body:
+      (r.bulk && r.business_name ? `For ${r.business_name}. ` : '') +
+      (r.photo_url ? 'Photo attached. ' : '') +
       (r.details ? `Details: ${r.details}. ` : '') +
       (r.condition ? `${r.condition === 'NEW' ? 'New' : 'Used is fine'}. ` : '') +
       (r.budget_kobo ? `Budget ${naira(Number(r.budget_kobo))}. ` : '') +
@@ -568,8 +588,32 @@ export function createDealsService(deps: AppDeps) {
         radius_km: z.number().int().min(1).max(100).default(10),
         /** Search all of Nigeria, not just around the spot. */
         anywhere: z.boolean().default(false),
+        /** A photo of what they mean (uploaded with purpose=chat; kept private). */
+        photo_url: z.string().url().max(2000).transform(plainMediaUrl).optional(),
+        /** Buying in bulk for a shop, restaurant or event: open for 14 days. */
+        bulk: z.boolean().default(false),
+        business_name: z.string().trim().max(120).optional(),
       })
       .parse(input.body);
+    if (d.photo_url) {
+      const [m] = await q.query(
+        "SELECT id FROM media WHERE owner_id=$1 AND url=$2 AND private AND media_type='IMAGE'",
+        [user.id, d.photo_url],
+      );
+      ensure(m, 400, 'INVALID_MEDIA', 'Add a photo you took or chose in Ahia.');
+    }
+    // What it is, read by Claude (when switched on): the category and the words sellers use.
+    let keywords: string[] = [];
+    if (deps.config.listingAi) {
+      const categories = (
+        await q.query('SELECT name FROM catalogue_categories WHERE active ORDER BY name')
+      ).map((c: any) => c.name);
+      const read = await classifyRequest(d.text, d.details ?? '', categories);
+      if (read) {
+        keywords = read.keywords;
+        d.category ??= read.category;
+      }
+    }
     ensure(
       (d.latitude == null) === (d.longitude == null),
       400,
@@ -589,6 +633,7 @@ export function createDealsService(deps: AppDeps) {
         lng: d.longitude,
         radiusKm,
         category: d.category,
+        keywords,
         limit: 25,
       });
     // Nobody close by sells it: look further (50 km, then all of Nigeria) so the request
@@ -606,8 +651,9 @@ export function createDealsService(deps: AppDeps) {
     const { category, sellers } = found;
     const id = randomUUID();
     await q.query(
-      `INSERT INTO product_requests(id,buyer_id,text,category,latitude,longitude,quantity,unit,budget_kobo,needed_by,area,radius_km,details,condition,reach_km)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+      `INSERT INTO product_requests(id,buyer_id,text,category,latitude,longitude,quantity,unit,budget_kobo,needed_by,area,radius_km,details,condition,reach_km,
+         photo_url,bulk,business_name,keywords,expires_at)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,now()+make_interval(days=>$20::int))`,
       [
         id,
         user.id,
@@ -624,6 +670,11 @@ export function createDealsService(deps: AppDeps) {
         d.details ?? null,
         d.condition ?? null,
         reach,
+        d.photo_url ?? null,
+        d.bulk,
+        d.bulk ? (d.business_name ?? null) : null,
+        keywords.length ? keywords : null,
+        d.bulk ? 14 : 7,
       ],
     );
     const message = requestMessage(d);
@@ -656,37 +707,103 @@ export function createDealsService(deps: AppDeps) {
       `SELECT r.*,(SELECT COUNT(*)::int FROM product_request_sellers x WHERE x.request_id=r.id) AS sellers_alerted,
          (SELECT json_agg(json_build_object('id',o.id,'note',o.note,'created_at',o.created_at,'listing_id',l.id,'title',l.title,
             'price_kobo',COALESCE(o.price_kobo,l.price_kobo),'listed_price_kobo',l.price_kobo,'quoted',o.price_kobo IS NOT NULL,'available',o.quantity,
-            'unit',l.unit,'image_url',l.image_url,'business_name',s.business_name,'seller_id',s.user_id) ORDER BY COALESCE(o.price_kobo,l.price_kobo))
+            'unit',l.unit,'image_url',l.image_url,'business_name',s.business_name,'seller_id',s.user_id,
+            'counter_kobo',o.counter_kobo,'counter_status',o.counter_status,'ready_days',o.ready_days,
+            'verified',${verifiedSql('s')},
+            'rating',(SELECT ROUND(AVG(g.score)::numeric,1) FROM ratings g WHERE g.seller_id=s.user_id),
+            'reviews',(SELECT COUNT(*)::int FROM ratings g WHERE g.seller_id=s.user_id),
+            'slat',COALESCE(s.latitude,s.public_latitude),'slng',COALESCE(s.longitude,s.public_longitude),
+            'delivery_available',l.delivery_available) ORDER BY COALESCE(o.price_kobo,l.price_kobo))
           FROM product_request_offers o JOIN listings l ON l.id=o.listing_id JOIN sellers s ON s.user_id=o.seller_id WHERE o.request_id=r.id) AS offers
        FROM product_requests r WHERE r.buyer_id=$1 ORDER BY r.created_at DESC LIMIT 50`,
       [user.id],
     );
-    return rows.map((r: any) => ({
-      id: r.id,
-      text: r.text,
-      category: r.category,
-      quantity: r.quantity == null ? null : Number(r.quantity),
-      unit: r.unit ?? null,
-      budget_kobo: r.budget_kobo ?? null,
-      needed_by: r.needed_by ? new Date(r.needed_by).toISOString().slice(0, 10) : null,
-      area: r.area ?? null,
-      details: r.details ?? null,
-      condition: r.condition ?? null,
-      reach_km: r.reach_km ?? null,
-      status: r.status,
-      created_at: r.created_at,
-      expires_at: r.expires_at,
-      sellers_alerted: r.sellers_alerted,
-      offers: (r.offers || []).map((o: any) => ({ ...o, price_kobo: Number(o.price_kobo) })),
-    }));
+    // A rough delivery price for comparing quotes: a motorbike from the shop to the buyer.
+    const [bike] = await db.query(
+      "SELECT base_fare_kobo,per_km_kobo,min_fare_kobo FROM vehicle_types WHERE code='motorcycle' AND active",
+    );
+    return rows.map((r: any) => {
+      const qty = r.quantity == null ? null : Number(r.quantity);
+      const offers = (r.offers || []).map((o: any) => {
+        const { slat, slng, ...rest } = o;
+        const price = Number(o.price_kobo);
+        const km =
+          r.latitude != null && slat != null
+            ? haversineKm(r.latitude, r.longitude, slat, slng)
+            : null;
+        const delivery =
+          bike && km != null && o.delivery_available
+            ? Math.max(
+                Number(bike.min_fare_kobo),
+                Math.round(
+                  Number(bike.base_fare_kobo) + Number(bike.per_km_kobo) * km * ROAD_FACTOR,
+                ),
+              )
+            : null;
+        // The goods for what they asked (capped at what the seller can supply).
+        const units = qty ? (o.available ? Math.min(qty, Number(o.available)) : qty) : 1;
+        const goods = Math.round(price * units);
+        return {
+          ...rest,
+          price_kobo: price,
+          rating: o.rating == null ? null : Number(o.rating),
+          distance_km: km == null ? null : Math.round(km * 10) / 10,
+          units,
+          goods_kobo: goods,
+          delivery_estimate_kobo: delivery,
+          total_kobo: goods + (delivery ?? 0),
+          best_value: false,
+        };
+      });
+      // Best value: the lowest total that covers the whole quantity, from a seller with a good
+      // record (not rated below 3.5).
+      const full = offers.filter(
+        (o: any) => (!qty || o.units >= qty) && (o.rating == null || o.rating >= 3.5),
+      );
+      const best = (full.length ? full : offers).reduce(
+        (a: any, b: any) => (!a || b.total_kobo < a.total_kobo ? b : a),
+        null,
+      );
+      if (best && offers.length > 1) best.best_value = true;
+      return {
+        id: r.id,
+        text: r.text,
+        category: r.category,
+        quantity: qty,
+        unit: r.unit ?? null,
+        budget_kobo: r.budget_kobo ?? null,
+        needed_by: r.needed_by ? new Date(r.needed_by).toISOString().slice(0, 10) : null,
+        area: r.area ?? null,
+        details: r.details ?? null,
+        condition: r.condition ?? null,
+        reach_km: r.reach_km ?? null,
+        photo_url: r.photo_url ?? null,
+        bulk: r.bulk,
+        business_name: r.business_name ?? null,
+        status: r.status,
+        closed_reason: r.closed_reason ?? null,
+        extended_count: r.extended_count,
+        can_extend: r.extended_count < 3,
+        created_at: r.created_at,
+        expires_at: r.expires_at,
+        sellers_alerted: r.sellers_alerted,
+        offers,
+      };
+    });
   }
   /** Requests a seller was alerted about and can still answer. */
   async function sellerRequests(user: any, _input: RequestInput) {
     const rows = await db.query(
       `SELECT r.id,r.text,r.category,r.created_at,r.expires_at,r.quantity,r.unit,r.budget_kobo,r.needed_by,r.area,x.distance_km,
-         (SELECT o.listing_id FROM product_request_offers o WHERE o.request_id=r.id AND o.seller_id=$1) AS offered_listing_id,
-         (SELECT o.price_kobo FROM product_request_offers o WHERE o.request_id=r.id AND o.seller_id=$1) AS quoted_price_kobo
+         r.details,r.condition,r.photo_url,r.bulk,r.business_name,
+         mine.listing_id AS offered_listing_id,mine.price_kobo AS quoted_price_kobo,mine.id AS offer_id,
+         mine.counter_kobo,mine.counter_status,
+         -- Other sellers' quotes, without names: how many, and the lowest price per unit.
+         (SELECT COUNT(*)::int FROM product_request_offers o WHERE o.request_id=r.id AND o.seller_id<>$1) AS other_quotes,
+         (SELECT MIN(COALESCE(o.price_kobo,l.price_kobo)) FROM product_request_offers o JOIN listings l ON l.id=o.listing_id
+            WHERE o.request_id=r.id AND o.seller_id<>$1) AS lowest_other_kobo
        FROM product_request_sellers x JOIN product_requests r ON r.id=x.request_id
+       LEFT JOIN product_request_offers mine ON mine.request_id=r.id AND mine.seller_id=$1
        WHERE x.seller_id=$1 AND r.status='OPEN' AND r.expires_at>now() ORDER BY r.created_at DESC LIMIT 50`,
       [user.id],
     );
@@ -696,6 +813,10 @@ export function createDealsService(deps: AppDeps) {
       needed_by: r.needed_by ? new Date(r.needed_by).toISOString().slice(0, 10) : null,
       distance_km: r.distance_km == null ? null : Math.round(r.distance_km * 10) / 10,
       offered_listing_id: r.offered_listing_id ?? null,
+      offer_id: r.offer_id ?? null,
+      counter_kobo: r.counter_kobo == null ? null : Number(r.counter_kobo),
+      quoted_price_kobo: r.quoted_price_kobo == null ? null : Number(r.quoted_price_kobo),
+      lowest_other_kobo: r.lowest_other_kobo == null ? null : Number(r.lowest_other_kobo),
     }));
   }
   /** A seller offers one of their listings for a request; the buyer is told. */
@@ -708,6 +829,8 @@ export function createDealsService(deps: AppDeps) {
         price_kobo: z.number().int().min(100).max(MAX_PRICE_KOBO).optional(),
         /** How many the seller can supply. */
         quantity: z.number().positive().max(1000000).optional(),
+        /** Days until it's ready (bulk orders). */
+        ready_days: z.number().int().min(0).max(365).optional(),
       })
       .parse(input.body);
     const [r] = await q.query(
@@ -727,9 +850,19 @@ export function createDealsService(deps: AppDeps) {
       'Offer one of your active listings (add it first if needed).',
     );
     const [o] = await q.query(
-      `INSERT INTO product_request_offers(id,request_id,seller_id,listing_id,note,price_kobo,quantity) VALUES($1,$2,$3,$4,$5,$6,$7)
-       ON CONFLICT(request_id,seller_id) DO UPDATE SET listing_id=EXCLUDED.listing_id,note=EXCLUDED.note,price_kobo=EXCLUDED.price_kobo,quantity=EXCLUDED.quantity RETURNING id`,
-      [randomUUID(), r.id, user.id, l.id, d.note ?? null, d.price_kobo ?? null, d.quantity ?? null],
+      `INSERT INTO product_request_offers(id,request_id,seller_id,listing_id,note,price_kobo,quantity,ready_days) VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+       ON CONFLICT(request_id,seller_id) DO UPDATE SET listing_id=EXCLUDED.listing_id,note=EXCLUDED.note,price_kobo=EXCLUDED.price_kobo,quantity=EXCLUDED.quantity,
+         ready_days=EXCLUDED.ready_days,counter_kobo=NULL,counter_status=NULL,updated_at=now() RETURNING id`,
+      [
+        randomUUID(),
+        r.id,
+        user.id,
+        l.id,
+        d.note ?? null,
+        d.price_kobo ?? null,
+        d.quantity ?? null,
+        d.ready_days ?? null,
+      ],
     );
     const [s] = await q.query('SELECT business_name FROM sellers WHERE user_id=$1', [user.id]);
     await notify(
@@ -743,12 +876,140 @@ export function createDealsService(deps: AppDeps) {
     return { id: o.id };
   }
   async function closeRequest(q: Query, user: any, input: RequestInput) {
+    const { reason } = z
+      .object({ reason: z.enum(['BOUGHT_HERE', 'ELSEWHERE', 'NOT_NEEDED']).optional() })
+      .parse(input.body ?? {});
     const [r] = await q.query(
-      "UPDATE product_requests SET status='CLOSED' WHERE id=$1 AND buyer_id=$2 AND status='OPEN' RETURNING id",
-      [input.params.id, user.id],
+      "UPDATE product_requests SET status='CLOSED',closed_reason=$3 WHERE id=$1 AND buyer_id=$2 AND status='OPEN' RETURNING id",
+      [input.params.id, user.id, reason ?? null],
     );
     ensure(r, 404, 'NOT_FOUND', 'Request not found or already closed.');
     return { ok: true as const };
+  }
+  /** Keeps a request open another 7 days (up to 3 times), reopening it if it just ran out. */
+  async function extendRequest(q: Query, user: any, input: RequestInput) {
+    const [r] = await q.query(
+      'SELECT * FROM product_requests WHERE id=$1 AND buyer_id=$2 FOR UPDATE',
+      [input.params.id, user.id],
+    );
+    ensure(r, 404, 'NOT_FOUND', 'Request not found.');
+    ensure(
+      r.status === 'OPEN' ||
+        (!r.closed_reason && new Date(r.expires_at) > new Date(Date.now() - 7 * 86400000)),
+      409,
+      'REQUEST_CLOSED',
+      'This request was closed. Make a new one.',
+    );
+    ensure(r.extended_count < 3, 409, 'EXTEND_LIMIT', 'A request can be extended 3 times.');
+    const [u] = await q.query(
+      `UPDATE product_requests SET status='OPEN',extended_count=extended_count+1,expiry_warned_at=NULL,
+         expires_at=GREATEST(expires_at,now())+interval '7 days' WHERE id=$1 RETURNING expires_at`,
+      [r.id],
+    );
+    return { ok: true as const, expires_at: u.expires_at };
+  }
+  /** The buyer offers a lower price on a quote, once; the seller accepts or declines. */
+  async function counter(q: Query, user: any, input: RequestInput) {
+    const { price_kobo } = z
+      .object({ price_kobo: z.number().int().min(100).max(MAX_PRICE_KOBO) })
+      .parse(input.body);
+    const [o] = await q.query(
+      `SELECT o.*,COALESCE(o.price_kobo,l.price_kobo) AS current_kobo,l.title,r.text FROM product_request_offers o
+       JOIN product_requests r ON r.id=o.request_id JOIN listings l ON l.id=o.listing_id
+       WHERE o.id=$1 AND o.request_id=$2 AND r.buyer_id=$3 AND r.status='OPEN' AND r.expires_at>now() FOR UPDATE OF o`,
+      [input.params.offerId, input.params.id, user.id],
+    );
+    ensure(o, 404, 'NOT_FOUND', 'That quote is no longer available.');
+    ensure(
+      !o.counter_status,
+      409,
+      'ALREADY_COUNTERED',
+      'You can make one counter-offer per quote.',
+    );
+    const current = Number(o.current_kobo);
+    ensure(price_kobo < current, 400, 'COUNTER_NOT_LOWER', 'Offer less than the quoted price.');
+    ensure(
+      price_kobo >= Math.ceil(current / 2),
+      400,
+      'COUNTER_TOO_LOW',
+      'Offer at least half the quoted price.',
+    );
+    await q.query(
+      "UPDATE product_request_offers SET counter_kobo=$1,counter_status='PENDING',updated_at=now() WHERE id=$2",
+      [price_kobo, o.id],
+    );
+    await notify(
+      q,
+      o.seller_id,
+      'request',
+      `Counter-offer: ${naira(price_kobo)} for ${o.title}`.slice(0, 120),
+      `The buyer asking for “${o.text}” offers ${naira(price_kobo)} each instead of ${naira(current)}. Open Sell → Buyer requests to accept or decline.`,
+      { link: 'sell:requests' },
+    );
+    return { ok: true as const };
+  }
+  /** The seller accepts (the quote becomes that price) or declines the buyer's counter-offer. */
+  async function answerCounter(q: Query, user: any, input: RequestInput) {
+    const { accept } = z.object({ accept: z.boolean() }).parse(input.body);
+    const [o] = await q.query(
+      `SELECT o.*,l.title,r.buyer_id,r.text FROM product_request_offers o JOIN product_requests r ON r.id=o.request_id
+       JOIN listings l ON l.id=o.listing_id
+       WHERE o.request_id=$1 AND o.seller_id=$2 AND o.counter_status='PENDING' AND r.status='OPEN' FOR UPDATE OF o`,
+      [input.params.id, user.id],
+    );
+    ensure(o, 404, 'NOT_FOUND', 'No counter-offer waiting.');
+    await q.query(
+      `UPDATE product_request_offers SET counter_status=$1,updated_at=now()${accept ? ',price_kobo=counter_kobo' : ''} WHERE id=$2`,
+      [accept ? 'ACCEPTED' : 'DECLINED', o.id],
+    );
+    const [s] = await q.query('SELECT business_name FROM sellers WHERE user_id=$1', [user.id]);
+    await notify(
+      q,
+      o.buyer_id,
+      'request',
+      accept
+        ? `${s.business_name} accepted ${naira(Number(o.counter_kobo))}`
+        : `${s.business_name} kept their price`,
+      accept
+        ? `You can order ${o.title} at ${naira(Number(o.counter_kobo))} each from Request It.`
+        : `They declined your counter-offer for “${o.text}”. Their quote still stands.`,
+      { link: 'account:requests' },
+    );
+    return { ok: true as const };
+  }
+  /** Categories this seller gets every request for. */
+  async function requestCategories(user: any, _input: RequestInput) {
+    const rows = await db.query(
+      'SELECT category FROM seller_request_categories WHERE seller_id=$1 ORDER BY category',
+      [user.id],
+    );
+    return { categories: rows.map((r: any) => r.category as string) };
+  }
+  async function setRequestCategories(q: Query, user: any, input: RequestInput) {
+    const { categories } = z
+      .object({ categories: z.array(z.string().trim().min(2).max(50)).max(10) })
+      .parse(input.body);
+    const [s] = await q.query("SELECT 1 FROM sellers WHERE user_id=$1 AND status='APPROVED'", [
+      user.id,
+    ]);
+    ensure(s, 403, 'SELLER_NOT_APPROVED', 'Approved seller access required.');
+    const known = new Set(
+      (await q.query('SELECT name FROM catalogue_categories WHERE active')).map((c: any) => c.name),
+    );
+    const chosen = [...new Set(categories)];
+    ensure(
+      chosen.every((c) => known.has(c)),
+      400,
+      'UNKNOWN_CATEGORY',
+      'Choose categories from the list.',
+    );
+    await q.query('DELETE FROM seller_request_categories WHERE seller_id=$1', [user.id]);
+    for (const c of chosen)
+      await q.query('INSERT INTO seller_request_categories(seller_id,category) VALUES($1,$2)', [
+        user.id,
+        c,
+      ]);
+    return { categories: chosen.sort() };
   }
   /**
    * The Offers page: today-only and this-week deals, fresh produce offers and wholesale discounts.
@@ -842,5 +1103,84 @@ export function createDealsService(deps: AppDeps) {
     sellerRequests,
     offer,
     closeRequest,
+    extendRequest,
+    counter,
+    answerCounter,
+    requestCategories,
+    setRequestCategories,
   };
+}
+
+/**
+ * Request It reminders (hourly):
+ * - sellers alerted a day ago who haven't answered get one nudge;
+ * - the buyer gets one summary a day of new quotes ("3 quotes, cheapest ₦X");
+ * - the buyer is told a day before the request ends, so they can extend it.
+ * Requests the buyer already ordered from are left alone.
+ */
+export async function requestReminders(db: Database) {
+  await db.transaction(async (q) => {
+    const open = `r.status='OPEN' AND r.expires_at>now()
+      AND NOT EXISTS(SELECT 1 FROM bookings b JOIN product_request_offers o ON o.id=b.request_offer_id WHERE o.request_id=r.id)`;
+    const quiet = await q.query(
+      `SELECT x.request_id,x.seller_id,r.text,r.quantity,r.unit,r.area,r.bulk FROM product_request_sellers x JOIN product_requests r ON r.id=x.request_id
+       WHERE ${open} AND x.nudged_at IS NULL AND x.notified_at<now()-interval '24 hours'
+         AND NOT EXISTS(SELECT 1 FROM product_request_offers o WHERE o.request_id=r.id AND o.seller_id=x.seller_id)
+       ORDER BY x.notified_at LIMIT 300 FOR UPDATE OF x SKIP LOCKED`,
+    );
+    for (const x of quiet) {
+      const others = await q.query(
+        'SELECT COUNT(*)::int AS n FROM product_request_offers WHERE request_id=$1',
+        [x.request_id],
+      );
+      await q.query(
+        'UPDATE product_request_sellers SET nudged_at=now() WHERE request_id=$1 AND seller_id=$2',
+        [x.request_id, x.seller_id],
+      );
+      await notify(
+        q,
+        x.seller_id,
+        'request',
+        `Still wanted: ${x.text}`.slice(0, 120),
+        `${others[0].n ? `${others[0].n} seller${others[0].n === 1 ? ' has' : 's have'} quoted so far. ` : 'No one has quoted yet. '}If you have it, open Sell → Buyer requests to quote.`,
+        { link: 'sell:requests' },
+      );
+    }
+    const quoted = await q.query(
+      `SELECT r.id,r.buyer_id,r.text,
+         (SELECT COUNT(*)::int FROM product_request_offers o WHERE o.request_id=r.id) AS quotes,
+         (SELECT MIN(COALESCE(o.price_kobo,l.price_kobo)) FROM product_request_offers o JOIN listings l ON l.id=o.listing_id WHERE o.request_id=r.id) AS cheapest
+       FROM product_requests r
+       WHERE ${open} AND r.created_at<now()-interval '20 hours' AND (r.summary_at IS NULL OR r.summary_at<now()-interval '20 hours')
+         AND EXISTS(SELECT 1 FROM product_request_offers o WHERE o.request_id=r.id AND o.updated_at>COALESCE(r.summary_at,r.created_at))
+       LIMIT 300 FOR UPDATE OF r SKIP LOCKED`,
+    );
+    for (const r of quoted) {
+      await q.query('UPDATE product_requests SET summary_at=now() WHERE id=$1', [r.id]);
+      await notify(
+        q,
+        r.buyer_id,
+        'request',
+        `${r.quotes} quote${r.quotes === 1 ? '' : 's'} for ${r.text}`.slice(0, 120),
+        `Cheapest ${naira(Number(r.cheapest))} each. Compare them in Request It and pick one.`,
+        { link: 'account:requests' },
+      );
+    }
+    const ending = await q.query(
+      `SELECT r.id,r.buyer_id,r.text,r.extended_count,(SELECT COUNT(*)::int FROM product_request_offers o WHERE o.request_id=r.id) AS quotes
+       FROM product_requests r WHERE ${open} AND r.expires_at<now()+interval '24 hours' AND r.expiry_warned_at IS NULL
+       LIMIT 300 FOR UPDATE OF r SKIP LOCKED`,
+    );
+    for (const r of ending) {
+      await q.query('UPDATE product_requests SET expiry_warned_at=now() WHERE id=$1', [r.id]);
+      await notify(
+        q,
+        r.buyer_id,
+        'request',
+        `Your request ends tomorrow: ${r.text}`.slice(0, 120),
+        `${r.quotes ? `You have ${r.quotes} quote${r.quotes === 1 ? '' : 's'}. ` : 'No quotes yet. '}${r.extended_count < 3 ? 'Extend it for another week if you still need it.' : ''}`,
+        { link: 'account:requests' },
+      );
+    }
+  });
 }

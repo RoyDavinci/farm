@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 
 const CACHEABLE = [
   /^\/me$/,
@@ -9,6 +10,23 @@ const CACHEABLE = [
   /^\/notifications$/,
   /^\/conversations$/,
 ];
+// Browsing: products, shops and search results already seen stay readable offline for a few
+// days (the most recent 80), so a bad network doesn't empty the market.
+const BROWSE = [
+  /^\/listings\/[A-Za-z0-9-]+$/,
+  /^\/sellers\/[A-Za-z0-9-]+(\/listings)?$/,
+  /^\/search\?/,
+  /^\/cart$/,
+  /^\/lists$/,
+  /^\/local-status$/,
+  /^\/offers$/,
+  /^\/featured-sellers$/,
+];
+const BROWSE_TTL = 3 * 24 * 60 * 60 * 1000,
+  BROWSE_MAX = 80,
+  BROWSE_INDEX = 'fm-browse-index:';
+// Phones only: browser storage is small, and the web app is used online.
+const isBrowse = (path: string) => Platform.OS !== 'web' && BROWSE.some((re) => re.test(path));
 const CACHE_PREFIX = 'fm-cache:',
   DRAFT_PREFIX = 'fm-draft:',
   VERSION = 'v2:';
@@ -104,7 +122,7 @@ export function setOffline(value: boolean) {
   offline = value;
   listeners.forEach((fn) => fn(value));
 }
-export const cacheable = (path: string) => CACHEABLE.some((re) => re.test(path));
+export const cacheable = (path: string) => CACHEABLE.some((re) => re.test(path)) || isBrowse(path);
 export async function remember(path: string, data: unknown, scope = cacheScope()) {
   if (!valid(scope)) return;
   const captured = scope;
@@ -113,10 +131,20 @@ export async function remember(path: string, data: unknown, scope = cacheScope()
     const envelope: Envelope<unknown> = {
       version: 2,
       accountId: captured.accountId,
-      expiresAt: Date.now() + CACHE_TTL,
+      expiresAt: Date.now() + (isBrowse(path) ? BROWSE_TTL : CACHE_TTL),
       data: sanitize(data),
     };
     await AsyncStorage.setItem(key(CACHE_PREFIX, captured, path), JSON.stringify(envelope));
+    if (isBrowse(path)) {
+      // Most recent last; the oldest beyond the limit are dropped.
+      const indexKey = key(CACHE_PREFIX, captured, BROWSE_INDEX);
+      const seen: string[] = JSON.parse((await AsyncStorage.getItem(indexKey)) || '[]');
+      const next = [...seen.filter((p) => p !== path), path];
+      const drop = next.splice(0, Math.max(0, next.length - BROWSE_MAX));
+      if (drop.length)
+        await AsyncStorage.multiRemove(drop.map((p) => key(CACHE_PREFIX, captured, p)));
+      await AsyncStorage.setItem(indexKey, JSON.stringify(next));
+    }
   }).catch(() => {});
 }
 export async function recall<T>(path: string, scope = cacheScope()): Promise<T | null> {

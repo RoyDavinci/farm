@@ -26,6 +26,11 @@ export function dealsRoutes(deps: AppDeps) {
   r.post('/product-requests', c.createRequest);
   r.post('/product-requests/:id/offer', c.offer);
   r.post('/product-requests/:id/close', c.closeRequest);
+  r.post('/product-requests/:id/extend', c.extendRequest);
+  r.post('/product-requests/:id/offers/:offerId/counter', c.counter);
+  r.post('/product-requests/:id/counter-answer', c.answerCounter);
+  r.get('/sellers/me/request-categories', c.requestCategories);
+  r.put('/sellers/me/request-categories', c.setRequestCategories);
   r.get('/sellers/me/product-requests', c.sellerRequests);
   return r;
 }

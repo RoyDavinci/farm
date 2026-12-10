@@ -32,7 +32,7 @@ import { notify } from './communications.service.js';
 import { ledger, lockedBalance } from './ledger.service.js';
 import { plainMediaUrl } from '../lib/private-media.js';
 
-import { createRouting, haversineKm } from './routing.service.js';
+import { createRouting, haversineKm, ROAD_FACTOR } from './routing.service.js';
 import { earningsOwner, fleetPaused } from './fleets.service.js';
 import { logProtection, securePayment, startInspection } from './protection.service.js';
 export { haversineKm, ROAD_FACTOR } from './routing.service.js';
@@ -246,6 +246,43 @@ export function createDeliveriesService(deps: AppDeps) {
       ...(await regionalFare(q, s, vehicle, km, load, fareFor(v, km))),
     };
   }
+  /**
+   * Shared delivery: another buyer's open delivery from the same shop, going within 2 km of this
+   * drop-off, whose buyer agreed to share. Joining makes this order an extra stop on that trip,
+   * so this buyer pays only the extra-stop fare.
+   */
+  async function shareableTrip(
+    q: Query,
+    b: any,
+    vehicle: string,
+    drop: { latitude: number; longitude: number },
+    fullFare: number,
+    lock = false,
+  ) {
+    const leads = await q.query(
+      `SELECT d.* FROM deliveries d WHERE d.seller_id=$1 AND d.buyer_id<>$2 AND d.status='OPEN'
+         AND d.trip_lead_id IS NULL AND d.share_ok AND d.vehicle_type=$3 AND d.requested_driver_id IS NULL
+         AND d.created_at>now()-interval '3 hours'
+       ORDER BY d.created_at${lock ? ' FOR UPDATE' : ''}`,
+      [b.seller_id, b.buyer_id, vehicle],
+    );
+    const [v] = await q.query<any>('SELECT * FROM vehicle_types WHERE code=$1', [vehicle]);
+    let best: { lead: any; km: number } | null = null;
+    for (const lead of leads) {
+      const km = haversineKm(
+        lead.dropoff_latitude,
+        lead.dropoff_longitude,
+        drop.latitude,
+        drop.longitude,
+      );
+      if (km <= 2 && (!best || km < best.km)) best = { lead, km };
+    }
+    if (!best || !v) return null;
+    const fare = stopFare(v, best.km * ROAD_FACTOR, fullFare);
+    return fare < fullFare
+      ? { lead: best.lead, fare_kobo: fare, saving_kobo: fullFare - fare }
+      : null;
+  }
   async function buyerBooking(q: Query, id: string, uid: string, lock = false) {
     const [b] = await q.query(`SELECT * FROM bookings WHERE id=$1${lock ? ' FOR UPDATE' : ''}`, [
       id,
@@ -307,6 +344,7 @@ export function createDeliveriesService(deps: AppDeps) {
       d.dropoff,
       d,
     );
+    const share = await shareableTrip(db, b, vehicle.code, d.dropoff, fare_kobo);
     return {
       distance_km,
       distance_method,
@@ -314,6 +352,10 @@ export function createDeliveriesService(deps: AppDeps) {
       vehicle_type: vehicle.code,
       vehicle_name: vehicle.name,
       pricing,
+      // A neighbour's trip from the same shop this order can join, for less.
+      shared: share
+        ? { trip_id: share.lead.id, fare_kobo: share.fare_kobo, saving_kobo: share.saving_kobo }
+        : null,
     };
   }
   /** `acceptFare`: booked by Ahia on the buyer's behalf (errands), at the current fare. */
@@ -331,9 +373,39 @@ export function createDeliveriesService(deps: AppDeps) {
         pay_on_delivery: z.boolean().default(false),
         expected_fare_kobo: z.number().int().positive(),
         requested_driver_id: z.string().min(1).max(64).optional(),
+        /** Let neighbours ordering from the same shop ride along (costs this buyer nothing). */
+        share_ok: z.boolean().default(false),
+        /** Join a neighbour's trip from the quote (pay the extra-stop fare). */
+        join_trip_id: z.string().min(1).max(64).optional(),
+        /** "Bring it between 4 and 6pm". */
+        window: z
+          .object({
+            start: z.iso.datetime({ offset: true }),
+            end: z.iso.datetime({ offset: true }),
+          })
+          .optional(),
         ...loadInput.shape,
       })
       .parse(input.body);
+    if (d.window) {
+      const start = new Date(d.window.start).getTime(),
+        end = new Date(d.window.end).getTime();
+      ensure(
+        end > start &&
+          end - start >= 30 * 60000 &&
+          end > Date.now() + 30 * 60000 &&
+          start < Date.now() + 3 * 86400000,
+        400,
+        'INVALID_WINDOW',
+        'Choose a delivery time at least 30 minutes long, within the next 3 days.',
+      );
+    }
+    ensure(
+      !(d.join_trip_id && (d.requested_driver_id || d.window)),
+      400,
+      'INVALID_SHARE',
+      'A shared trip leaves when the neighbour’s does: you can’t choose a rider or time for it.',
+    );
     const b = await buyerBooking(q, input.params.id as string, u.id, true);
     const [open] = await q.query("SELECT id FROM disputes WHERE booking_id=$1 AND status='OPEN'", [
       b.id,
@@ -359,6 +431,16 @@ export function createDeliveriesService(deps: AppDeps) {
     );
     await ensureNotFrozen(q, u.id);
     const qd = await quote(q, b, d.vehicle_type, d.dropoff, d);
+    if (d.join_trip_id) {
+      const share = await shareableTrip(q, b, qd.vehicle.code, d.dropoff, qd.fare_kobo, true);
+      ensure(
+        share && share.lead.id === d.join_trip_id,
+        409,
+        'SHARE_GONE',
+        'That shared trip has left or filled. Please review the new quote.',
+      );
+      (qd as any).fare_kobo = share!.fare_kobo;
+    }
     if (!opts.acceptFare)
       ensure(
         qd.fare_kobo === d.expected_fare_kobo,
@@ -426,7 +508,25 @@ export function createDeliveriesService(deps: AppDeps) {
       );
       delivery.requested_driver_id = d.requested_driver_id;
     }
-    await q.query('UPDATE deliveries SET pricing=$1 WHERE id=$2', [JSON.stringify(qd.pricing), id]);
+    await q.query('UPDATE deliveries SET pricing=$1,share_ok=$2,trip_lead_id=$3 WHERE id=$4', [
+      JSON.stringify(qd.pricing),
+      d.share_ok && !d.join_trip_id,
+      d.join_trip_id ?? null,
+      id,
+    ]);
+    delivery.share_ok = d.share_ok && !d.join_trip_id;
+    delivery.trip_lead_id = d.join_trip_id ?? null;
+    if (d.window) {
+      // Riders see the job 15 minutes before it's due: due 30 minutes before the window opens.
+      const due = new Date(Math.max(Date.now(), new Date(d.window.start).getTime() - 30 * 60000));
+      await q.query('UPDATE deliveries SET scheduled_at=$1,window_end=$2 WHERE id=$3', [
+        due,
+        d.window.end,
+        id,
+      ]);
+      delivery.scheduled_at = due;
+      delivery.window_end = d.window.end;
+    }
     await audit(q, u.id, 'delivery.request', id, { fare_kobo: qd.fare_kobo });
     await notify(
       q,
@@ -436,11 +536,13 @@ export function createDeliveriesService(deps: AppDeps) {
       `${b.title} will be collected by a driver. Check the driver's PIN before handing it over.`,
       b.id,
     );
-    // Tell online drivers near the pickup point.
-    const nearby = await q.query(
-      "SELECT user_id,latitude,longitude FROM drivers WHERE status='APPROVED' AND online AND vehicle_type=$1 AND latitude IS NOT NULL AND location_at>now()-interval '5 minutes'",
-      [qd.vehicle.code],
-    );
+    // Tell online drivers near the pickup point (a shared stop rides with its trip instead).
+    const nearby = d.join_trip_id
+      ? []
+      : await q.query(
+          "SELECT user_id,latitude,longitude FROM drivers WHERE status='APPROVED' AND online AND vehicle_type=$1 AND latitude IS NOT NULL AND location_at>now()-interval '5 minutes'",
+          [qd.vehicle.code],
+        );
     for (const n of nearby)
       if (
         d.requested_driver_id
@@ -731,10 +833,10 @@ export function createDeliveriesService(deps: AppDeps) {
       // An errand trip: the other shops' baskets come with this job.
       const stops = await q.query(
         `UPDATE deliveries SET status='ASSIGNED',driver_id=$1,assigned_at=now()
-         WHERE trip_lead_id=$2 AND status='OPEN' RETURNING booking_id,seller_id`,
+         WHERE trip_lead_id=$2 AND status='OPEN' RETURNING booking_id,seller_id,buyer_id`,
         [u.id, d.id],
       );
-      for (const x of stops)
+      for (const x of stops) {
         await notify(
           q,
           x.seller_id,
@@ -743,6 +845,17 @@ export function createDeliveriesService(deps: AppDeps) {
           `${u.name} will collect your basket on the same trip.`,
           x.booking_id,
         );
+        // A neighbour sharing the rider hears about it too.
+        if (x.buyer_id !== d.buyer_id)
+          await notify(
+            q,
+            x.buyer_id,
+            'delivery',
+            'Driver assigned',
+            `${u.name} is bringing your order on a shared trip.`,
+            x.booking_id,
+          );
+      }
       for (const party of [d.buyer_id, d.seller_id])
         await notify(
           q,

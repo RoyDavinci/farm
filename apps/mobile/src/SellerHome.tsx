@@ -497,7 +497,7 @@ export function LowStock({ mine, onEdit }: { mine: Listing[]; onEdit: (l: Listin
   const { busy, run, refresh } = useApp();
   const [counts, setCounts] = useState<Record<string, string>>({});
   const low = (mine as any[]).filter(
-    (l) => !l.archived_at && l.status === 'ACTIVE' && !l.always_in_stock && l.stock <= 3,
+    (l) => !l.archived_at && l.status === 'ACTIVE' && l.stock_mode !== 'ALWAYS' && l.stock <= 3,
   );
   if (!low.length) return null;
   return (

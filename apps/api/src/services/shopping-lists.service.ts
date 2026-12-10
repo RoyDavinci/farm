@@ -37,10 +37,28 @@ export function createShoppingListsService(deps: AppDeps) {
     return l;
   };
   async function listLists(user: any) {
-    return db.query(
+    const lists = await db.query(
       'SELECT id,name,items,repeat_day,created_at,updated_at FROM shopping_lists WHERE user_id=$1 ORDER BY updated_at DESC,id',
       [user.id],
     );
+    // Open group buys for anything on a list: buy it with neighbours for less.
+    const ids = [...new Set(lists.flatMap((l: any) => l.items.map((i: any) => i.listing_id)))];
+    const groups = ids.length
+      ? await db.query(
+          `SELECT DISTINCT ON (g.listing_id) g.id,g.listing_id,g.discount_bps FROM group_buys g
+           WHERE g.listing_id=ANY($1) AND g.status='OPEN' AND g.expires_at>now()
+           ORDER BY g.listing_id,g.discount_bps DESC`,
+          [ids],
+        )
+      : [];
+    const byListing = new Map(groups.map((g: any) => [g.listing_id, g]));
+    return lists.map((l: any) => ({
+      ...l,
+      items: l.items.map((i: any) => {
+        const g: any = byListing.get(i.listing_id);
+        return g ? { ...i, group_buy: { id: g.id, discount_bps: g.discount_bps } } : i;
+      }),
+    }));
   }
   async function createList(q: Query, user: any, input: RequestInput) {
     const d = shoppingListInput.parse(input.body);

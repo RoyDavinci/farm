@@ -36,8 +36,11 @@ export function createMediaService(deps: AppDeps) {
     const uid = user.id;
     // Evidence photos (proof of delivery, shipping proof, claims) can come from riders, buyers and
     // staff. They are kept privately and shown only through short-lived signed links.
-    const evidence = String(input.query?.purpose) === 'evidence';
-    if (evidence) await guessLimit(db, uid, 'evidence_photo', 60, 24 * 60);
+    // Chat photos (between a buyer and a seller) are private too.
+    const chat = String(input.query?.purpose) === 'chat';
+    const evidence = chat || String(input.query?.purpose) === 'evidence';
+    if (chat) await guessLimit(db, uid, 'chat_media', 60, 30);
+    else if (evidence) await guessLimit(db, uid, 'evidence_photo', 60, 24 * 60);
     const [seller] = await db.query(
       "SELECT user_id FROM sellers WHERE user_id=$1 AND status='APPROVED'",
       [uid],
@@ -89,7 +92,7 @@ export function createMediaService(deps: AppDeps) {
       .toBuffer();
     const filename = `${key}.webp`,
       thumbnail = `${key}-thumb.webp`;
-    const folder = evidence ? 'evidence' : 'listings';
+    const folder = chat ? 'chat' : evidence ? 'evidence' : 'listings';
     const storageKey = `${folder}/${uid}/${filename}`,
       thumbnailKey = `${folder}/${uid}/${thumbnail}`;
     await store.put(storageKey, full, 'image/webp', evidence);
@@ -125,7 +128,7 @@ export function createMediaService(deps: AppDeps) {
       ]);
       throw e;
     }
-    if (evidence) await recordGuess(db, uid, 'evidence_photo');
+    if (evidence) await recordGuess(db, uid, chat ? 'chat_media' : 'evidence_photo');
     return { id: key, url, thumbnail_url };
   }
   return { uploadPhoto };
@@ -158,8 +161,9 @@ export function createPublicMediaService(deps: AppDeps) {
   }
   /** A private evidence photo, from a link the API signed for someone allowed to see it. */
   async function findPrivatePhoto(file: string, query: any) {
-    const match = /^([a-f0-9-]{36})(-thumb)?\.webp$/.exec(file);
+    const match = /^([a-f0-9-]{36})(-thumb)?\.(webp|mp4)$/.exec(file);
     ensure(match, 404, 'NOT_FOUND', 'Photo not found.');
+    ensure(!(match[2] && match[3] === 'mp4'), 404, 'NOT_FOUND', 'Photo not found.');
     ensure(
       validPrivateLink(c, file, Number(query?.expires), String(query?.sig || '')),
       403,
@@ -169,7 +173,10 @@ export function createPublicMediaService(deps: AppDeps) {
     const media = await db.prisma.media.findUnique({ where: { id: match[1] } });
     ensure(media && media.private, 404, 'NOT_FOUND', 'Photo not found.');
     const key = (match[2] ? media.thumbnail_key : media.storage_key)!;
-    return { ...(await store.read(key, media.storage_provider, true)), mimeType: 'image/webp' };
+    return {
+      ...(await store.read(key, media.storage_provider, true)),
+      mimeType: match[3] === 'mp4' ? 'video/mp4' : 'image/webp',
+    };
   }
   return { findPhoto, findPrivatePhoto };
 }

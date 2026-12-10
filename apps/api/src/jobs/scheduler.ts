@@ -23,6 +23,9 @@ import { recoverFunding } from '../services/funding-recovery.service.js';
 import { recoverPayouts } from '../services/payouts.service.js';
 import { runCardRefunds } from '../services/card-refunds.service.js';
 import { payReminders } from '../services/pay-reminders.service.js';
+import { chatMediaCleanup } from '../services/chat-media.service.js';
+import { requestReminders } from '../services/deals.service.js';
+import { reorderReminders, weeklyShopReports } from '../services/regulars.service.js';
 import { shoppingListReminders } from '../services/shopping-lists.service.js';
 import { deliverPush } from '../services/push.service.js';
 import { expireInspections, releaseReserves } from '../services/protection.service.js';
@@ -45,6 +48,10 @@ export function startWorkers(db: Database, c: Config) {
     { name: 'planner-reminders', every: 3600000, run: () => plannerReminders(db) },
     { name: 'market-list-reminders', every: 900000, run: () => shoppingListReminders(db) },
     { name: 'pay-reminders', every: 300000, run: () => payReminders(db) },
+    { name: 'reorder-reminders', every: 3600000, run: () => reorderReminders(db) },
+    { name: 'request-reminders', every: 3600000, run: () => requestReminders(db) },
+    { name: 'chat-media-cleanup', every: 6 * 3600000, run: () => chatMediaCleanup(db, c) },
+    { name: 'weekly-shop-reports', every: 1800000, run: () => weeklyShopReports(db) },
     { name: 'risk-sweep', every: 3600000, run: () => riskSweep(db) },
     { name: 'seller-fulfilment', every: 3600000, run: () => refreshFulfilment(db) },
     { name: 'deals', every: 600000, run: () => dealsSweep(db) },

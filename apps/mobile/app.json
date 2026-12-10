@@ -11,7 +11,7 @@
       "bundleIdentifier": "ng.zuru.app",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSMicrophoneUsageDescription": "Allow Ahia to use your microphone only during in-app voice calls you start or accept."
+        "NSMicrophoneUsageDescription": "Allow Ahia to use your microphone only during in-app calls you start or accept."
       }
     },
     "android": {

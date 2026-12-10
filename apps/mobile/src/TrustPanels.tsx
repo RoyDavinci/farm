@@ -21,7 +21,31 @@ export function hoursLabel(h: any) {
 /** "about 10 min", "about 2 h". */
 export const replyLabel = (m: number) =>
   m < 60 ? `about ${m} min` : `about ${Math.round(m / 60)} h`;
+/**
+ * Buyer protection, said before paying: the money waits with Ahia until the buyer has their
+ * order, and comes back if it doesn't arrive.
+ */
+export function ProtectionBadge({ compact }: { compact?: boolean }) {
+  return (
+    <View style={s.protect} accessibilityRole="summary">
+      <Text style={s.protectTitle}>🛡 Ahia Buyer Protection</Text>
+      {!compact && (
+        <Text style={s.protectText}>
+          Your money is held by Ahia, not the seller, until you confirm you got your order. If
+          something is wrong, report it before confirming and Ahia reviews it with you.
+        </Text>
+      )}
+    </View>
+  );
+}
+
 export function SellerTrust({ sellerId }: { sellerId: string }) {
+  const [perks, setPerks] = useState<any>(null);
+  useEffect(() => {
+    void request('get', '/sellers/{id}/perks', { params: { id: sellerId } })
+      .then(setPerks)
+      .catch(() => setPerks(null));
+  }, [sellerId]);
   const [seller, setSeller] = useState<any>(null),
     [favourite, setFavourite] = useState(false),
     [error, setError] = useState(''),
@@ -63,6 +87,29 @@ export function SellerTrust({ sellerId }: { sellerId: string }) {
                 <Text style={s.fact}>Usually replies in {replyLabel(seller.reply_minutes)}</Text>
               )}
             </View>
+          )}
+          {!!seller.reliability && (
+            <Text style={s.body}>
+              Accepts {seller.reliability.accept_pct}% of orders
+              {seller.reliability.cancel_pct
+                ? ` · cancels ${seller.reliability.cancel_pct}% after accepting`
+                : ' · rarely cancels after accepting'}
+            </Text>
+          )}
+          {!!perks?.discount_percent && (
+            <Text style={[s.fact, { alignSelf: 'flex-start' }]}>
+              You’re a regular: {perks.discount_percent}% off your orders here
+            </Text>
+          )}
+          {!perks?.discount_percent && !!perks?.loyalty_percent && (
+            <Text style={s.body}>
+              Regulars get {perks.loyalty_percent}% off: order{' '}
+              {Math.max(1, perks.loyalty_min_orders - perks.orders)} more time
+              {perks.loyalty_min_orders - perks.orders === 1 ? '' : 's'} to qualify.
+            </Text>
+          )}
+          {!!perks?.pays_weekly && (
+            <Text style={s.body}>This seller lets you pay for the week’s orders by Sunday.</Text>
           )}
           {seller.open_now === false && (
             <Text style={s.body}>You can still order: the seller answers when they open.</Text>
@@ -243,6 +290,16 @@ const s = StyleSheet.create({
   link: { fontSize: 12, color: '#35845d', paddingVertical: 5 },
   error: { fontSize: 11, color: '#a16147' },
   review: { gap: 7 },
+  protect: {
+    backgroundColor: '#eef8f1',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#cde9d6',
+    padding: 12,
+    gap: 4,
+  },
+  protectTitle: { fontSize: 13, fontWeight: '800', color: '#1a7f37' },
+  protectText: { fontSize: 12.5, lineHeight: 18, color: '#3f6a53' },
   reviewPhoto: { width: 120, height: 120, borderRadius: 10, backgroundColor: '#eef5f2' },
   facts: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   fact: {

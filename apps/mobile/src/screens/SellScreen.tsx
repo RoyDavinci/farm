@@ -31,6 +31,7 @@ import { NIGERIA, STATES } from '../nigeria';
 import BookingCard from './BookingCard';
 import Icon from '../Icon';
 import StatusComposer from '../StatusComposer';
+import { AddFromPhotos, OrderByWhatsApp, Regulars, WeeklyReport } from '../SellerGrowth';
 import { ActionTiles, GrowTiles, ListingRow, LowStock, ShopCard } from '../SellerHome';
 
 /** The parts of My Shop that open as their own page, so the dashboard stays short. */
@@ -48,7 +49,11 @@ type Page =
   | 'delivery'
   | 'requests'
   | 'profile'
-  | 'verify';
+  | 'verify'
+  | 'photos'
+  | 'regulars'
+  | 'report'
+  | 'whatsapp';
 
 const PAGES: Record<Page, { title: string; purpose: string }> = {
   products: {
@@ -99,6 +104,19 @@ const PAGES: Record<Page, { title: string; purpose: string }> = {
     title: 'Shop Profile & Address',
     purpose: 'Where buyers collect from, your map pin, and your business details.',
   },
+  photos: {
+    title: 'Add from Photos',
+    purpose: 'Snap or choose up to 10 photos. We suggest the name, category and a fair price.',
+  },
+  regulars: {
+    title: 'Regular Customers',
+    purpose: 'Reward buyers who keep coming back, and let people you trust pay weekly.',
+  },
+  report: { title: 'This Week', purpose: 'Your last 7 days, ready to send on WhatsApp.' },
+  whatsapp: {
+    title: 'Orders from WhatsApp',
+    purpose: 'Turn a customer’s WhatsApp message into one link they tap to order and pay.',
+  },
   verify: {
     title: 'Business Verification',
     purpose: 'Upload your CAC and other documents to earn the verified badge.',
@@ -121,6 +139,10 @@ const SECTION_PAGE: Record<string, Page> = {
   outlets: 'outlets',
   delivery: 'delivery',
   requests: 'requests',
+  photos: 'photos',
+  regulars: 'regulars',
+  report: 'report',
+  whatsapp: 'whatsapp',
 };
 
 export default function SellScreen({
@@ -214,6 +236,7 @@ export default function SellScreen({
         {page === 'products' && (
           <>
             <Button title="Add a Product" onPress={() => onEditListing(null)} />
+            <Button secondary title="Add several from photos" onPress={() => open('photos')} />
             {mine.length ? (
               mine.map((l) => (
                 <View key={l.id} style={{ gap: 8 }}>
@@ -336,6 +359,10 @@ export default function SellScreen({
         {page === 'sales' && <SellerAnalytics refreshVersion={incoming.length + mine.length} />}
         {page === 'status' && <LocalStatusPublisher />}
         {page === 'catalogue' && <CatalogueAdd onDone={close} />}
+        {page === 'photos' && <AddFromPhotos onDone={() => open('products')} />}
+        {page === 'regulars' && <Regulars />}
+        {page === 'report' && <WeeklyReport />}
+        {page === 'whatsapp' && <OrderByWhatsApp mine={mine} />}
         {page === 'prices' &&
           (mine.length ? (
             <PriceStock listings={mine} onDone={close} />
@@ -501,6 +528,27 @@ export default function SellScreen({
                 title: 'Buyer Requests',
                 sub: 'What buyers near you want',
                 onPress: () => open('requests', true),
+              },
+              {
+                key: 'whatsapp',
+                icon: 'chat',
+                title: 'Orders from WhatsApp',
+                sub: 'Send customers one link',
+                onPress: () => open('whatsapp', true),
+              },
+              {
+                key: 'regulars',
+                icon: 'heart',
+                title: 'Regular Customers',
+                sub: 'Discounts and pay weekly',
+                onPress: () => open('regulars', true),
+              },
+              {
+                key: 'report',
+                icon: 'chart',
+                title: 'This Week',
+                sub: 'Your week, to share',
+                onPress: () => open('report', true),
               },
               ...(statusOn
                 ? [

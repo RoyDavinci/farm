@@ -40,5 +40,10 @@ export function createDealsController(deps: AppDeps) {
     sellerRequests: read(service.sellerRequests),
     offer: write(service.offer),
     closeRequest: write(service.closeRequest),
+    extendRequest: write(service.extendRequest),
+    counter: write(service.counter),
+    answerCounter: write(service.answerCounter),
+    requestCategories: read(service.requestCategories),
+    setRequestCategories: write(service.setRequestCategories),
   };
 }

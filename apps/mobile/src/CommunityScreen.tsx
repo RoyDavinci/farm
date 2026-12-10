@@ -1,4 +1,5 @@
 import VoiceCallPanel from './VoiceCallPanel';
+import { ChatMediaBar, ChatMediaMessage } from './ChatMedia';
 import { useApp } from './AppContext';
 import { money } from '@ahia/shared';
 import Icon from './Icon';
@@ -214,7 +215,18 @@ export default function CommunityScreen({
           >
             {messages.map((m) => (
               <View key={m.id} style={[s.message, m.sender_id === user.id ? s.sent : s.received]}>
-                <Text style={s.messageText}>{m.body}</Text>
+                {m.kind && m.kind !== 'text' ? (
+                  <ChatMediaMessage
+                    message={m}
+                    mine={m.sender_id === user.id}
+                    conversationId={selected!}
+                    onSent={() => void load()}
+                    onError={setError}
+                  />
+                ) : null}
+                {!!m.body && m.kind !== 'media_request' && (
+                  <Text style={s.messageText}>{m.body}</Text>
+                )}
                 {!!(m as any).warning && <Text style={s.warning}>{(m as any).warning}</Text>}
                 <Text style={s.small}>
                   {new Date(m.created_at).toLocaleTimeString([], {
@@ -271,6 +283,15 @@ export default function CommunityScreen({
                   </Pressable>
                 ))}
               </ScrollView>
+              {!!selected && (
+                <ChatMediaBar
+                  conversationId={selected}
+                  isBuyer={c?.buyer_id === user.id}
+                  disabled={busy}
+                  onDone={() => void load()}
+                  onError={setError}
+                />
+              )}
               <TextInput
                 accessibilityLabel="Message"
                 style={s.input}

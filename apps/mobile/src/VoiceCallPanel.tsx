@@ -1,23 +1,43 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Text, View } from 'react-native';
 import { request } from './request';
-import { getCallAudio, makeCallPeer, callDescription, callCandidate } from './voiceRtc';
+import {
+  getCallAudio,
+  getCallVideo,
+  makeCallPeer,
+  callDescription,
+  callCandidate,
+  switchCamera,
+} from './voiceRtc';
 import CallAudio from './CallAudio';
+import CallVideo from './CallVideo';
 import { Button, s } from './ui';
+/**
+ * A private call in a chat (voice), or between a rider and the buyer during a delivery (video, so
+ * the rider can show the goods and the buyer can see who is at the door).
+ */
 export default function VoiceCallPanel({
   conversationId,
+  deliveryId,
   userId,
+  isRider = false,
 }: {
-  conversationId: string;
+  conversationId?: string;
+  deliveryId?: string;
   userId: string;
+  isRider?: boolean;
 }) {
+  const subject = deliveryId || conversationId || '';
+  const activePath = deliveryId ? '/deliveries/{id}/call' : '/conversations/{id}/call';
   const [config, setConfig] = useState<any>(null),
     [call, setCall] = useState<any>(null),
     [remote, setRemote] = useState<any>(null),
     [status, setStatus] = useState(''),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
-    [muted, setMuted] = useState(false);
+    [muted, setMuted] = useState(false),
+    [local, setLocal] = useState<any>(null),
+    [cameraOff, setCameraOff] = useState(false);
   const current = useRef<any>(null),
     peer = useRef<any>(null),
     audio = useRef<any>(null),
@@ -45,6 +65,8 @@ export default function VoiceCallPanel({
     offerHandled.current = false;
     if (mounted.current) {
       setRemote(null);
+      setLocal(null);
+      setCameraOff(false);
       setMuted(false);
       setStatus('');
     }
@@ -58,13 +80,15 @@ export default function VoiceCallPanel({
         () => {},
       );
   }
-  async function setup(id: string, existingStream?: any) {
-    const stream = existingStream || (await getCallAudio());
+  const media = (video: boolean) => (video ? getCallVideo(isRider) : getCallAudio());
+  async function setup(id: string, existingStream?: any, video = false) {
+    const stream = existingStream || (await media(video));
     if (!mounted.current) {
       stream.getTracks().forEach((t: any) => t.stop());
       throw new Error('Conversation closed.');
     }
     audio.current = stream;
+    if (mounted.current && video) setLocal(stream);
     const pc = makeCallPeer(config.ice_servers, config.ice_transport_policy);
     peer.current = pc;
     stream.getTracks().forEach((t: any) => pc.addTrack(t, stream));
@@ -141,8 +165,8 @@ export default function VoiceCallPanel({
       .catch((e) => setError(e.message));
     const tick = async () => {
       try {
-        const active = await request('get', '/conversations/{id}/call', {
-          params: { id: conversationId },
+        const active = await request('get', activePath as any, {
+          params: { id: subject },
         });
         if (!mounted.current) return;
         if (active) {
@@ -182,18 +206,24 @@ export default function VoiceCallPanel({
           body: { action: 'end' },
         }).catch(() => {});
     };
-  }, [conversationId]);
-  async function start() {
+  }, [subject]);
+  async function start(video: boolean) {
     setBusy(true);
     setError('');
     try {
-      const media = await getCallAudio();
-      audio.current = media;
-      const result = await request('post', '/conversations/{id}/call', {
-        params: { id: conversationId },
-      });
-      change({ id: result.id, caller_id: userId, status: 'RINGING' });
-      const pc = await setup(result.id, media),
+      const stream = await media(video);
+      audio.current = stream;
+      if (video) setLocal(stream);
+      const result: any = deliveryId
+        ? await request('post', '/deliveries/{id}/call', {
+            params: { id: deliveryId },
+            body: { video },
+          })
+        : await request('post', '/conversations/{id}/call', {
+            params: { id: subject },
+          });
+      change({ id: result.id, caller_id: userId, status: 'RINGING', video });
+      const pc = await setup(result.id, stream, video),
         offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       await request('post', '/voice/{id}/signals', {
@@ -213,7 +243,7 @@ export default function VoiceCallPanel({
     setBusy(true);
     setError('');
     try {
-      await setup(call.id);
+      await setup(call.id, undefined, !!call.video);
       await request('post', '/voice/{id}/action', {
         params: { id: call.id },
         body: { action: 'accept' },
@@ -229,25 +259,59 @@ export default function VoiceCallPanel({
   }
   if (!config?.enabled) return null;
   const incoming = call && call.caller_id !== userId && call.status === 'RINGING';
+  const video = !!call?.video;
   return (
     <View style={s.locationBox}>
-      <Text style={s.bold}>Private voice call</Text>
+      <Text style={s.bold}>
+        {deliveryId ? (isRider ? 'Call your customer' : 'Call your rider') : 'Private voice call'}
+      </Text>
       <Text style={s.fine}>
-        {config.notice} Microphone access begins only after you start or accept. Leaving the app
-        ends audio.
+        {deliveryId
+          ? isRider
+            ? 'Show the customer their goods on video before you hand over, or call if you can’t find them. '
+            : 'See your goods on video before you accept them, or check who is at your door. '
+          : ''}
+        {config.notice} Your camera and microphone start only after you start or accept. Leaving the
+        app ends the call.
       </Text>
       {!!error && <Text style={s.fine}>{error}</Text>}
       {!call ? (
-        <Button secondary title="Start voice call" disabled={busy} onPress={() => void start()} />
+        <>
+          {!!deliveryId && (
+            <Button
+              title={isRider ? 'Video call: show the goods' : 'Video call my rider'}
+              disabled={busy}
+              onPress={() => void start(true)}
+            />
+          )}
+          <Button
+            secondary
+            title={deliveryId ? 'Voice call only' : 'Start voice call'}
+            disabled={busy}
+            onPress={() => void start(false)}
+          />
+        </>
       ) : (
         <>
           <Text style={s.body}>
-            {incoming ? 'Incoming voice call' : status || call.status.toLowerCase()}
+            {incoming
+              ? `Incoming ${video ? 'video' : 'voice'} call`
+              : status || call.status.toLowerCase()}
           </Text>
+          {video && (remote || local) && (
+            <View style={{ gap: 6 }}>
+              {remote ? (
+                <CallVideo stream={remote} />
+              ) : (
+                <Text style={s.fine}>Waiting for the other side’s camera…</Text>
+              )}
+              {local && !cameraOff && <CallVideo stream={local} small mirror={!isRider} />}
+            </View>
+          )}
           {incoming ? (
             <>
               <Button
-                title="Accept & enable microphone"
+                title={video ? 'Accept & turn on camera' : 'Accept & enable microphone'}
                 disabled={busy}
                 onPress={() => void accept()}
               />
@@ -272,12 +336,34 @@ export default function VoiceCallPanel({
                   setMuted(next);
                 }}
               />
+              {video && (
+                <>
+                  <Button
+                    secondary
+                    title={cameraOff ? 'Turn camera on' : 'Turn camera off'}
+                    disabled={busy || !audio.current}
+                    onPress={() => {
+                      const next = !cameraOff;
+                      audio.current?.getVideoTracks?.().forEach((t: any) => {
+                        t.enabled = !next;
+                      });
+                      setCameraOff(next);
+                    }}
+                  />
+                  <Button
+                    secondary
+                    title="Switch camera"
+                    disabled={busy || !audio.current || cameraOff}
+                    onPress={() => switchCamera(audio.current)}
+                  />
+                </>
+              )}
               <Button secondary title="End call" onPress={() => void end()} />
             </>
           )}
         </>
       )}
-      {remote && <CallAudio stream={remote} />}
+      {remote && !video && <CallAudio stream={remote} />}
     </View>
   );
 }

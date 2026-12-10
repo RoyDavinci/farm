@@ -106,6 +106,10 @@ model Booking {
   @@index([created_at(sort: Desc), id(sort: Desc)], map: "bookings_created_idx")
   @@index([reserved_until], map: "bookings_expiry_idx", where: raw("(status = ANY (ARRAY['ACCEPTED'::text, 'READY_FOR_PICKUP'::text]))"))
   @@index([seller_id], map: "bookings_seller_idx")
+  loyalty_bps             Int                  @default(0)
+  pay_by_week             Boolean              @default(false)
+  video_requested_at      DateTime?            @db.Timestamptz(6)
+  proof_video_url         String?
   @@map("bookings")
 }
 
@@ -206,6 +210,8 @@ model Delivery {
   @@index([status], map: "deliveries_open_idx", where: raw("(status = 'OPEN'::text)"))
   @@index([requested_driver_id, status], map: "deliveries_requested_driver_idx")
   @@index([trip_lead_id], map: "deliveries_trip_lead_idx", where: raw("(trip_lead_id IS NOT NULL)"))
+  share_ok                          Boolean               @default(false)
+  window_end                        DateTime?             @db.Timestamptz(6)
   @@map("deliveries")
 }
 
@@ -524,6 +530,13 @@ model Message {
   conversations   Conversation @relation(fields: [conversation_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   users           User         @relation(fields: [sender_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   warning         String?
+  kind            String       @default("text")
+  media_id        String?
+  media_url       String?
+  thumbnail_url   String?
+  media_type      String?
+  captured_live   Boolean?
+  media_removed_at DateTime?   @db.Timestamptz(6)
 
   @@index([conversation_id, created_at], map: "messages_conversation_idx")
   @@map("messages")
@@ -822,6 +835,9 @@ model Seller {
   fulfilment_orders        Int               @default(0)
 
   @@index([public_latitude, public_longitude], map: "seller_public_geo_idx")
+  loyalty_bps             Int                  @default(0)
+  loyalty_min_orders      Int                  @default(3)
+  weekly_report_on        DateTime?            @db.Date
   @@map("sellers")
 }
 
@@ -2039,16 +2055,18 @@ model ListingOffer {
 
 model VoiceCall {
   id              String        @id
-  conversation_id String        @unique(map: "voice_calls_active_conversation_idx", where: raw("(status = ANY (ARRAY['RINGING'::text, 'ACCEPTED'::text]))"))
+  conversation_id String?       @unique(map: "voice_calls_active_conversation_idx", where: raw("(status = ANY (ARRAY['RINGING'::text, 'ACCEPTED'::text]))"))
   caller_id       String
   callee_id       String
   status          String        @default("RINGING")
   created_at      DateTime      @default(now()) @db.Timestamptz(6)
   expires_at      DateTime      @default(dbgenerated("(now() + '00:02:00'::interval)")) @db.Timestamptz(6)
-  conversation    Conversation  @relation(fields: [conversation_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  conversation    Conversation? @relation(fields: [conversation_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   caller          User          @relation("voice_caller", fields: [caller_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   callee          User          @relation("voice_callee", fields: [callee_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   signals         VoiceSignal[]
+  delivery_id     String?
+  video           Boolean       @default(false)
 
   @@map("voice_calls")
 }
@@ -2632,6 +2650,14 @@ model ProductRequest {
   condition   String?
   /// How far the search went (km) to find sellers; null = nationwide.
   reach_km    Int?
+  photo_url        String?
+  bulk             Boolean   @default(false)
+  business_name    String?
+  extended_count   Int       @default(0)
+  closed_reason    String?
+  summary_at       DateTime? @db.Timestamptz(6)
+  expiry_warned_at DateTime? @db.Timestamptz(6)
+  keywords         String[]
 
   @@map("product_requests")
 }
@@ -2644,6 +2670,7 @@ model ProductRequestSeller {
   distance_km Float?
   /// Alerted later, when they listed a matching product.
   late        Boolean  @default(false)
+  nudged_at   DateTime? @db.Timestamptz(6)
 
   @@id([request_id, seller_id])
   @@map("product_request_sellers")
@@ -2658,6 +2685,10 @@ model ProductRequestOffer {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   price_kobo BigInt?
   quantity   Decimal?
+  counter_kobo   BigInt?
+  counter_status String?
+  ready_days     Int?
+  updated_at     DateTime @default(now()) @db.Timestamptz(6)
 
   @@unique([request_id, seller_id])
   @@map("product_request_offers")
@@ -2948,4 +2979,45 @@ model ShoppingList {
 
   @@index([user_id, updated_at(sort: Desc)], map: "shopping_lists_user_idx")
   @@map("shopping_lists")
+}
+
+/// Last "time to buy again?" reminder per buyer and product.
+model ReorderReminder {
+  buyer_id    String
+  listing_id  String
+  reminded_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@id([buyer_id, listing_id])
+  @@map("reorder_reminders")
+}
+
+/// Regular buyers a seller lets pay by the end of the week.
+model SellerTrustedBuyer {
+  seller_id  String
+  buyer_id   String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@id([seller_id, buyer_id])
+  @@map("seller_trusted_buyers")
+}
+
+/// Chat photos/videos the buyer saw before ordering, kept with the order.
+model BookingMedia {
+  booking_id String
+  message_id String
+
+  @@id([booking_id, message_id])
+  @@index([message_id], map: "booking_media_message_idx")
+  @@map("booking_media")
+}
+
+/// Categories a seller wants every buyer request for.
+model SellerRequestCategory {
+  seller_id  String
+  category   String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@id([seller_id, category])
+  @@index([category], map: "seller_request_categories_category_idx")
+  @@map("seller_request_categories")
 }

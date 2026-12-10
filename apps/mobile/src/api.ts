@@ -432,7 +432,7 @@ export async function uploadPhoto(
     file?: File;
   },
   /** Proof photos (deliveries, claims) are stored privately and shown through signed links. */
-  opts: { evidence?: boolean } = {},
+  opts: { evidence?: boolean; chat?: boolean } = {},
 ) {
   asset = await asJpeg(asset, 'photo.jpg');
   const form = new FormData();
@@ -446,7 +446,7 @@ export async function uploadPhoto(
       type: asset.mimeType || 'image/jpeg',
     } as any);
   const res = await authenticatedFetch(
-    opts.evidence ? '/media?purpose=evidence' : '/media',
+    opts.chat ? '/media?purpose=chat' : opts.evidence ? '/media?purpose=evidence' : '/media',
     { method: 'POST', body: form },
     true,
     uploadFetch,
@@ -486,12 +486,16 @@ export function liveUpdates(onSync: () => void) {
     socket?.close();
   };
 }
-export async function uploadStatusVideo(asset: {
-  uri: string;
-  mimeType?: string | null;
-  fileName?: string | null;
-  file?: File;
-}) {
+export async function uploadStatusVideo(
+  asset: {
+    uri: string;
+    mimeType?: string | null;
+    fileName?: string | null;
+    file?: File;
+  },
+  /** Chat videos are stored privately and shown through signed links. */
+  opts: { chat?: boolean } = {},
+) {
   const form = new FormData();
   if (Platform.OS === 'web')
     form.append(
@@ -506,7 +510,7 @@ export async function uploadStatusVideo(asset: {
       type: asset.mimeType || 'video/mp4',
     } as any);
   const response = await authenticatedFetch(
-    '/media/status-video',
+    opts.chat ? '/media/status-video?purpose=chat' : '/media/status-video',
     { method: 'POST', body: form },
     true,
     uploadFetch,

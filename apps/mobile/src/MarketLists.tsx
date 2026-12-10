@@ -20,7 +20,7 @@ export default function MarketLists({
   cartLines: any[];
   onAdded: () => void;
 }) {
-  const { busy, run } = useApp();
+  const { busy, run, openGroup } = useApp();
   const [lists, setLists] = useState<any[]>([]);
   const [saving, setSaving] = useState(false),
     [name, setName] = useState(''),
@@ -90,6 +90,21 @@ export default function MarketLists({
               <Icon name="x" size={18} color="#5b7769" />
             </Pressable>
           </View>
+          {l.items
+            .filter((i: any) => i.group_buy)
+            .map((i: any) => (
+              <Pressable
+                key={i.listing_id}
+                accessibilityRole="button"
+                onPress={() => openGroup(i.group_buy.id)}
+                style={styles.group}
+              >
+                <Icon name="users" size={16} color="#1a7f37" />
+                <Text style={styles.groupText}>
+                  Buy {i.title} with neighbours: save {i.group_buy.discount_bps / 100}%
+                </Text>
+              </Pressable>
+            ))}
           <View style={styles.days}>
             <Text style={styles.fine}>Remind me on</Text>
             {DAYS.map((d, i) => (
@@ -172,5 +187,14 @@ const styles = StyleSheet.create({
   },
   name: { fontSize: 15, fontWeight: '800', color: '#143022' },
   fine: { fontSize: 12.5, color: '#587667' },
+  group: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#eef8f1',
+    borderRadius: 10,
+    padding: 10,
+  },
+  groupText: { flex: 1, fontSize: 13, fontWeight: '700', color: '#1a7f37' },
   days: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
 });

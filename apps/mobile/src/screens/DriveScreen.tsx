@@ -389,6 +389,15 @@ export default function DriveScreen() {
                     <>
                       <Text style={s.bold}>Deliver to {d.buyer_name}</Text>
                       <Text style={s.body}>{d.dropoff_address}</Text>
+                      {!!d.window_end && (
+                        <Text style={s.bold}>
+                          Deliver by{' '}
+                          {new Date(d.window_end).toLocaleTimeString(undefined, {
+                            hour: 'numeric',
+                            minute: '2-digit',
+                          })}
+                        </Text>
+                      )}
                       <Pressable
                         onPress={() => directions(d.dropoff_latitude, d.dropoff_longitude)}
                       >

@@ -22,7 +22,7 @@ import { request } from '../request';
 import { WasPrice, WatchPrice } from '../Deals';
 import { GroupBuyForListing } from '../Offers';
 import { OfferOnListing } from '../ListingOffers';
-import { SellerTrust } from '../TrustPanels';
+import { ProtectionBadge, SellerTrust } from '../TrustPanels';
 import AllergenReport, { isFood } from '../AllergenReport';
 import { VerifiedBadge } from '../BusinessTools';
 import { placeLabel, ProductGrid } from '../DiscoveryPanel';
@@ -458,6 +458,7 @@ export default function ListingDetail({
       )}
       {problem}
       <Text style={s.fine}>{t('listing.noCharge')}</Text>
+      {!own && <ProtectionBadge compact />}
     </View>
   );
 

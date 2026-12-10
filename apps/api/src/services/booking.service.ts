@@ -6,6 +6,8 @@ import { listingAvailable as catalogueAvailable } from './retention.service.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Database, Query } from '../database/client.js';
+import { attachChatMedia } from './chat-media.service.js';
+import { endOfWeek, loyaltyFor, paysByWeek, withLoyalty } from './regulars.service.js';
 import { AppError, ensure } from '../lib/errors.js';
 import { normalPhone } from '../lib/sms.js';
 import { buyerRefund, voucherEligible } from './vouchers.service.js';
@@ -66,7 +68,7 @@ async function lowStockAlert(
 ) {
   for (const item of items) {
     const [v] = await q.query(
-      `SELECT v.stock,v.unit,l.title FROM listing_variants v JOIN listings l ON l.id=v.listing_id WHERE v.id=$1`,
+      `SELECT v.stock,v.unit,l.title FROM listing_variants v JOIN listings l ON l.id=v.listing_id WHERE v.id=$1 AND l.stock_mode<>'ALWAYS'`,
       [item.variant_id],
     );
     if (!v || v.stock + Number(item.quantity) <= LOW_STOCK || v.stock > LOW_STOCK) continue;
@@ -193,6 +195,8 @@ export async function expireReservations(db: Database, now = new Date()) {
 export async function readBookings(db: Database, u: any, bookingId?: string) {
   const rows = await db.query(
     `SELECT b.*,(SELECT lo.asking_kobo FROM listing_offers lo WHERE lo.id=b.listing_offer_id) AS offer_asking_kobo,EXISTS(SELECT 1 FROM ledger pl WHERE pl.account='escrow' AND pl.owner_id=b.id AND pl.amount_kobo>0) AS payment_recorded,(SELECT d.status FROM disputes d WHERE d.booking_id=b.id) AS dispute_status,
+       (SELECT json_agg(json_build_object('id',m.id,'media_url',m.media_url,'thumbnail_url',m.thumbnail_url,'media_type',m.media_type,'captured_live',m.captured_live,'created_at',m.created_at) ORDER BY m.created_at)
+          FROM booking_media bm JOIN messages m ON m.id=bm.message_id WHERE bm.booking_id=b.id AND m.media_id IS NOT NULL) AS chat_media,
        (SELECT json_agg(json_build_object('listing_id',bl.listing_id,'variant_id',bl.variant_id,'title',bl.title,'quantity',bl.quantity,'unit',bl.unit,'price_kobo',bl.price_kobo,'needed',bl.needed)) FROM booking_lines bl WHERE bl.booking_id=b.id) AS lines,
        (SELECT json_build_object('deliver_at',e.deliver_at,'dropoff_address',e.dropoff_address,'text',e.text) FROM errands e WHERE e.id=b.errand_id) AS errand,s.business_name,s.address,buyer.name AS buyer_name,
        CASE WHEN b.seller_id=$1 THEN (SELECT COUNT(*) FILTER (WHERE EXISTS(SELECT 1 FROM disputes x WHERE x.booking_id=r.id AND x.opened_by=b.buyer_id))::int
@@ -359,6 +363,13 @@ export function createBookingsService(deps: AppDeps) {
       quote = o.id;
     }
     if (agreed) price = agreed.price_kobo;
+    // Regulars' discount: on the normal price only (not quotes, agreed offers, deals or
+    // amount-to-spend orders).
+    const loyalty =
+      flexible || agreed || quote || (l.sale_until && new Date(l.sale_until) > new Date())
+        ? 0
+        : await loyaltyFor(q, u.id, l.seller_id);
+    price = withLoyalty(price, loyalty);
     // A deal has a set number of units at the deal price.
     if (l.sale_until && new Date(l.sale_until) > new Date() && l.deal_stock_left != null)
       ensure(
@@ -429,6 +440,9 @@ export function createBookingsService(deps: AppDeps) {
       [variant.id, variant.name, preorder, flexible ? d.amount_kobo : null, b.id],
     );
     b.requested_amount_kobo = flexible ? d.amount_kobo : null;
+    await q.query('UPDATE bookings SET loyalty_bps=$1 WHERE id=$2', [loyalty, b.id]);
+    await attachChatMedia(q, b);
+    b.loyalty_bps = loyalty;
     if (agreed) {
       await q.query('UPDATE bookings SET listing_offer_id=$1 WHERE id=$2', [agreed.id, b.id]);
       await q.query(
@@ -788,8 +802,13 @@ export function createBookingsService(deps: AppDeps) {
       const holdFrom = b.preorder
         ? Math.max(Date.now(), new Date(l.available_from).getTime())
         : Date.now();
-      await q.query('UPDATE bookings SET reserved_until=$1 WHERE id=$2', [
-        new Date(holdFrom + s2.reservation_hours * 3600000),
+      // Regulars the seller trusts can pay for the week's orders by Sunday night.
+      const weekly =
+        !b.preorder && !b.group_buy_id && (await paysByWeek(q, b.buyer_id, b.seller_id));
+      const holdUntil = new Date(holdFrom + s2.reservation_hours * 3600000);
+      await q.query('UPDATE bookings SET reserved_until=$1,pay_by_week=$2 WHERE id=$3', [
+        weekly && endOfWeek() > holdUntil ? endOfWeek() : holdUntil,
+        weekly,
         b.id,
       ]);
       // A shop with outlets says which one fulfils the order (stock and cut-off apply there).

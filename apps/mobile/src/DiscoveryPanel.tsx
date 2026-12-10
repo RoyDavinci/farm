@@ -93,7 +93,11 @@ export default function DiscoveryPanel({
   const pageTop = useRef<View>(null);
   // Opened from All Services at one part of Home: a panel (offers, group buy…) or the products.
   const [asked] = useState(() => takeSection('Market'));
-  const askedTool = (['errand', 'request', 'offers', 'groups'] as const).find((k) => k === asked);
+  // "request-bulk" (from the Business Hub) opens Request It with the bulk switch on.
+  const askedBulk = asked === 'request-bulk';
+  const askedTool = askedBulk
+    ? ('request' as const)
+    : (['errand', 'request', 'offers', 'groups'] as const).find((k) => k === asked);
   // Opened from a notification: bring the panel into view once the page has laid out.
   useEffect(() => {
     if (!initialTool && !askedTool) return;
@@ -983,7 +987,7 @@ export default function DiscoveryPanel({
       )}
       {page === 'request' && (
         <>
-          <RequestForm />
+          <RequestForm initialBulk={askedBulk} />
           <Text style={s.sectionTitle} accessibilityRole="header">
             Your requests and quotes
           </Text>

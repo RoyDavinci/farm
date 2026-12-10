@@ -2932,6 +2932,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/bookings/{id}/video': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['regulars.sendVideo'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/bookings/{id}/video-request': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['regulars.requestVideo'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/bookings/accept': {
     parameters: {
       query?: never;
@@ -3390,6 +3422,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['deliveries.performDeliveryAction'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/deliveries/{id}/call': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['voice.activeDelivery'];
+    put?: never;
+    post: operations['voice.startDelivery'];
     delete?: never;
     options?: never;
     head?: never;
@@ -4430,6 +4478,22 @@ export interface paths {
     get?: never;
     put: operations['catalogue.setStockMode'];
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/listings/suggest': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['regulars.suggestListing'];
     delete?: never;
     options?: never;
     head?: never;
@@ -5860,6 +5924,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/product-requests/{id}/counter-answer': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['deals.answerCounter'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/product-requests/{id}/extend': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['deals.extendRequest'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/product-requests/{id}/offer': {
     parameters: {
       query?: never;
@@ -5870,6 +5966,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['deals.offer'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/product-requests/{id}/offers/{offerId}/counter': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['deals.counter'];
     delete?: never;
     options?: never;
     head?: never;
@@ -6308,6 +6420,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/sellers/{id}/perks': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['regulars.myPerks'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/sellers/{id}/public-profile': {
     parameters: {
       query?: never;
@@ -6548,6 +6676,22 @@ export interface paths {
     patch: operations['geography.updateSellerLocation'];
     trace?: never;
   };
+  '/v1/sellers/me/loyalty': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['regulars.saveLoyalty'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/sellers/me/market-insights': {
     parameters: {
       query?: never;
@@ -6644,6 +6788,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/sellers/me/regulars': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['regulars.listRegulars'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/sellers/me/regulars/{buyerId}/weekly': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['regulars.trustBuyer'];
+    post?: never;
+    delete: operations['regulars.untrustBuyer'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/sellers/me/request-categories': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['deals.requestCategories'];
+    put: operations['deals.setRequestCategories'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/sellers/me/team': {
     parameters: {
       query?: never;
@@ -6719,6 +6911,22 @@ export interface paths {
     put?: never;
     post?: never;
     delete: operations['partner.deleteWebhook'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/sellers/me/weekly-report': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['regulars.weeklyReport'];
+    put?: never;
+    post?: never;
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -15425,6 +15633,15 @@ export interface operations {
             fare_kobo: number;
             vehicle_name: string;
             vehicle_type: string;
+            shared:
+              | ({
+                  trip_id: string;
+                  fare_kobo: number;
+                  saving_kobo: number;
+                } & {
+                  [key: string]: unknown;
+                })
+              | null;
           } & {
             [key: string]: unknown;
           };
@@ -15835,6 +16052,74 @@ export interface operations {
         content: {
           'application/json': {
             id: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'regulars.sendVideo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uri */
+          video_url: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+            proof_video_url: string;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'regulars.requestVideo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          } & {
+            [key: string]: unknown;
           };
         };
       };
@@ -16888,6 +17173,7 @@ export interface operations {
             callee_id: string;
             status: string;
             expires_at: string;
+            video: boolean;
           } | null;
         };
       };
@@ -16952,6 +17238,13 @@ export interface operations {
               id: string;
               sender_id: string;
               warning?: string | null;
+              /** @enum {string} */
+              kind: 'text' | 'media' | 'media_request';
+              media_url: string | null;
+              thumbnail_url: string | null;
+              media_type: ('IMAGE' | 'VIDEO') | null;
+              captured_live: boolean | null;
+              media_removed_at: string | null;
             } & {
               [key: string]: unknown;
             })[];
@@ -16975,11 +17268,26 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: {
+    requestBody: {
       content: {
-        'application/json': {
-          [key: string]: unknown;
-        };
+        'application/json':
+          | {
+              body: string;
+            }
+          | {
+              /** Format: uri */
+              media_url: string;
+              /** @default false */
+              captured_live?: boolean;
+              /** @default  */
+              body?: string;
+            }
+          | {
+              /** @enum {string} */
+              request: 'photo' | 'video';
+              /** @default  */
+              body?: string;
+            };
       };
     };
     responses: {
@@ -16991,6 +17299,12 @@ export interface operations {
         content: {
           'application/json': {
             warning?: string | null;
+            /** @enum {string} */
+            kind: 'text' | 'media' | 'media_request';
+            media_url: string | null;
+            thumbnail_url: string | null;
+            media_type: ('IMAGE' | 'VIDEO') | null;
+            captured_live: boolean | null;
             body: string;
             conversation_id: string;
             created_at: string;
@@ -17108,6 +17422,70 @@ export interface operations {
             vehicle_type: string;
           } & {
             [key: string]: unknown;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'voice.activeDelivery': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            caller_id: string;
+            callee_id: string;
+            status: string;
+            expires_at: string;
+            video: boolean;
+          } | null;
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'voice.startDelivery': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          video?: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            video: boolean;
           };
         };
       };
@@ -20158,6 +20536,46 @@ export interface operations {
             /** @enum {string} */
             stock_mode: 'ALWAYS' | 'COUNTED';
             stock: number;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'regulars.suggestListing': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uri */
+          image_url?: string;
+          title?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            title: string | null;
+            category: string | null;
+            unit: string | null;
+            description: string | null;
+            price_kobo: number | null;
+            price_range_kobo: number[] | null;
+            similar_count: number;
+            from_photo: boolean;
+          } & {
+            [key: string]: unknown;
           };
         };
       };
@@ -24364,6 +24782,71 @@ export interface operations {
       default: components['responses']['Error'];
     };
   };
+  'deals.answerCounter': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            ok: true;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'deals.extendRequest': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            ok: true;
+            expires_at: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
   'deals.offer': {
     parameters: {
       query?: never;
@@ -24395,6 +24878,39 @@ export interface operations {
       default: components['responses']['Error'];
     };
   };
+  'deals.counter': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        offerId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            ok: true;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
   'deals.myRequests': {
     parameters: {
       query?: never;
@@ -24415,6 +24931,13 @@ export interface operations {
             text: string;
             /** @enum {string} */
             status: 'OPEN' | 'CLOSED';
+            closed_reason: ('BOUGHT_HERE' | 'ELSEWHERE' | 'NOT_NEEDED') | null;
+            photo_url: string | null;
+            bulk: boolean;
+            business_name: string | null;
+            extended_count: number;
+            can_extend: boolean;
+            expires_at: string;
             sellers_alerted: number;
             offers: ({
               id: string;
@@ -24422,6 +24945,18 @@ export interface operations {
               title: string;
               price_kobo: number;
               business_name: string;
+              verified: boolean;
+              rating: number | null;
+              reviews: number;
+              distance_km: number | null;
+              units: number;
+              goods_kobo: number;
+              delivery_estimate_kobo: number | null;
+              total_kobo: number;
+              best_value: boolean;
+              counter_kobo: number | null;
+              counter_status: ('PENDING' | 'ACCEPTED' | 'DECLINED') | null;
+              ready_days: number | null;
             } & {
               [key: string]: unknown;
             })[];
@@ -25496,6 +26031,37 @@ export interface operations {
       default: components['responses']['Error'];
     };
   };
+  'regulars.myPerks': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            orders: number;
+            loyalty_percent: number;
+            loyalty_min_orders: number;
+            discount_percent: number;
+            pays_weekly: boolean;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
   'market-operations.publicProfile': {
     parameters: {
       query?: never;
@@ -26185,6 +26751,40 @@ export interface operations {
       default: components['responses']['Error'];
     };
   };
+  'regulars.saveLoyalty': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          percent: number;
+          min_orders: number;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+            loyalty_percent: number;
+            loyalty_min_orders: number;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
   'growth.marketInsights': {
     parameters: {
       query?: never;
@@ -26375,6 +26975,17 @@ export interface operations {
             area: string | null;
             distance_km: number | null;
             offered_listing_id: string | null;
+            offer_id: string | null;
+            details: string | null;
+            condition: string | null;
+            photo_url: string | null;
+            bulk: boolean;
+            business_name: string | null;
+            quoted_price_kobo: number | null;
+            counter_kobo: number | null;
+            counter_status: ('PENDING' | 'ACCEPTED' | 'DECLINED') | null;
+            other_quotes: number;
+            lowest_other_kobo: number | null;
           } & {
             [key: string]: unknown;
           })[];
@@ -26416,6 +27027,156 @@ export interface operations {
           } & {
             [key: string]: unknown;
           })[];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'regulars.listRegulars': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            loyalty_percent: number;
+            loyalty_min_orders: number;
+            buyers: ({
+              buyer_id: string;
+              name: string;
+              orders: number;
+              spent_kobo: number;
+              pays_weekly: boolean;
+              gets_discount: boolean;
+            } & {
+              [key: string]: unknown;
+            })[];
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'regulars.trustBuyer': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        buyerId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+            pays_weekly: boolean;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'regulars.untrustBuyer': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        buyerId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+            pays_weekly: boolean;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'deals.requestCategories': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            categories: string[];
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'deals.setRequestCategories': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            categories: string[];
+          };
         };
       };
       default: components['responses']['Error'];
@@ -26677,6 +27438,45 @@ export interface operations {
         content: {
           'application/json': {
             ok: boolean;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'regulars.weeklyReport': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            orders: number;
+            earned_kobo: number;
+            buyers: number;
+            top_products: ({
+              title: string;
+              orders: number;
+            } & {
+              [key: string]: unknown;
+            })[];
+            running_low: ({
+              title: string;
+              stock: number;
+            } & {
+              [key: string]: unknown;
+            })[];
+          } & {
+            [key: string]: unknown;
           };
         };
       };

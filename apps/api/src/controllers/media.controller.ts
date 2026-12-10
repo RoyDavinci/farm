@@ -26,11 +26,14 @@ export function createMediaController(deps: AppDeps) {
   const video = createStatusVideoService(deps);
   const uploadVideo: RequestHandler[] = [
     async (req, res, next) => {
-      const [seller] = await deps.db.query(
-        "SELECT user_id FROM sellers WHERE user_id=$1 AND status='APPROVED'",
-        [res.locals.user.id],
-      );
-      ensure(seller, 403, 'SELLER_NOT_APPROVED', 'Approved sellers only.');
+      // Chat videos (buyers and sellers) are allowed to anyone signed in.
+      if (String(req.query?.purpose) !== 'chat') {
+        const [seller] = await deps.db.query(
+          "SELECT user_id FROM sellers WHERE user_id=$1 AND status='APPROVED'",
+          [res.locals.user.id],
+        );
+        ensure(seller, 403, 'SELLER_NOT_APPROVED', 'Approved sellers only.');
+      }
       ensure(
         processingVideos < 2,
         429,

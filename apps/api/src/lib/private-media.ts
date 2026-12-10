@@ -3,7 +3,7 @@ import type { RequestHandler } from 'express';
 import type { Config } from '../config/index.js';
 
 /**
- * Evidence photos (delivery proof, shipping proof, claims) are private. Records keep a plain
+ * Evidence photos (delivery proof, shipping proof, claims) and chat photos/videos are private. Records keep a plain
  * address, `<api>/media/private/<id>.webp`, that opens nothing by itself. The API only ever
  * returns a record to the people allowed to see it, so whenever a response carries such an
  * address, it is replaced with a link signed for ten minutes.
@@ -21,7 +21,7 @@ export function signPrivateMedia(c: Config, text: string) {
   const escaped = prefix.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
   return text.replace(
     new RegExp(
-      `${escaped}([a-f0-9-]{36}(?:-thumb)?\\.webp)(\\?expires=\\d+&sig=[a-f0-9]{64})?`,
+      `${escaped}([a-f0-9-]{36}(?:-thumb\\.webp|\\.webp|\\.mp4))(\\?expires=\\d+&sig=[a-f0-9]{64})?`,
       'g',
     ),
     (_m, file: string) => `${prefix}${file}?expires=${expires}&sig=${sign(c, file, expires)}`,

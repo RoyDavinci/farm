@@ -1,5 +1,6 @@
 import { regionInput } from '../src/services/regions.service.js';
 import { voiceSignalInput } from '../src/services/voice.service.js';
+import { chatMessageInput } from '../src/services/chat-media.service.js';
 import { parcelInput, parcelQuoteInput } from '../src/services/parcels.service.js';
 import { returnJourneyInput } from '../src/services/returns-operations.service.js';
 import { discoveryPreferenceInput } from '../src/services/discovery-operations.service.js';
@@ -38,6 +39,7 @@ import { resolveDisputeInput } from '../src/validators/support.validators.js';
 import { checkoutInput } from '../src/services/checkout.service.js';
 import { payBookingsInput } from '../src/services/booking.service.js';
 import { openingHoursInput } from '../src/services/communications.service.js';
+import { loyaltyInput, suggestInput, videoInput } from '../src/services/regulars.service.js';
 import {
   shoppingListInput,
   shoppingListUpdateInput,
@@ -165,6 +167,9 @@ const bodies: Record<string, Record<string, unknown>> = {
   'bookings.payBookings': json(payBookingsInput),
   'bookings.acceptBookings': json(payBookingsInput),
   'communications.saveOpeningHours': json(openingHoursInput),
+  'regulars.saveLoyalty': json(loyaltyInput),
+  'regulars.sendVideo': json(videoInput),
+  'regulars.suggestListing': json(suggestInput),
   'shopping-lists.createList': json(shoppingListInput),
   'shopping-lists.updateList': json(shoppingListUpdateInput),
   'cart.addToCart': json(cartAddInput),
@@ -220,6 +225,8 @@ const bodies: Record<string, Record<string, unknown>> = {
   'parcels.create': json(parcelInput),
   'parcels.quote': json(parcelQuoteInput),
   'voice.signal': json(voiceSignalInput),
+  'voice.startDelivery': json(z.object({ video: z.boolean().optional() })),
+  'communications.sendMessage': json(chatMessageInput),
   'regions.saveRegion': json(regionInput),
   'shopping.create': json(shoppingInput),
   'local-status.publish': json(publishStatusInput),

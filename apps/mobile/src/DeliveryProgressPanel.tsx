@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { useApp } from './AppContext';
 import { request } from './request';
+import VoiceCallPanel from './VoiceCallPanel';
+import { featureOn } from './features';
 import { Button, Field, Chip, s } from './ui';
 export default function DeliveryProgressPanel({
   delivery,
@@ -10,7 +12,7 @@ export default function DeliveryProgressPanel({
   delivery: any;
   isDriver?: boolean;
 }) {
-  const { me: user, run, busy } = useApp();
+  const { me: user, run, busy, settings } = useApp();
   const [data, setData] = useState<any>(null),
     [error, setError] = useState(''),
     [scheduled, setScheduled] = useState(''),
@@ -39,11 +41,36 @@ export default function DeliveryProgressPanel({
     <View style={s.locationBox}>
       <Text style={s.bold}>Delivery progress</Text>
       {!!error && <Text style={s.fine}>{error}</Text>}
+      {!!user &&
+        !!delivery.driver_id &&
+        ['ASSIGNED', 'PICKED_UP'].includes(delivery.status) &&
+        (buyer || isDriver) &&
+        featureOn(settings, 'voice') && (
+          <VoiceCallPanel deliveryId={delivery.id} userId={user.id} isRider={isDriver} />
+        )}
       {data && (
         <>
           <Text style={s.body}>{data.stage.toLowerCase().replaceAll('_', ' ')}</Text>
-          {data.scheduled_at && (
+          {data.scheduled_at && !data.window_end && (
             <Text style={s.small}>Scheduled: {new Date(data.scheduled_at).toLocaleString()}</Text>
+          )}
+          {!!data.window_end && (
+            <Text style={s.small}>
+              Deliver between{' '}
+              {new Date(new Date(data.scheduled_at).getTime() + 30 * 60000).toLocaleString(
+                undefined,
+                {
+                  weekday: 'short',
+                  hour: 'numeric',
+                  minute: '2-digit',
+                },
+              )}{' '}
+              and{' '}
+              {new Date(data.window_end).toLocaleTimeString(undefined, {
+                hour: 'numeric',
+                minute: '2-digit',
+              })}
+            </Text>
           )}
           {data.milestones.map((m: any) => (
             <Text key={m.stage} style={s.fine}>

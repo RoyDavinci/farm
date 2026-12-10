@@ -7,17 +7,24 @@ import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { ensure, AppError } from '../lib/errors.js';
 import { storage } from '../lib/storage.js';
+import { guessLimit, recordGuess } from '../lib/guess-limit.js';
+import { privateMediaPrefix } from '../lib/private-media.js';
 import type { AppDeps } from '../types/deps.js';
 import type { RequestInput } from '../lib/http.js';
 const exec = promisify(execFile);
 export function createStatusVideoService({ db, config }: AppDeps) {
   const store = storage(config);
   async function uploadVideo(user: any, input: RequestInput) {
-    const [seller] = await db.query(
-      "SELECT user_id FROM sellers WHERE user_id=$1 AND status='APPROVED'",
-      [user.id],
-    );
-    ensure(seller, 403, 'SELLER_NOT_APPROVED', 'Approved sellers only.');
+    // Chat videos: any signed-in user, kept privately (signed links only).
+    const chat = String(input.query?.purpose) === 'chat';
+    if (chat) await guessLimit(db, user.id, 'chat_media', 60, 30);
+    else {
+      const [seller] = await db.query(
+        "SELECT user_id FROM sellers WHERE user_id=$1 AND status='APPROVED'",
+        [user.id],
+      );
+      ensure(seller, 403, 'SELLER_NOT_APPROVED', 'Approved sellers only.');
+    }
     ensure(
       input.file,
       400,
@@ -38,8 +45,8 @@ export function createStatusVideoService({ db, config }: AppDeps) {
     let uploaded = false,
       posterStored = false;
     const id = randomUUID(),
-      key = `statuses/${user.id}/${id}.mp4`,
-      posterKey = `statuses/${user.id}/${id}-thumb.webp`;
+      key = `${chat ? 'chat' : 'statuses'}/${user.id}/${id}.mp4`,
+      posterKey = `${chat ? 'chat' : 'statuses'}/${user.id}/${id}-thumb.webp`;
     try {
       const source = join(dir, 'source'),
         output = join(dir, 'output.mp4'),
@@ -195,7 +202,7 @@ export function createStatusVideoService({ db, config }: AppDeps) {
         'VIDEO_OUTPUT_LIMIT',
         'The processed video is too large. Choose a shorter clip.',
       );
-      await store.put(key, await readFile(output), 'video/mp4');
+      await store.put(key, await readFile(output), 'video/mp4', chat);
       uploaded = true;
       await store.put(
         posterKey,
@@ -203,21 +210,25 @@ export function createStatusVideoService({ db, config }: AppDeps) {
           .webp({ quality: 75 })
           .toBuffer(),
         'image/webp',
+        chat,
       );
       posterStored = true;
-      const root = config.publicApiUrl.replace(/\/$/, ''),
-        url = `${root}/media/${id}.mp4`,
-        thumbnail_url = `${root}/media/${id}-thumb.webp`;
+      const root = chat
+          ? privateMediaPrefix(config).replace(/\/$/, '')
+          : `${config.publicApiUrl.replace(/\/$/, '')}/media`,
+        url = `${root}/${id}.mp4`,
+        thumbnail_url = `${root}/${id}-thumb.webp`;
       await db.query(
-        "INSERT INTO media(id,owner_id,url,thumbnail_url,storage_provider,storage_key,thumbnail_key,media_type,duration_seconds) VALUES($1,$2,$3,$4,$5,$6,$7,'VIDEO',$8)",
-        [id, user.id, url, thumbnail_url, store.provider(), key, posterKey, duration],
+        "INSERT INTO media(id,owner_id,url,thumbnail_url,storage_provider,storage_key,thumbnail_key,media_type,duration_seconds,private) VALUES($1,$2,$3,$4,$5,$6,$7,'VIDEO',$8,$9)",
+        [id, user.id, url, thumbnail_url, store.provider(chat), key, posterKey, duration, chat],
       );
+      if (chat) await recordGuess(db, user.id, 'chat_media');
       uploaded = false;
       posterStored = false;
       return { id, url, thumbnail_url, media_type: 'VIDEO', duration_seconds: duration };
     } finally {
-      if (uploaded) await store.remove(key).catch(() => {});
-      if (posterStored) await store.remove(posterKey).catch(() => {});
+      if (uploaded) await store.remove(key, chat).catch(() => {});
+      if (posterStored) await store.remove(posterKey, chat).catch(() => {});
       await rm(dir, { recursive: true, force: true });
     }
   }

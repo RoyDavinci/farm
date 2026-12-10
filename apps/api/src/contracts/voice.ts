@@ -22,9 +22,21 @@ export const voiceResponses: Record<string, z.ZodType> = {
       callee_id: z.string(),
       status: z.string(),
       expires_at: z.string(),
+      video: z.boolean(),
     })
     .nullable(),
   'voice.start': z.object({ id: z.string() }),
+  'voice.activeDelivery': z
+    .object({
+      id: z.string(),
+      caller_id: z.string(),
+      callee_id: z.string(),
+      status: z.string(),
+      expires_at: z.string(),
+      video: z.boolean(),
+    })
+    .nullable(),
+  'voice.startDelivery': z.object({ id: z.string(), video: z.boolean() }),
   'voice.action': ok,
   'voice.signal': ok,
   'voice.signals': z.object({

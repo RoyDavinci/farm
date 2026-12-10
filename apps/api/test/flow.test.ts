@@ -16,14 +16,21 @@ import { config } from '../src/config/index.js';
 import { connect, type Database } from '../src/database/client.js';
 import { expireReservations } from '../src/services/booking.service.js';
 import { payReminders } from '../src/services/pay-reminders.service.js';
+import {
+  endOfWeek,
+  reorderReminders,
+  setListingAiClient,
+  weeklyShopReports,
+} from '../src/services/regulars.service.js';
 import { shoppingListReminders } from '../src/services/shopping-lists.service.js';
 import { openNow } from '../src/services/communications.service.js';
+import { chatMediaCleanup } from '../src/services/chat-media.service.js';
 import { recoverFunding } from '../src/services/funding-recovery.service.js';
 import { deliverPush } from '../src/services/push.service.js';
 import { deliverPartnerWebhooks } from '../src/services/partner.service.js';
 import { clearMarketCache, plannerReminders } from '../src/services/planner-wizard.service.js';
 import { pickPhoto, refreshFulfilment } from '../src/services/catalogue-products.service.js';
-import { dealsSweep } from '../src/services/deals.service.js';
+import { dealsSweep, requestReminders } from '../src/services/deals.service.js';
 import { currentStep, totpCode } from '../src/lib/totp.js';
 /**
  * Every JSON response is recorded and checked against the published response schemas by the
@@ -1629,6 +1636,50 @@ describe('delivery network', () => {
     expect(quote.status).toBe(200);
     return { b, quote: quote.body };
   }
+  it('lets the rider and the buyer video call only while the order is on its way', async () => {
+    const { b, quote } = await readyForDelivery();
+    const d = (
+      await call('buyer', 'post', `/bookings/${b}/delivery`, {
+        vehicle_type: 'motorcycle',
+        dropoff: drop,
+        dropoff_address: '14 Allen Avenue, Ikeja, Lagos',
+        expected_fare_kobo: quote.fare_kobo,
+      })
+    ).body;
+    // Not before a rider has it.
+    expect((await call('buyer', 'post', `/deliveries/${d.id}/call`, {})).status).toBe(404);
+    await db.query("UPDATE deliveries SET status='ASSIGNED',driver_id='other' WHERE id=$1", [d.id]);
+    // Nobody else can call or see it.
+    expect((await call('seller', 'post', `/deliveries/${d.id}/call`, {})).status).toBe(404);
+    const started = await call('other', 'post', `/deliveries/${d.id}/call`, { video: true });
+    expect(started.status).toBe(200);
+    expect(started.body.video).toBe(true);
+    expect((await call('buyer', 'post', `/deliveries/${d.id}/call`, {})).body.error.code).toBe(
+      'CALL_ACTIVE',
+    );
+    const ringing = (await call('buyer', 'get', `/deliveries/${d.id}/call`)).body;
+    expect(ringing).toMatchObject({ id: started.body.id, caller_id: 'other', video: true });
+    const [n] = await db.query(
+      "SELECT title,link FROM notifications WHERE user_id='buyer' ORDER BY created_at DESC LIMIT 1",
+    );
+    expect(n.title).toContain('video call from your rider');
+    expect(n.link).toBe(`booking:${b}`);
+    expect(
+      (await call('buyer', 'post', `/voice/${started.body.id}/action`, { action: 'accept' }))
+        .status,
+    ).toBe(200);
+    expect(
+      (
+        await call('buyer', 'post', `/voice/${started.body.id}/signals`, {
+          kind: 'ice',
+          payload: { candidate: 'candidate:3 1 udp 1 203.0.113.9 3478 typ relay', sdpMid: '0' },
+        })
+      ).status,
+    ).toBe(200);
+    // Once delivered, the call is no longer reachable.
+    await db.query("UPDATE deliveries SET status='DELIVERED' WHERE id=$1", [d.id]);
+    expect((await call('buyer', 'get', `/voice/${started.body.id}/signals`)).status).toBe(404);
+  });
   it('opens a chosen rider’s delivery to others when they decline or don’t answer', async () => {
     const { b, quote } = await readyForDelivery();
     // A second approved rider nearby.
@@ -2472,6 +2523,104 @@ describe('rider and call privacy', () => {
     return (await call('buyer', 'post', '/conversations', { listing_id: listing })).body
       .id as string;
   }
+  it('sends private chat photos, asks for videos, keeps them with the order and limits them', async () => {
+    const id = await convo();
+    const png = await sharp({ create: { width: 40, height: 40, channels: 3, background: '#3a3' } })
+      .png()
+      .toBuffer();
+    const upload = async (who: string) =>
+      (
+        await request(app)
+          .post('/v1/media?purpose=chat')
+          .set('Authorization', `Bearer token-${who}`)
+          .attach('image', png, { filename: 'p.png', contentType: 'image/png' })
+      ).body;
+    // The buyer asks; the seller is told.
+    const ask = await call('buyer', 'post', `/conversations/${id}/messages`, { request: 'video' });
+    expect(ask.status).toBe(200);
+    expect(ask.body).toMatchObject({
+      kind: 'media_request',
+      body: 'Please send me a video of it.',
+    });
+    const [n] = await db.query(
+      "SELECT title FROM notifications WHERE user_id='seller' ORDER BY created_at DESC LIMIT 1",
+    );
+    expect(n.title).toBe('Asked for a video');
+    // The seller sends a photo taken just now; it is private with a signed link.
+    const photo = await upload('seller');
+    expect(photo.url).toContain('/media/private/');
+    const sent = await call('seller', 'post', `/conversations/${id}/messages`, {
+      media_url: photo.url,
+      captured_live: true,
+    });
+    expect(sent.status).toBe(200);
+    expect(sent.body).toMatchObject({ kind: 'media', media_type: 'IMAGE', captured_live: true });
+    expect(sent.body.media_url).toMatch(/\?expires=\d+&sig=/);
+    const list = (await call('buyer', 'get', `/conversations/${id}/messages`)).body.messages;
+    expect(list.at(-1).media_url).toMatch(/\?expires=\d+&sig=/);
+    expect((await call('buyer', 'get', '/conversations')).body[0].last_message).toBe('📷 Photo');
+    // Someone else's upload can't be sent.
+    const theirs = await upload('other');
+    expect(
+      (await call('seller', 'post', `/conversations/${id}/messages`, { media_url: theirs.url }))
+        .body.error.code,
+    ).toBe('INVALID_MEDIA');
+    // The buyer can report it.
+    expect(
+      (
+        await call('buyer', 'post', '/reports', {
+          subject_type: 'message',
+          subject_id: sent.body.id,
+          reason: 'Not the real product',
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await call('seller', 'post', '/reports', {
+          subject_type: 'message',
+          subject_id: sent.body.id,
+          reason: 'My own message',
+        })
+      ).status,
+    ).toBe(404);
+    // Ordering keeps it with the order.
+    const [l] = await db.query('SELECT listing_id FROM conversations WHERE id=$1', [id]);
+    const b = await book(l.listing_id);
+    const order = (await call('buyer', 'get', `/bookings/${b}`)).body;
+    expect(order.chat_media).toHaveLength(1);
+    expect(order.chat_media[0].captured_live).toBe(true);
+    // 30 in 30 minutes, then a pause.
+    const [media] = await db.query('SELECT id,url FROM media WHERE id=$1', [photo.id]);
+    for (let i = 0; i < 29; i++)
+      await db.query(
+        "INSERT INTO messages(id,conversation_id,sender_id,body,kind,media_id,media_url,media_type) VALUES($1,$2,'seller','', 'media',$3,$4,'IMAGE')",
+        [randomUUID(), id, media.id, media.url],
+      );
+    expect(
+      (await call('seller', 'post', `/conversations/${id}/messages`, { media_url: photo.url })).body
+        .error.code,
+    ).toBe('CHAT_MEDIA_LIMIT');
+    // After 90 days, media not kept with an order is deleted.
+    const lone = await upload('buyer');
+    const kept = await call('buyer', 'post', `/conversations/${id}/messages`, {
+      media_url: lone.url,
+    });
+    await db.query(
+      "UPDATE messages SET created_at=now()-interval '91 days' WHERE conversation_id=$1 AND kind='media'",
+      [id],
+    );
+    await chatMediaCleanup(db, c);
+    const [gone] = await db.query('SELECT media_url,media_removed_at FROM messages WHERE id=$1', [
+      kept.body.id,
+    ]);
+    expect(gone.media_url).toBeNull();
+    expect(gone.media_removed_at).toBeTruthy();
+    expect(await db.query('SELECT 1 FROM media WHERE id=$1', [lone.id])).toHaveLength(0);
+    // The one kept with the order stays.
+    const [stays] = await db.query('SELECT media_url FROM messages WHERE id=$1', [sent.body.id]);
+    expect(stays.media_url).toBeTruthy();
+  });
   it('keeps voice calls off outside demo mode until a TURN relay is configured', async () => {
     const id = await convo();
     const live = createApp(db, {
@@ -2866,6 +3015,232 @@ describe('cart', () => {
     // Sunday night bar, 18:00–02:00: still open at 01:00 Monday.
     const mon1am = new Date('2026-12-07T00:00:00Z');
     expect(openNow({ days: [0], open: '18:00', close: '02:00' }, mon1am)).toBe(true);
+  });
+  it('gives regulars the seller’s discount, and lets trusted ones pay by Sunday', async () => {
+    const tomatoes = await setup(20);
+    expect(
+      (await call('seller', 'put', '/sellers/me/loyalty', { percent: 10, min_orders: 2 })).status,
+    ).toBe(200);
+    // Not a regular yet: full price, and the seller can't let them pay weekly.
+    const first = await book(tomatoes, 'buyer', 1);
+    expect((await call('buyer', 'get', `/bookings/${first}`)).body.total_kobo).toBe(100000);
+    expect((await call('seller', 'put', '/sellers/me/regulars/buyer/weekly')).status).toBe(409);
+    const second = await book(tomatoes, 'buyer', 1);
+    await db.query("UPDATE bookings SET status='COMPLETED' WHERE id=ANY($1)", [[first, second]]);
+    const regulars = (await call('seller', 'get', '/sellers/me/regulars')).body;
+    expect(regulars.buyers[0]).toMatchObject({ buyer_id: 'buyer', orders: 2, gets_discount: true });
+    const sellerId = (await db.query('SELECT user_id FROM sellers'))[0].user_id;
+    expect((await call('buyer', 'get', `/sellers/${sellerId}/perks`)).body).toMatchObject({
+      orders: 2,
+      discount_percent: 10,
+      pays_weekly: false,
+    });
+    const third = await book(tomatoes, 'buyer', 2);
+    expect((await call('buyer', 'get', `/bookings/${third}`)).body).toMatchObject({
+      total_kobo: 180000,
+      loyalty_bps: 1000,
+    });
+    // Trusted to pay weekly: an accepted order is held until Sunday night.
+    expect((await call('seller', 'put', '/sellers/me/regulars/buyer/weekly')).status).toBe(200);
+    await db.query('UPDATE settings SET reservation_hours=2');
+    expect((await call('seller', 'post', `/bookings/${third}/accept`)).status).toBe(200);
+    const held = (await call('buyer', 'get', `/bookings/${third}`)).body;
+    expect(held.pay_by_week).toBe(true);
+    expect(new Date(held.reserved_until).toISOString()).toBe(endOfWeek().toISOString());
+    expect((await call('seller', 'delete', '/sellers/me/regulars/buyer/weekly')).status).toBe(200);
+  });
+  it('works out the end of the week as Sunday 11pm in Lagos, at least a day away', () => {
+    // Wednesday → that Sunday; Sunday afternoon → the next Sunday.
+    expect(endOfWeek(new Date('2026-12-09T10:00:00Z')).toISOString()).toBe(
+      '2026-12-13T22:00:00.000Z',
+    );
+    expect(endOfWeek(new Date('2026-12-13T15:00:00Z')).toISOString()).toBe(
+      '2026-12-20T22:00:00.000Z',
+    );
+  });
+  it('lets a buyer ask to see the goods on video before paying', async () => {
+    const tomatoes = await setup(10);
+    const b = await book(tomatoes, 'buyer', 1);
+    expect((await call('seller', 'post', `/bookings/${b}/video-request`)).status).toBe(404);
+    expect((await call('buyer', 'post', `/bookings/${b}/video-request`)).status).toBe(200);
+    expect((await call('buyer', 'post', `/bookings/${b}/video-request`)).status).toBe(409);
+    const asked = await db.query("SELECT title FROM notifications WHERE user_id='seller'");
+    expect(asked.some((n: any) => n.title === 'Buyer wants to see it first')).toBe(true);
+    // Only a video the seller uploaded counts.
+    const url = `http://localhost/media/${randomUUID()}.mp4`;
+    expect((await call('seller', 'post', `/bookings/${b}/video`, { video_url: url })).status).toBe(
+      400,
+    );
+    await db.query(
+      "INSERT INTO media(id,owner_id,url,thumbnail_url,media_type,duration_seconds) VALUES($1,'seller',$2,$2,'VIDEO',8)",
+      [randomUUID(), url],
+    );
+    expect((await call('seller', 'post', `/bookings/${b}/video`, { video_url: url })).status).toBe(
+      200,
+    );
+    expect((await call('buyer', 'get', `/bookings/${b}`)).body.proof_video_url).toBe(url);
+  });
+  it('reminds a buyer to reorder once their usual gap has passed', async () => {
+    const tomatoes = await setup(20);
+    const ids = [];
+    for (let i = 0; i < 3; i++) ids.push(await book(tomatoes, 'buyer', 1));
+    // Ordered 21, 14 and 7 days ago: a weekly habit, so it's due now.
+    for (const [i, id] of ids.entries())
+      await db.query(
+        `UPDATE bookings SET status='COMPLETED',created_at=now()-($1::int*interval '1 day') WHERE id=$2`,
+        [21 - i * 7, id],
+      );
+    await reorderReminders(db);
+    await reorderReminders(db);
+    const sent = await db.query("SELECT title FROM notifications WHERE kind='reorder'");
+    expect(sent.map((n: any) => n.title)).toEqual(['Time to buy Fresh tomatoes again?']);
+  });
+  it('sends each seller their week on Sunday evening, once', async () => {
+    const tomatoes = await setup(10);
+    await book(tomatoes, 'buyer', 1);
+    await weeklyShopReports(db, new Date('2026-12-12T18:30:00Z')); // Saturday: nothing
+    expect(await db.query("SELECT id FROM notifications WHERE kind='shop_report'")).toHaveLength(0);
+    await weeklyShopReports(db, new Date('2026-12-13T18:30:00Z'));
+    await weeklyShopReports(db, new Date('2026-12-13T19:30:00Z'));
+    expect(await db.query("SELECT id FROM notifications WHERE kind='shop_report'")).toHaveLength(1);
+    const week = (await call('seller', 'get', '/sellers/me/weekly-report')).body;
+    expect(week).toMatchObject({ orders: 0, earned_kobo: 0 });
+  });
+  it('shows how reliably a seller keeps orders once they have answered five', async () => {
+    const tomatoes = await setup(20);
+    const sellerId = (await db.query('SELECT user_id FROM sellers'))[0].user_id;
+    for (let i = 0; i < 4; i++) {
+      const b = await book(tomatoes, 'buyer', 1);
+      expect((await call('seller', 'post', `/bookings/${b}/accept`)).status).toBe(200);
+    }
+    expect((await call('buyer', 'get', `/sellers/${sellerId}`)).body.reliability).toBeNull();
+    const fifth = await book(tomatoes, 'buyer', 1);
+    expect(
+      (await call('seller', 'post', `/bookings/${fifth}/decline`, { reason: 'OUT_OF_STOCK' }))
+        .status,
+    ).toBe(200);
+    expect((await call('buyer', 'get', `/sellers/${sellerId}`)).body.reliability).toMatchObject({
+      accept_pct: 80,
+      answered: 5,
+    });
+  });
+  it('suggests a name, category, unit and price for a product photo', async () => {
+    await setup(10);
+    await call('other', 'post', '/sellers', {
+      business_name: 'Bisi Stores',
+      business_type: 'home_based',
+      city: 'Lagos',
+      area: 'Ikeja',
+      address: 'PRIVATE 2 Shop Road',
+    });
+    await call('admin', 'post', '/admin/sellers/other/review', {
+      status: 'APPROVED',
+      reason: 'Checked',
+    });
+    // Without AI: from a typed name, priced like other sellers' tomatoes.
+    const typed = (await call('other', 'post', '/listings/suggest', { title: 'tomatoes' })).body;
+    expect(typed).toMatchObject({
+      title: 'tomatoes',
+      category: 'Vegetables',
+      unit: 'kg',
+      price_kobo: 100000,
+      from_photo: false,
+    });
+    // With AI on, Claude reads the photo; prices still come from real listings.
+    const calls: any[] = [];
+    setListingAiClient({
+      beta: {
+        messages: {
+          parse: async (params: any) => {
+            calls.push(params);
+            return {
+              stop_reason: 'end_turn',
+              parsed_output: {
+                title: 'Fresh tomatoes (basket)',
+                category: 'Vegetables',
+                unit: 'kg',
+                description: 'A basket of ripe red tomatoes.',
+              },
+            };
+          },
+        },
+      },
+    } as any);
+    const app = createApp(db, { ...c, listingAi: true });
+    const r = await request(app)
+      .post('/v1/listings/suggest')
+      .set('Authorization', 'Bearer token-other')
+      .set('Idempotency-Key', randomUUID())
+      .send({ image_url: 'https://cdn.example/tomatoes.jpg' });
+    expect(r.body).toMatchObject({
+      title: 'Fresh tomatoes (basket)',
+      price_kobo: 100000,
+      from_photo: true,
+    });
+    expect(calls[0].messages[0].content[0]).toMatchObject({
+      type: 'image',
+      source: { type: 'url', url: 'https://cdn.example/tomatoes.jpg' },
+    });
+    setListingAiClient(null);
+  });
+  it('lets a neighbour join a delivery from the same shop for the extra-stop fare', async () => {
+    const tomatoes = await setup(10);
+    await db.query('UPDATE sellers SET latitude=6.55,longitude=3.35');
+    const mine = await book(tomatoes, 'buyer', 1);
+    const theirs = await book(tomatoes, 'other', 1);
+    for (const [actor, b] of [
+      ['buyer', mine],
+      ['other', theirs],
+    ] as const) {
+      expect((await call('seller', 'post', `/bookings/${b}/accept`)).status).toBe(200);
+      await call(actor, 'post', '/wallet/demo-fund', { amount_kobo: 1000000 });
+      expect((await call(actor, 'post', `/bookings/${b}/pay`)).status).toBe(200);
+    }
+    const drop = { latitude: 6.6, longitude: 3.36 };
+    const q1 = (
+      await call('buyer', 'post', `/bookings/${mine}/delivery/quote`, {
+        vehicle_type: 'motorcycle',
+        dropoff: drop,
+      })
+    ).body;
+    expect(q1.shared).toBeNull();
+    const asked = await call('buyer', 'post', `/bookings/${mine}/delivery`, {
+      vehicle_type: 'motorcycle',
+      dropoff: drop,
+      dropoff_address: 'PRIVATE 4 Palm Close, Ikeja',
+      expected_fare_kobo: q1.fare_kobo,
+      share_ok: true,
+      window: {
+        start: new Date(Date.now() + 2 * 3600000).toISOString(),
+        end: new Date(Date.now() + 4 * 3600000).toISOString(),
+      },
+    });
+    expect(asked.status).toBe(200);
+    expect(asked.body).toMatchObject({ share_ok: true });
+    expect(asked.body.window_end).toBeTruthy();
+    // Next door: the quote offers the shared trip for less.
+    const near = { latitude: 6.601, longitude: 3.361 };
+    const q2 = (
+      await call('other', 'post', `/bookings/${theirs}/delivery/quote`, {
+        vehicle_type: 'motorcycle',
+        dropoff: near,
+      })
+    ).body;
+    expect(q2.shared).toMatchObject({ trip_id: asked.body.id });
+    expect(q2.shared.fare_kobo).toBeLessThan(q2.fare_kobo);
+    const joined = await call('other', 'post', `/bookings/${theirs}/delivery`, {
+      vehicle_type: 'motorcycle',
+      dropoff: near,
+      dropoff_address: 'PRIVATE 6 Palm Close, Ikeja',
+      expected_fare_kobo: q2.shared.fare_kobo,
+      join_trip_id: q2.shared.trip_id,
+    });
+    expect(joined.status).toBe(200);
+    expect(joined.body).toMatchObject({
+      trip_lead_id: asked.body.id,
+      fare_kobo: q2.shared.fare_kobo,
+    });
+    expect(await ledgerBalances()).toBe(0);
   });
   it('accepts all or none: one request it cannot fill stops the rest', async () => {
     const tomatoes = await setup(5);
@@ -3769,6 +4144,190 @@ describe('deals and buyer requests', () => {
     expect((await alerts('Ada Vegetables has what you asked for')).length).toBe(1);
     await call('buyer', 'post', `/product-requests/${req.id}/close`, {});
     expect((await call('seller', 'get', '/sellers/me/product-requests')).body).toEqual([]);
+  });
+  it('compares quotes, takes one counter-offer, extends, closes with a reason and reminds', async () => {
+    const [pepper] = await sellerWith('seller', 'Ada Vegetables', [['Scotch bonnet pepper', 3000]]);
+    const [tatashe] = await sellerWith('other', 'Tunde Veg', [['Red pepper (tatashe)', 2800]]);
+    await db.query("UPDATE sellers SET latitude=6.55,longitude=3.35 WHERE user_id='seller'");
+    await db.query("UPDATE sellers SET latitude=6.60,longitude=3.40 WHERE user_id='other'");
+    const req = (
+      await call('buyer', 'post', '/product-requests', {
+        text: 'Pepper',
+        quantity: 2,
+        unit: 'kg',
+        latitude: 6.551,
+        longitude: 3.351,
+      })
+    ).body;
+    await call('seller', 'post', `/product-requests/${req.id}/offer`, { listing_id: pepper });
+    await call('other', 'post', `/product-requests/${req.id}/offer`, {
+      listing_id: tatashe,
+      quantity: 1,
+    });
+    // Sellers see how many others quoted and the lowest price, not who.
+    const seen = (await call('seller', 'get', '/sellers/me/product-requests')).body[0];
+    expect(seen).toMatchObject({ other_quotes: 1, lowest_other_kobo: 280000 });
+    let mine = (await call('buyer', 'get', '/product-requests/mine')).body[0];
+    const ada = mine.offers.find((o: any) => o.business_name === 'Ada Vegetables');
+    const tunde = mine.offers.find((o: any) => o.business_name === 'Tunde Veg');
+    // Tunde can only supply 1 of the 2 kg; Ada covers it all, so Ada is the best value.
+    expect(tunde).toMatchObject({ units: 1, goods_kobo: 280000 });
+    expect(ada).toMatchObject({ units: 2, goods_kobo: 600000, best_value: true });
+    expect(ada.delivery_estimate_kobo).toBeGreaterThan(0);
+    expect(ada.total_kobo).toBe(600000 + ada.delivery_estimate_kobo);
+    expect(ada.distance_km).toBeLessThan(1);
+    // One counter-offer per quote, not too low, then the seller answers.
+    const counter = (price_kobo: number) =>
+      call('buyer', 'post', `/product-requests/${req.id}/offers/${ada.id}/counter`, { price_kobo });
+    expect((await counter(100000)).body.error.code).toBe('COUNTER_TOO_LOW');
+    expect((await counter(310000)).body.error.code).toBe('COUNTER_NOT_LOWER');
+    expect((await counter(270000)).status).toBe(200);
+    expect((await counter(260000)).body.error.code).toBe('ALREADY_COUNTERED');
+    expect((await call('seller', 'get', '/sellers/me/product-requests')).body[0]).toMatchObject({
+      counter_kobo: 270000,
+      counter_status: 'PENDING',
+    });
+    expect(
+      (await call('seller', 'post', `/product-requests/${req.id}/counter-answer`, { accept: true }))
+        .status,
+    ).toBe(200);
+    mine = (await call('buyer', 'get', '/product-requests/mine')).body[0];
+    expect(mine.offers.find((o: any) => o.id === ada.id)).toMatchObject({
+      price_kobo: 270000,
+      counter_status: 'ACCEPTED',
+    });
+    // Reminders: a quiet seller is nudged once; the buyer gets a summary and an ending notice.
+    const third = (
+      await call('buyer', 'post', '/product-requests', { text: 'Scotch bonnet pepper' })
+    ).body;
+    await db.query(
+      "UPDATE product_request_sellers SET notified_at=now()-interval '25 hours' WHERE request_id=$1",
+      [third.id],
+    );
+    await db.query(
+      "UPDATE product_requests SET created_at=now()-interval '21 hours',expires_at=now()+interval '10 hours' WHERE id=$1",
+      [req.id],
+    );
+    await requestReminders(db);
+    await requestReminders(db);
+    const titles = async (who: string) =>
+      (
+        await db.query(
+          "SELECT title FROM notifications WHERE user_id=$1 AND kind='request' ORDER BY created_at",
+          [who],
+        )
+      ).map((n: any) => n.title);
+    expect((await titles('seller')).filter((t: string) => t.startsWith('Still wanted'))).toEqual([
+      'Still wanted: Scotch bonnet pepper',
+    ]);
+    const buyerTitles = await titles('buyer');
+    expect(buyerTitles).toContain('2 quotes for Pepper');
+    expect(buyerTitles).toContain('Your request ends tomorrow: Pepper');
+    expect(buyerTitles.filter((t: string) => t === '2 quotes for Pepper')).toHaveLength(1);
+    // Extend up to 3 times, then close with a reason.
+    for (let i = 0; i < 3; i++)
+      expect((await call('buyer', 'post', `/product-requests/${req.id}/extend`, {})).status).toBe(
+        200,
+      );
+    expect(
+      (await call('buyer', 'post', `/product-requests/${req.id}/extend`, {})).body.error.code,
+    ).toBe('EXTEND_LIMIT');
+    await call('buyer', 'post', `/product-requests/${req.id}/close`, { reason: 'ELSEWHERE' });
+    mine = (await call('buyer', 'get', '/product-requests/mine')).body;
+    expect(mine.find((r: any) => r.id === req.id)).toMatchObject({
+      status: 'CLOSED',
+      closed_reason: 'ELSEWHERE',
+      extended_count: 3,
+      can_extend: false,
+    });
+  });
+  it('sends bulk requests with a photo, to sellers who follow the category, matched by AI words', async () => {
+    await sellerWith('seller', 'Ada Vegetables', [['Fresh tomatoes', 1600]]);
+    await sellerWith('other', 'Tunde Veg', [['Red pepper (tatashe)', 2800]]);
+    const [cat] = await db.query(
+      "SELECT name FROM catalogue_categories WHERE active AND name<>'Vegetables' ORDER BY name LIMIT 1",
+    );
+    // A seller follows a category they don't list in yet: they still get its requests.
+    expect(
+      (
+        await call('seller', 'put', '/sellers/me/request-categories', {
+          categories: [cat.name],
+        })
+      ).body.categories,
+    ).toEqual([cat.name]);
+    expect(
+      (await call('seller', 'put', '/sellers/me/request-categories', { categories: ['Nope'] })).body
+        .error.code,
+    ).toBe('UNKNOWN_CATEGORY');
+    const png = await sharp({ create: { width: 30, height: 30, channels: 3, background: '#555' } })
+      .png()
+      .toBuffer();
+    const photo = (
+      await request(app)
+        .post('/v1/media?purpose=chat')
+        .set('Authorization', 'Bearer token-buyer')
+        .attach('image', png, { filename: 'p.png', contentType: 'image/png' })
+    ).body;
+    const bulk = (
+      await call('buyer', 'post', '/product-requests', {
+        text: 'Qwzx gadget',
+        category: cat.name,
+        quantity: 40,
+        unit: 'pieces',
+        bulk: true,
+        business_name: 'Mama Put Kitchen',
+        photo_url: photo.url,
+      })
+    ).body;
+    expect(bulk.sellers.map((x: any) => x.seller_id)).toEqual(['seller']);
+    expect(bulk.sellers[0].reason).toContain(`Takes ${cat.name} requests`);
+    const [n] = await db.query(
+      "SELECT title,body FROM notifications WHERE user_id='seller' AND kind='request' ORDER BY created_at DESC LIMIT 1",
+    );
+    expect(n.title).toBe('Bulk order wanted: 40 pieces of Qwzx gadget');
+    expect(n.body).toContain('For Mama Put Kitchen. Photo attached.');
+    const [row] = await db.query(
+      "SELECT expires_at>now()+interval '13 days' AS long FROM product_requests WHERE id=$1",
+      [bulk.id],
+    );
+    expect(row.long).toBe(true);
+    const seen = (await call('seller', 'get', '/sellers/me/product-requests')).body[0];
+    expect(seen).toMatchObject({ bulk: true, business_name: 'Mama Put Kitchen' });
+    expect(seen.photo_url).toMatch(/\/media\/private\/.+\?expires=/);
+    // Someone else's photo can't be attached.
+    expect(
+      (
+        await call('other', 'post', '/product-requests', {
+          text: 'Something',
+          photo_url: photo.url,
+        })
+      ).body.error.code,
+    ).toBe('INVALID_MEDIA');
+    // With AI on, "atarodo" is read as peppers and reaches the tatashe seller.
+    const calls: any[] = [];
+    setListingAiClient({
+      beta: {
+        messages: {
+          parse: async (params: any) => {
+            calls.push(params);
+            return {
+              stop_reason: 'end_turn',
+              parsed_output: { category: 'Vegetables', keywords: ['Tatashe', 'pepper'] },
+            };
+          },
+        },
+      },
+    } as any);
+    const ai = createApp(db, { ...c, listingAi: true });
+    const r = await request(ai)
+      .post('/v1/product-requests')
+      .set('Authorization', 'Bearer token-buyer')
+      .set('Idempotency-Key', randomUUID())
+      .send({ text: 'Atarodo' });
+    setListingAiClient(null);
+    expect(calls[0].messages[0].content).toContain('Atarodo');
+    expect(r.body.category).toBe('Vegetables');
+    expect(r.body.sellers[0]).toMatchObject({ seller_id: 'other' });
   });
 });
 describe('buy it and bring it', () => {

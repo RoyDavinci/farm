@@ -32,3 +32,32 @@ export const makeCallPeer = (iceServers: any[], iceTransportPolicy: 'relay' | 'a
   new (rtc().RTCPeerConnection)({ iceServers, iceTransportPolicy });
 export const callDescription = (value: any) => new (rtc().RTCSessionDescription)(value);
 export const callCandidate = (value: any) => new (rtc().RTCIceCandidate)(value);
+
+/**
+ * Camera and microphone for a video call. `back` uses the rear camera (a rider showing the
+ * goods); otherwise the front camera.
+ */
+export async function getCallVideo(back: boolean) {
+  if (Platform.OS === 'android') {
+    const result = await PermissionsAndroid.requestMultiple([
+      PermissionsAndroid.PERMISSIONS.CAMERA,
+      PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+    ]);
+    if (Object.values(result).some((r) => r !== PermissionsAndroid.RESULTS.GRANTED))
+      throw new Error('Allow camera and microphone access to make or answer a video call.');
+  }
+  try {
+    return await rtc().mediaDevices.getUserMedia({
+      audio: true,
+      video: { facingMode: back ? 'environment' : 'user', width: 640, height: 480, frameRate: 20 },
+    });
+  } catch {
+    throw new Error(
+      'Ahia couldn’t use your camera. Check camera access for Ahia in your phone’s Settings, then try again.',
+    );
+  }
+}
+/** Flips between the front and back camera during a call. */
+export function switchCamera(stream: any) {
+  stream?.getVideoTracks?.().forEach((t: any) => t._switchCamera?.());
+}

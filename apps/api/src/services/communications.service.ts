@@ -1,4 +1,5 @@
 import { discoveryEvent } from './discovery-operations.service.js';
+import { chatMedia, chatMessageInput } from './chat-media.service.js';
 import { randomUUID } from 'node:crypto';
 import { looksOffPlatform, OFF_PLATFORM_WARNING } from './risk.service.js';
 import { z } from 'zod';
@@ -76,6 +77,8 @@ const KIND_LINK: Record<string, string> = {
   local_digest: 'home',
   marketing: 'home',
   shopping_list: 'cart',
+  reorder: 'home',
+  shop_report: 'sell',
 };
 
 /**
@@ -225,7 +228,7 @@ export function createCommunicationsService(deps: AppDeps) {
   async function listConversations(user: any, input: RequestInput) {
     return await db.query(
       `SELECT c.id,c.buyer_id,c.seller_id,c.listing_id,c.created_at,l.title,l.image_url AS listing_image_url,l.price_kobo AS listing_price_kobo,buyer.name AS buyer_name,s.business_name,
- (SELECT m.body FROM messages m WHERE m.conversation_id=c.id ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS last_message,
+ (SELECT CASE WHEN m.kind='media' AND m.body='' THEN CASE WHEN m.media_type='VIDEO' THEN '🎥 Video' ELSE '📷 Photo' END ELSE m.body END FROM messages m WHERE m.conversation_id=c.id ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS last_message,
  (SELECT COUNT(*)::int FROM messages m WHERE m.conversation_id=c.id AND m.sender_id<>$1 AND m.created_at>CASE WHEN c.buyer_id=$1 THEN c.buyer_read_at ELSE c.seller_read_at END) AS unread,
  EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$1 AND b.blocked_id=CASE WHEN c.buyer_id=$1 THEN c.seller_id ELSE c.buyer_id END) OR (b.blocked_id=$1 AND b.blocker_id=CASE WHEN c.buyer_id=$1 THEN c.seller_id ELSE c.buyer_id END)) AS blocked,
  EXISTS(SELECT 1 FROM user_blocks b WHERE b.blocker_id=$1 AND b.blocked_id=CASE WHEN c.buyer_id=$1 THEN c.seller_id ELSE c.buyer_id END) AS blocked_by_me
@@ -274,7 +277,7 @@ export function createCommunicationsService(deps: AppDeps) {
     const c = await conversation(db, input.params.id as string, user.id);
     const cursor = z.object({ before: z.iso.datetime().optional() }).parse(input.query);
     const rows = await db.query(
-      `SELECT id,sender_id,body,warning,created_at FROM messages WHERE conversation_id=$1${cursor.before ? ' AND created_at<$2' : ''} ORDER BY created_at DESC,id DESC LIMIT 50`,
+      `SELECT id,sender_id,body,warning,created_at,kind,media_url,thumbnail_url,media_type,captured_live,media_removed_at FROM messages WHERE conversation_id=$1${cursor.before ? ' AND created_at<$2' : ''} ORDER BY created_at DESC,id DESC LIMIT 50`,
       cursor.before ? [c.id, cursor.before] : [c.id],
     );
     return {
@@ -294,7 +297,7 @@ export function createCommunicationsService(deps: AppDeps) {
     return { ok: true };
   }
   async function sendMessage(q: Query, u: any, input: RequestInput) {
-    const d = z.object({ body: z.string().trim().min(1).max(2000) }).parse(input.body);
+    const d: any = chatMessageInput.parse(input.body);
     const c = await conversation(q, input.params.id as string, u.id);
     if (u.id === c.buyer_id) {
       await discoveryEvent(q, u.id, 'CONTACT', c.listing_id);
@@ -314,17 +317,40 @@ export function createCommunicationsService(deps: AppDeps) {
       'USER_BLOCKED',
       'Messaging is unavailable because one participant has blocked the other.',
     );
+    const media = d.media_url ? await chatMedia(q, u.id, c.id, d.media_url) : null;
+    const kind = media ? 'media' : d.request ? 'media_request' : 'text';
+    const body =
+      kind === 'media_request' ? d.body || `Please send me a ${d.request} of it.` : d.body || '';
     // A message that looks like "pay me outside the app" carries a warning both sides see.
     const [message] = await q.query(
-      'INSERT INTO messages(id,conversation_id,sender_id,body,warning) VALUES($1,$2,$3,$4,$5) RETURNING *',
-      [randomUUID(), c.id, u.id, d.body, looksOffPlatform(d.body) ? OFF_PLATFORM_WARNING : null],
+      `INSERT INTO messages(id,conversation_id,sender_id,body,warning,kind,media_id,media_url,thumbnail_url,media_type,captured_live)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+      [
+        randomUUID(),
+        c.id,
+        u.id,
+        body,
+        body && looksOffPlatform(body) ? OFF_PLATFORM_WARNING : null,
+        kind,
+        media?.id ?? null,
+        media?.url ?? null,
+        media?.thumbnail_url ?? null,
+        media?.media_type ?? null,
+        media ? d.captured_live : null,
+      ],
     );
     await notify(
       q,
       peer,
       'message',
-      'New market message',
-      `You have a new message about ${c.title || 'a listing'}. Open Ahia to read it.`,
+      kind === 'media_request'
+        ? `Asked for a ${d.request}`
+        : media
+          ? `New ${media.media_type === 'VIDEO' ? 'video' : 'photo'}`
+          : 'New market message',
+      kind === 'media_request'
+        ? `The buyer wants to see ${c.title || 'the product'}. Open the chat to send a ${d.request}.`
+        : `You have a new message about ${c.title || 'a listing'}. Open Ahia to read it.`,
     );
     return message;
   }
@@ -359,13 +385,21 @@ export function createCommunicationsService(deps: AppDeps) {
   async function createReport(q: Query, u: any, input: RequestInput) {
     const d = z
       .object({
-        subject_type: z.enum(['listing', 'conversation', 'user']),
+        subject_type: z.enum(['listing', 'conversation', 'user', 'message']),
         subject_id: z.uuid(),
         reason: z.string().trim().min(5).max(2000),
       })
       .parse(input.body);
     if (d.subject_type === 'conversation') await conversation(q, d.subject_id, u.id);
-    else {
+    else if (d.subject_type === 'message') {
+      // Only someone in the chat can report one of its messages (a photo, video or text).
+      const [m] = await q.query(
+        'SELECT m.conversation_id,m.sender_id FROM messages m WHERE m.id=$1',
+        [d.subject_id],
+      );
+      ensure(m && m.sender_id !== u.id, 404, 'NOT_FOUND', 'Message not found.');
+      await conversation(q, m.conversation_id, u.id);
+    } else {
       const [target] = await q.query(
         `SELECT ${d.subject_type === 'listing' ? 'id' : 'id'} FROM ${d.subject_type === 'listing' ? 'listings' : 'users'} WHERE id=$1`,
         [d.subject_id],
@@ -429,6 +463,26 @@ export function createCommunicationsService(deps: AppDeps) {
        WHERE b.seller_id=$1 AND b.created_at>now()-interval '60 days'`,
       [s.user_id],
     );
+    // Reliability: of the orders they answered in 90 days, how many they accepted, and how often
+    // an accepted order was later cancelled by them.
+    const [kept] = await db.query(
+      `SELECT COUNT(*) FILTER (WHERE e.to_status IN ('ACCEPTED','DECLINED'))::int AS answered,
+         COUNT(*) FILTER (WHERE e.to_status='ACCEPTED')::int AS accepted,
+         COUNT(*) FILTER (WHERE e.from_status IN ('ACCEPTED','READY_FOR_PICKUP') AND e.to_status='CANCELLED' AND e.actor_id=b.seller_id)::int AS seller_cancelled
+       FROM bookings b JOIN events e ON e.booking_id=b.id
+       WHERE b.seller_id=$1 AND b.created_at>now()-interval '90 days'`,
+      [s.user_id],
+    );
+    const reliability =
+      kept.answered >= 5
+        ? {
+            accept_pct: Math.round((100 * kept.accepted) / kept.answered),
+            cancel_pct: kept.accepted
+              ? Math.round((100 * kept.seller_cancelled) / kept.accepted)
+              : 0,
+            answered: kept.answered,
+          }
+        : null;
     const ratings = await db.query(
       'SELECT r.score,r.comment,r.photo_url,r.as_described,r.created_at,u.name AS buyer_name FROM ratings r JOIN users u ON u.id=r.buyer_id WHERE r.seller_id=$1 ORDER BY r.created_at DESC LIMIT 20',
       [s.user_id],
@@ -437,6 +491,7 @@ export function createCommunicationsService(deps: AppDeps) {
       ...s,
       open_now: openNow(s.opening_hours),
       reply_minutes: reply.n >= 5 ? Math.max(1, Math.round(Number(reply.minutes))) : null,
+      reliability,
       ratings,
     };
   }
@@ -508,10 +563,13 @@ export function createCommunicationsService(deps: AppDeps) {
   async function listReports(user: any, input: RequestInput) {
     ensure(user.admin, 403, 'FORBIDDEN', 'Admin access required.');
     return await db.query(
-      `SELECT r.*,u.name AS reporter_name,gm.body AS message_body,su.name AS message_sender,gl.title AS message_group
+      `SELECT r.*,u.name AS reporter_name,COALESCE(gm.body,cm.body) AS message_body,COALESCE(su.name,cu.name) AS message_sender,gl.title AS message_group,
+         cm.media_url AS message_media_url,cm.media_type AS message_media_type
        FROM reports r JOIN users u ON u.id=r.reporter_id
        LEFT JOIN group_buy_messages gm ON r.subject_type='group_message' AND gm.id=r.subject_id
        LEFT JOIN users su ON su.id=gm.sender_id
+       LEFT JOIN messages cm ON r.subject_type='message' AND cm.id=r.subject_id
+       LEFT JOIN users cu ON cu.id=cm.sender_id
        LEFT JOIN group_buys gb ON gb.id=gm.group_id LEFT JOIN listings gl ON gl.id=gb.listing_id
        ORDER BY r.created_at DESC LIMIT 100`,
     );

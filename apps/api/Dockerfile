@@ -15,8 +15,10 @@ COPY apps/mobile/package.json apps/mobile/
 COPY packages/shared/package.json packages/shared/
 RUN npm ci --workspace @ahia/api --include-workspace-root --ignore-scripts
 COPY apps/api apps/api
+# The TypeScript build needs more memory than Node's default on a small (2 GB) server; with swap
+# this lets it finish instead of aborting (exit 134).
 RUN npm rebuild @prisma/engines prisma \
-  && npm run build -w @ahia/api \
+  && NODE_OPTIONS=--max-old-space-size=2560 npm run build -w @ahia/api \
   && npm prune --omit=dev --workspace @ahia/api \
   && mkdir -p apps/api/node_modules
 

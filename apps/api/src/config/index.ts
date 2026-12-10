@@ -17,6 +17,7 @@ export const config = {
   publicWebUrl: env.PUBLIC_WEB_URL.replace(/\/$/, ''),
   voiceEnabled: env.VOICE_CALLS_ENABLED,
   plannerAi: env.PLANNER_AI && !!process.env.ANTHROPIC_API_KEY,
+  listingAi: env.LISTING_AI && !!process.env.ANTHROPIC_API_KEY,
   voiceStunUrl: env.VOICE_STUN_URL,
   voiceTurnUrl: env.VOICE_TURN_URL,
   voiceTurnSecret: env.VOICE_TURN_SECRET,

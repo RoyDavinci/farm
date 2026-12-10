@@ -67,6 +67,7 @@ import SellerShop from './src/screens/SellerShop';
 import SellScreen from './src/screens/SellScreen';
 import WalletScreen, { type WalletData } from './src/screens/WalletScreen';
 import { sellerFromUrl } from './src/share';
+import { orderFromUrl, setPendingOrder, takePendingOrder } from './src/orderLink';
 import { Alert, Brand, Button, FadeIn, s, SkeletonRows, useLayout } from './src/ui';
 import DesktopNav from './src/DesktopNav';
 import Icon from './src/Icon';
@@ -316,6 +317,8 @@ function Main() {
   const [linked, setLinked] = useState<Route | null>(null);
   useEffect(() => {
     const fromUrl = (url: string | null | undefined) => {
+      // A seller's WhatsApp order link: its items go into the cart once signed in.
+      setPendingOrder(orderFromUrl(url));
       const seller = sellerFromUrl(url);
       return seller ? ({ tab: 'Market', shop: { id: seller } } as Route) : null;
     };
@@ -326,6 +329,25 @@ function Main() {
     const sub = Linking.addEventListener('url', ({ url }) => setLinked(fromUrl(url)));
     return () => sub.remove();
   }, []);
+  useEffect(() => {
+    if (initializing || !me) return;
+    const items = takePendingOrder();
+    if (!items.length) return;
+    void (async () => {
+      let added = 0;
+      for (const item of items)
+        await request('post', '/cart', { body: item as any })
+          .then(() => added++)
+          .catch(() => {});
+      if (!added) return toast('Those products are no longer available.', { tone: 'error' });
+      changeTab('Cart');
+      toast(
+        added === items.length
+          ? 'Your order from the seller is in your cart. Check it and send.'
+          : `${added} of ${items.length} products added; the rest are no longer available.`,
+      );
+    })();
+  }, [me?.id, initializing]);
   useEffect(() => {
     if (initializing || !linked) return;
     setLinked(null);

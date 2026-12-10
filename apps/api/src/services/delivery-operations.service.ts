@@ -138,6 +138,7 @@ export function createDeliveryOperationsService({ db, config }: AppDeps) {
       inspection_policy_state: 'DRAFT',
       stage: d.progress_stage || d.status,
       scheduled_at: d.scheduled_at,
+      window_end: d.window_end,
       inspection_started_at: d.inspection_started_at,
       inspection_accepted_at: d.inspection_accepted_at,
       milestones: await db.query(

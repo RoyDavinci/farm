@@ -8,6 +8,7 @@ import { request } from '../request';
 import { toast } from '../toast';
 import { Button, Empty, FadeIn, ProduceIcon } from '../ui';
 import MarketLists from '../MarketLists';
+import { ProtectionBadge } from '../TrustPanels';
 
 type Cart = Awaited<ReturnType<typeof loadCart>>;
 const loadCart = () => request('get', '/cart');
@@ -250,6 +251,7 @@ export default function CartScreen({ onChanged }: { onChanged: () => void }) {
           }
         />
         <Text style={styles.fine}>Nothing is charged until a seller accepts.</Text>
+        <ProtectionBadge />
       </View>
       <MarketLists
         cartLines={cart.sellers.flatMap((g: any) => g.lines)}

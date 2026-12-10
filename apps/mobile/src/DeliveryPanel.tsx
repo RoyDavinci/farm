@@ -54,11 +54,17 @@ export default function DeliveryPanel({
           dropoff: drop,
           dropoff_address: address,
           pay_on_delivery: payLater,
-          expected_fare_kobo: quote.fare_kobo,
+          expected_fare_kobo: joining ? quote.shared.fare_kobo : quote.fare_kobo,
           weight_kg: Number(weight),
           waiting_minutes: Number(waiting),
-          requested_driver_id: rider?.id,
-        },
+          ...(joining
+            ? { join_trip_id: quote.shared.trip_id }
+            : {
+                requested_driver_id: rider?.id,
+                share_ok: shareOk,
+                ...(slot ? { window: { start: slot.start, end: slot.end } } : {}),
+              }),
+        } as any,
       }),
     );
     setForm(false);
@@ -76,6 +82,9 @@ export default function DeliveryPanel({
     [quote, setQuote] = useState<any>(null),
     [rider, setRider] = useState<NearbyRider | null>(null),
     [pod, setPod] = useState(true),
+    [shareOk, setShareOk] = useState(false),
+    [join, setJoin] = useState(true),
+    [slotKey, setSlotKey] = useState(''),
     [quoteError, setQuoteError] = useState(''),
     [pin, setPin] = useState('');
   const load = useCallback(
@@ -132,6 +141,11 @@ export default function DeliveryPanel({
     };
   }, [form, drop, vehicle, weight, waiting, b.id]);
   const payLater = !!options?.pay_on_delivery && pod && !b.paid;
+  // A neighbour's trip from the same shop (wallet or pay on arrival only: a card payment is
+  // taken for the full fare).
+  const joining = !!quote?.shared && join && (wallet || payLater);
+  const slots = deliverySlots();
+  const slot = slots.find((x) => x.key === slotKey);
   if (!b.delivery_available)
     return <Text style={s.fine}>This booking offers collection only.</Text>;
   if (delivery === undefined) return null;
@@ -264,6 +278,49 @@ export default function DeliveryPanel({
                 {money(quote.pricing.surcharge_kobo)}. {quote.pricing.reason}
               </Text>
             )}
+            {!!quote.shared && (wallet || payLater) && (
+              <Pressable
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: join }}
+                onPress={() => setJoin(!join)}
+                style={shareStyle}
+              >
+                <Text style={s.bold}>
+                  {join ? '☑' : '☐'} Share a rider with a neighbour: pay{' '}
+                  {money(quote.shared.fare_kobo)} (save {money(quote.shared.saving_kobo)})
+                </Text>
+                <Text style={s.small}>
+                  Someone near you ordered from the same shop. Your order goes on their rider’s trip
+                  as an extra stop, so it arrives with theirs.
+                </Text>
+              </Pressable>
+            )}
+            {!joining && (
+              <>
+                <Text style={s.bold}>When should it come?</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  <Chip title="As soon as possible" active={!slot} onPress={() => setSlotKey('')} />
+                  {slots.map((x) => (
+                    <Chip
+                      key={x.key}
+                      title={x.label}
+                      active={slotKey === x.key}
+                      onPress={() => setSlotKey(x.key)}
+                    />
+                  ))}
+                </View>
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: shareOk }}
+                  onPress={() => setShareOk(!shareOk)}
+                >
+                  <Text style={s.link}>
+                    {shareOk ? '☑' : '☐'} Let neighbours ordering from this shop share my rider (it
+                    costs me nothing extra)
+                  </Text>
+                </Pressable>
+              </>
+            )}
             {options?.pay_on_delivery && !b.paid && (
               <Pressable onPress={() => setPod(!pod)}>
                 <Text style={s.link}>{pod ? '☑' : '☐'} Pay when it arrives (no payment now)</Text>
@@ -304,7 +361,7 @@ export default function DeliveryPanel({
                 title={
                   payLater
                     ? 'Request rider · pay on arrival'
-                    : `Pay ${money(quote.fare_kobo)} and request`
+                    : `Pay ${money(joining ? quote.shared.fare_kobo : quote.fare_kobo)} and request`
                 }
                 disabled={busy || address.trim().length < 8 || (!b.paid && !payLater)}
                 onPress={() =>
@@ -538,3 +595,39 @@ const styles = StyleSheet.create({
   etaNear: { backgroundColor: '#1a7f37' },
   etaTitle: { fontSize: 17, fontWeight: '800', color: '#13321f' },
 });
+
+const shareStyle = {
+  backgroundColor: '#eef8f1',
+  borderRadius: 12,
+  borderWidth: 1,
+  borderColor: '#cde9d6',
+  padding: 12,
+  gap: 4,
+} as const;
+
+/** The next few two-hour delivery windows, 8am–8pm, starting at least an hour from now. */
+function deliverySlots(now = new Date()) {
+  const out: { key: string; label: string; start: string; end: string }[] = [];
+  const t = new Date(now);
+  t.setMinutes(0, 0, 0);
+  t.setHours(t.getHours() + 2 - (t.getHours() % 2));
+  while (out.length < 5) {
+    const h = t.getHours();
+    if (h >= 8 && h <= 18 && t.getTime() - now.getTime() >= 3600000) {
+      const end = new Date(t.getTime() + 2 * 3600000);
+      const day =
+        t.toDateString() === now.toDateString()
+          ? 'Today'
+          : t.toLocaleDateString(undefined, { weekday: 'short' });
+      const hour = (d: Date) => d.toLocaleTimeString(undefined, { hour: 'numeric' });
+      out.push({
+        key: t.toISOString(),
+        label: `${day} ${hour(t)}–${hour(end)}`,
+        start: t.toISOString(),
+        end: end.toISOString(),
+      });
+    }
+    t.setHours(t.getHours() + 2);
+  }
+  return out;
+}

@@ -17270,6 +17270,33 @@
                     },
                     "vehicle_type": {
                       "type": "string"
+                    },
+                    "shared": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "trip_id": {
+                              "type": "string"
+                            },
+                            "fare_kobo": {
+                              "type": "number"
+                            },
+                            "saving_kobo": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "trip_id",
+                            "fare_kobo",
+                            "saving_kobo"
+                          ],
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -17277,7 +17304,8 @@
                     "distance_method",
                     "fare_kobo",
                     "vehicle_name",
-                    "vehicle_type"
+                    "vehicle_type",
+                    "shared"
                   ],
                   "additionalProperties": {}
                 }
@@ -18145,6 +18173,128 @@
                     "id"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bookings/{id}/video": {
+      "post": {
+        "operationId": "regulars.sendVideo",
+        "tags": [
+          "regulars"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "proof_video_url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "proof_video_url"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "video_url": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "format": "uri"
+                  }
+                },
+                "required": [
+                  "video_url"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bookings/{id}/video-request": {
+      "post": {
+        "operationId": "regulars.requestVideo",
+        "tags": [
+          "regulars"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": {}
                 }
               }
             }
@@ -20495,6 +20645,9 @@
                         },
                         "expires_at": {
                           "type": "string"
+                        },
+                        "video": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -20502,7 +20655,8 @@
                         "caller_id",
                         "callee_id",
                         "status",
-                        "expires_at"
+                        "expires_at",
+                        "video"
                       ],
                       "additionalProperties": false
                     },
@@ -20625,13 +20779,65 @@
                               "string",
                               "null"
                             ]
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "text",
+                              "media",
+                              "media_request"
+                            ]
+                          },
+                          "media_url": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "thumbnail_url": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "media_type": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "IMAGE",
+                                  "VIDEO"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "captured_live": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "media_removed_at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           }
                         },
                         "required": [
                           "body",
                           "created_at",
                           "id",
-                          "sender_id"
+                          "sender_id",
+                          "kind",
+                          "media_url",
+                          "thumbnail_url",
+                          "media_type",
+                          "captured_live",
+                          "media_removed_at"
                         ],
                         "additionalProperties": {}
                       }
@@ -20688,6 +20894,46 @@
                         "null"
                       ]
                     },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "text",
+                        "media",
+                        "media_request"
+                      ]
+                    },
+                    "media_url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "thumbnail_url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "media_type": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "IMAGE",
+                            "VIDEO"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "captured_live": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
                     "body": {
                       "type": "string"
                     },
@@ -20705,6 +20951,11 @@
                     }
                   },
                   "required": [
+                    "kind",
+                    "media_url",
+                    "thumbnail_url",
+                    "media_type",
+                    "captured_live",
                     "body",
                     "conversation_id",
                     "created_at",
@@ -20721,12 +20972,68 @@
           }
         },
         "requestBody": {
-          "required": false,
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "additionalProperties": true
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "body": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      }
+                    },
+                    "required": [
+                      "body"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "media_url": {
+                        "type": "string",
+                        "maxLength": 2000,
+                        "format": "uri"
+                      },
+                      "captured_live": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "body": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 500
+                      }
+                    },
+                    "required": [
+                      "media_url"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "request": {
+                        "type": "string",
+                        "enum": [
+                          "photo",
+                          "video"
+                        ]
+                      },
+                      "body": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 500
+                      }
+                    },
+                    "required": [
+                      "request"
+                    ]
+                  }
+                ]
               }
             }
           }
@@ -21036,6 +21343,140 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/deliveries/{id}/call": {
+      "get": {
+        "operationId": "voice.activeDelivery",
+        "tags": [
+          "voice"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$schema": "https://json-schema.org/draft/2020-12/schema",
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "caller_id": {
+                          "type": "string"
+                        },
+                        "callee_id": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "expires_at": {
+                          "type": "string"
+                        },
+                        "video": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "caller_id",
+                        "callee_id",
+                        "status",
+                        "expires_at",
+                        "video"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "voice.startDelivery",
+        "tags": [
+          "voice"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "video": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "video"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "video": {
+                    "type": "boolean"
+                  }
+                }
               }
             }
           }
@@ -28480,6 +28921,114 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/listings/suggest": {
+      "post": {
+        "operationId": "regulars.suggestListing",
+        "tags": [
+          "regulars"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "category": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "unit": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "description": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "price_kobo": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "price_range_kobo": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "similar_count": {
+                      "type": "number"
+                    },
+                    "from_photo": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "category",
+                    "unit",
+                    "description",
+                    "price_kobo",
+                    "price_range_kobo",
+                    "similar_count",
+                    "from_photo"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "image_url": {
+                    "type": "string",
+                    "maxLength": 2000,
+                    "format": "uri"
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 120
+                  }
+                }
               }
             }
           }
@@ -38708,6 +39257,120 @@
         }
       }
     },
+    "/v1/product-requests/{id}/counter-answer": {
+      "post": {
+        "operationId": "deals.answerCounter",
+        "tags": [
+          "deals"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/product-requests/{id}/extend": {
+      "post": {
+        "operationId": "deals.extendRequest",
+        "tags": [
+          "deals"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "expires_at": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "expires_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/product-requests/{id}/offer": {
       "post": {
         "operationId": "deals.offer",
@@ -38762,6 +39425,69 @@
         }
       }
     },
+    "/v1/product-requests/{id}/offers/{offerId}/counter": {
+      "post": {
+        "operationId": "deals.counter",
+        "tags": [
+          "deals"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/product-requests/mine": {
       "get": {
         "operationId": "deals.myRequests",
@@ -38792,6 +39518,47 @@
                           "CLOSED"
                         ]
                       },
+                      "closed_reason": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "BOUGHT_HERE",
+                              "ELSEWHERE",
+                              "NOT_NEEDED"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "photo_url": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "bulk": {
+                        "type": "boolean"
+                      },
+                      "business_name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "extended_count": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "can_extend": {
+                        "type": "boolean"
+                      },
+                      "expires_at": {
+                        "type": "string"
+                      },
                       "sellers_alerted": {
                         "type": "integer",
                         "minimum": -9007199254740991,
@@ -38818,6 +39585,93 @@
                             },
                             "business_name": {
                               "type": "string"
+                            },
+                            "verified": {
+                              "type": "boolean"
+                            },
+                            "rating": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "reviews": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "distance_km": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "units": {
+                              "type": "number"
+                            },
+                            "goods_kobo": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "delivery_estimate_kobo": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "total_kobo": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "best_value": {
+                              "type": "boolean"
+                            },
+                            "counter_kobo": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "counter_status": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "PENDING",
+                                    "ACCEPTED",
+                                    "DECLINED"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "ready_days": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -38825,7 +39679,19 @@
                             "listing_id",
                             "title",
                             "price_kobo",
-                            "business_name"
+                            "business_name",
+                            "verified",
+                            "rating",
+                            "reviews",
+                            "distance_km",
+                            "units",
+                            "goods_kobo",
+                            "delivery_estimate_kobo",
+                            "total_kobo",
+                            "best_value",
+                            "counter_kobo",
+                            "counter_status",
+                            "ready_days"
                           ],
                           "additionalProperties": {}
                         }
@@ -38835,6 +39701,13 @@
                       "id",
                       "text",
                       "status",
+                      "closed_reason",
+                      "photo_url",
+                      "bulk",
+                      "business_name",
+                      "extended_count",
+                      "can_extend",
+                      "expires_at",
                       "sellers_alerted",
                       "offers"
                     ],
@@ -41719,6 +42592,65 @@
         }
       }
     },
+    "/v1/sellers/{id}/perks": {
+      "get": {
+        "operationId": "regulars.myPerks",
+        "tags": [
+          "regulars"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "orders": {
+                      "type": "number"
+                    },
+                    "loyalty_percent": {
+                      "type": "number"
+                    },
+                    "loyalty_min_orders": {
+                      "type": "number"
+                    },
+                    "discount_percent": {
+                      "type": "number"
+                    },
+                    "pays_weekly": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "orders",
+                    "loyalty_percent",
+                    "loyalty_min_orders",
+                    "discount_percent",
+                    "pays_weekly"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/sellers/{id}/public-profile": {
       "get": {
         "operationId": "market-operations.publicProfile",
@@ -43271,6 +44203,74 @@
         }
       }
     },
+    "/v1/sellers/me/loyalty": {
+      "put": {
+        "operationId": "regulars.saveLoyalty",
+        "tags": [
+          "regulars"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "loyalty_percent": {
+                      "type": "number"
+                    },
+                    "loyalty_min_orders": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "loyalty_percent",
+                    "loyalty_min_orders"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "percent": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 50
+                  },
+                  "min_orders": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "percent",
+                  "min_orders"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/sellers/me/market-insights": {
       "get": {
         "operationId": "growth.marketInsights",
@@ -43681,6 +44681,95 @@
                           "string",
                           "null"
                         ]
+                      },
+                      "offer_id": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "details": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "condition": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "photo_url": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "bulk": {
+                        "type": "boolean"
+                      },
+                      "business_name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "quoted_price_kobo": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "counter_kobo": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "counter_status": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "PENDING",
+                              "ACCEPTED",
+                              "DECLINED"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "other_quotes": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "lowest_other_kobo": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -43692,7 +44781,18 @@
                       "needed_by",
                       "area",
                       "distance_km",
-                      "offered_listing_id"
+                      "offered_listing_id",
+                      "offer_id",
+                      "details",
+                      "condition",
+                      "photo_url",
+                      "bulk",
+                      "business_name",
+                      "quoted_price_kobo",
+                      "counter_kobo",
+                      "counter_status",
+                      "other_quotes",
+                      "lowest_other_kobo"
                     ],
                     "additionalProperties": {}
                   }
@@ -43793,6 +44893,263 @@
           },
           "default": {
             "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/sellers/me/regulars": {
+      "get": {
+        "operationId": "regulars.listRegulars",
+        "tags": [
+          "regulars"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "loyalty_percent": {
+                      "type": "number"
+                    },
+                    "loyalty_min_orders": {
+                      "type": "number"
+                    },
+                    "buyers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "buyer_id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "orders": {
+                            "type": "number"
+                          },
+                          "spent_kobo": {
+                            "type": "number"
+                          },
+                          "pays_weekly": {
+                            "type": "boolean"
+                          },
+                          "gets_discount": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "buyer_id",
+                          "name",
+                          "orders",
+                          "spent_kobo",
+                          "pays_weekly",
+                          "gets_discount"
+                        ],
+                        "additionalProperties": {}
+                      }
+                    }
+                  },
+                  "required": [
+                    "loyalty_percent",
+                    "loyalty_min_orders",
+                    "buyers"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/sellers/me/regulars/{buyerId}/weekly": {
+      "delete": {
+        "operationId": "regulars.untrustBuyer",
+        "tags": [
+          "regulars"
+        ],
+        "parameters": [
+          {
+            "name": "buyerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "pays_weekly": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "pays_weekly"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "operationId": "regulars.trustBuyer",
+        "tags": [
+          "regulars"
+        ],
+        "parameters": [
+          {
+            "name": "buyerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "pays_weekly": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "pays_weekly"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sellers/me/request-categories": {
+      "get": {
+        "operationId": "deals.requestCategories",
+        "tags": [
+          "deals"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "categories": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "categories"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "operationId": "deals.setRequestCategories",
+        "tags": [
+          "deals"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "categories": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "categories"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
           }
         }
       }
@@ -44345,6 +45702,87 @@
                     "ok"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/sellers/me/weekly-report": {
+      "get": {
+        "operationId": "regulars.weeklyReport",
+        "tags": [
+          "regulars"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "orders": {
+                      "type": "number"
+                    },
+                    "earned_kobo": {
+                      "type": "number"
+                    },
+                    "buyers": {
+                      "type": "number"
+                    },
+                    "top_products": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "orders": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "title",
+                          "orders"
+                        ],
+                        "additionalProperties": {}
+                      }
+                    },
+                    "running_low": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "stock": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "title",
+                          "stock"
+                        ],
+                        "additionalProperties": {}
+                      }
+                    }
+                  },
+                  "required": [
+                    "orders",
+                    "earned_kobo",
+                    "buyers",
+                    "top_products",
+                    "running_low"
+                  ],
+                  "additionalProperties": {}
                 }
               }
             }

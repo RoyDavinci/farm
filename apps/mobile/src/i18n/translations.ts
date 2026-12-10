@@ -12,6 +12,17 @@ export const languages = [
 export type Language = (typeof languages)[number]['code'];
 
 const en = {
+  'order.next.REQUESTED':
+    'Next: the seller checks stock and accepts. Nothing is charged until then.',
+  'order.next.ACCEPTED': 'Next: pay to reserve it. Your money is held safely until you collect.',
+  'order.next.PAID':
+    'Next: the seller gets your order ready. Your money is held safely until you collect.',
+  'order.next.READY_FOR_PICKUP':
+    'Next: collect it and give the seller your pickup code. Check it before you do.',
+  'order.next.COMPLETED': 'Done. Rate the seller to help other buyers.',
+  'order.next.DECLINED': 'The seller couldn’t take this order. Try another seller.',
+  'order.next.CANCELLED': 'This order was cancelled. Any payment is refunded to your wallet.',
+  'order.next.EXPIRED': 'This request expired before it was accepted. Nothing was charged.',
   'tab.Market': 'Home',
   'tab.Categories': 'Categories',
   'tab.Planner': 'My Planner',
@@ -133,6 +144,19 @@ const en = {
 export type Key = keyof typeof en;
 
 const pcm: Partial<Record<Key, string>> = {
+  'order.next.REQUESTED':
+    'Next: di seller go check if e get am, then accept. Dem no go collect money until then.',
+  'order.next.ACCEPTED':
+    'Next: pay make dem keep am for you. Ahia go hold your money safe until you collect.',
+  'order.next.PAID':
+    'Next: di seller dey arrange your order. Ahia dey hold your money safe until you collect.',
+  'order.next.READY_FOR_PICKUP':
+    'Next: go collect am, give di seller your pickup code. Check am well before you give am.',
+  'order.next.COMPLETED': 'E don finish. Rate di seller make other buyers know.',
+  'order.next.DECLINED': 'Di seller no fit take dis order. Try another seller.',
+  'order.next.CANCELLED':
+    'Dem don cancel dis order. Any money wey you pay go return to your wallet.',
+  'order.next.EXPIRED': 'Dis request don expire before dem accept am. Dem no collect any money.',
   'tab.Market': 'Market',
   'tab.Bookings': 'Booking dem',
   'tab.Sell': 'Sell',
@@ -221,6 +245,18 @@ const pcm: Partial<Record<Key, string>> = {
 };
 
 const yo: Partial<Record<Key, string>> = {
+  'order.next.REQUESTED':
+    'Ìgbésẹ̀ tó kàn: olùtajà yóò wò bóyá ọjà wà, yóò sì gbà á. A kò ní gba owó kankan títí di ìgbà náà.',
+  'order.next.ACCEPTED':
+    'Ìgbésẹ̀ tó kàn: sanwó kí wọ́n lè fi pamọ́ fún ọ. Ahia yóò di owó rẹ mú títí o fi gba ọjà rẹ.',
+  'order.next.PAID':
+    'Ìgbésẹ̀ tó kàn: olùtajà ń palẹ̀ ọjà rẹ mọ́. Ahia ń di owó rẹ mú títí o fi gba ọjà rẹ.',
+  'order.next.READY_FOR_PICKUP':
+    'Ìgbésẹ̀ tó kàn: lọ gba ọjà rẹ, kí o sì fún olùtajà ní kóòdù rẹ. Yẹ̀ ẹ́ wò dáadáa kí o tó ṣe bẹ́ẹ̀.',
+  'order.next.COMPLETED': 'Ó ti parí. Fún olùtajà ní máàkì láti ran àwọn oníbàárà mìíràn lọ́wọ́.',
+  'order.next.DECLINED': 'Olùtajà kò lè gba ìbéèrè yìí. Gbìyànjú olùtajà mìíràn.',
+  'order.next.CANCELLED': 'A ti fagilé ìbéèrè yìí. A ó dá owó tí o san padà sínú àpò owó rẹ.',
+  'order.next.EXPIRED': 'Ìbéèrè yìí ti parí kí wọ́n tó gbà á. A kò gba owó kankan.',
   'tab.Market': 'Ọjà',
   'tab.Bookings': 'Ìfipamọ́',
   'tab.Sell': 'Tà',
@@ -282,6 +318,19 @@ const yo: Partial<Record<Key, string>> = {
 };
 
 const ha: Partial<Record<Key, string>> = {
+  'order.next.REQUESTED':
+    'Na gaba: mai sayarwa zai duba ko akwai kaya, sannan ya karɓa. Ba za a cire kuɗi ba sai lokacin.',
+  'order.next.ACCEPTED':
+    'Na gaba: ka biya don a ajiye maka. Ahia za ta riƙe kuɗinka lafiya har ka karɓi kayanka.',
+  'order.next.PAID':
+    'Na gaba: mai sayarwa yana shirya odarka. Ahia tana riƙe kuɗinka lafiya har ka karɓi kayanka.',
+  'order.next.READY_FOR_PICKUP':
+    'Na gaba: je ka karɓa, ka ba mai sayarwa lambar karɓarka. Ka duba kayan kafin ka bayar.',
+  'order.next.COMPLETED': 'An gama. Ka ba mai sayarwa maki don taimaka wa sauran masu saye.',
+  'order.next.DECLINED': 'Mai sayarwa bai iya karɓar wannan oda ba. Gwada wani mai sayarwa.',
+  'order.next.CANCELLED':
+    'An soke wannan oda. Duk kuɗin da ka biya za a mayar maka cikin walat ɗinka.',
+  'order.next.EXPIRED': 'Wannan buƙata ta ƙare kafin a karɓa. Ba a cire kuɗi ba.',
   'tab.Market': 'Kasuwa',
   'tab.Bookings': 'Odar',
   'tab.Sell': 'Sayar',
@@ -343,6 +392,18 @@ const ha: Partial<Record<Key, string>> = {
 };
 
 const ig: Partial<Record<Key, string>> = {
+  'order.next.REQUESTED':
+    'Ihe na-esote: onye na-ere ga-elele ma ngwa ahịa dị, wee nabata ya. A gaghị ewepụ ego ruo mgbe ahụ.',
+  'order.next.ACCEPTED':
+    'Ihe na-esote: kwụọ ụgwọ ka e debere gị ya. Ahia ga-ejide ego gị nke ọma ruo mgbe ị natara ya.',
+  'order.next.PAID':
+    'Ihe na-esote: onye na-ere na-akwado ihe i nyere iwu. Ahia na-ejide ego gị nke ọma ruo mgbe ị natara ya.',
+  'order.next.READY_FOR_PICKUP':
+    'Ihe na-esote: gaa nata ya, nye onye na-ere koodu gị. Lelee ya nke ọma tupu i nye ya.',
+  'order.next.COMPLETED': 'O mechaala. Nye onye na-ere akara iji nyere ndị ọzọ na-azụ ahịa aka.',
+  'order.next.DECLINED': 'Onye na-ere enweghị ike ịnabata iwu a. Nwalee onye ọzọ na-ere.',
+  'order.next.CANCELLED': 'Akagbuola iwu a. A ga-eweghachi ego ọ bụla i kwụrụ n’akpa ego gị.',
+  'order.next.EXPIRED': 'Arịrịọ a gwụrụ tupu a nabata ya. Ewepụghị ego ọ bụla.',
   'tab.Market': 'Ahịa',
   'tab.Bookings': 'Ndebanye',
   'tab.Sell': 'Ree',

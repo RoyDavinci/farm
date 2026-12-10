@@ -33,6 +33,18 @@ async function conversation(q: Query, id: string, u: any) {
   ensure(c, 404, 'NOT_FOUND', 'Calling is unavailable for this conversation.');
   return c;
 }
+/** A delivery under way, for its rider or buyer: they can call each other (with video). */
+async function deliveryCall(q: Query, id: string, u: any) {
+  const [d] = await q.query(
+    `SELECT d.* FROM deliveries d JOIN users a ON a.id=d.buyer_id JOIN users r ON r.id=d.driver_id
+     WHERE d.id=$1 AND (d.buyer_id=$2 OR d.driver_id=$2) AND d.status IN ('ASSIGNED','PICKED_UP')
+       AND a.status='ACTIVE' AND r.status='ACTIVE'
+       AND NOT EXISTS(SELECT 1 FROM user_blocks WHERE (blocker_id=d.buyer_id AND blocked_id=d.driver_id) OR (blocker_id=d.driver_id AND blocked_id=d.buyer_id))`,
+    [id, u.id],
+  );
+  ensure(d, 404, 'NOT_FOUND', 'Calling is available while a rider is bringing the order.');
+  return d;
+}
 export async function expireVoiceCalls(db: Database) {
   await db.query(
     "UPDATE voice_calls SET status='ENDED' WHERE status IN ('RINGING','ACCEPTED') AND expires_at<=now()",
@@ -87,7 +99,7 @@ export function createVoiceService({ db, config }: AppDeps) {
     return (
       (
         await db.query(
-          "SELECT id,caller_id,callee_id,status,expires_at FROM voice_calls WHERE conversation_id=$1 AND status IN ('RINGING','ACCEPTED') AND expires_at>now() ORDER BY created_at DESC LIMIT 1",
+          "SELECT id,caller_id,callee_id,status,expires_at,video FROM voice_calls WHERE conversation_id=$1 AND status IN ('RINGING','ACCEPTED') AND expires_at>now() ORDER BY created_at DESC LIMIT 1",
           [i.params.id],
         )
       )[0] || null
@@ -122,8 +134,55 @@ export function createVoiceService({ db, config }: AppDeps) {
       id,
     ]);
     ensure(c && [c.caller_id, c.callee_id].includes(u.id), 404, 'NOT_FOUND', 'Call not found.');
-    await conversation(q, c.conversation_id, u);
+    if (c.delivery_id) await deliveryCall(q, c.delivery_id, u);
+    else await conversation(q, c.conversation_id, u);
     return c;
+  }
+  // ---- Rider ↔ buyer video calls during a delivery ----
+  async function activeDelivery(u: any, i: RequestInput) {
+    await deliveryCall(db, i.params.id, u);
+    return (
+      (
+        await db.query(
+          "SELECT id,caller_id,callee_id,status,expires_at,video FROM voice_calls WHERE delivery_id=$1 AND status IN ('RINGING','ACCEPTED') AND expires_at>now() ORDER BY created_at DESC LIMIT 1",
+          [i.params.id],
+        )
+      )[0] || null
+    );
+  }
+  async function startDelivery(q: Query, u: any, i: RequestInput) {
+    ensure(enabled(), 503, 'CALLS_DISABLED', 'Calling is not enabled.');
+    const { video } = z.object({ video: z.boolean().default(true) }).parse(i.body ?? {});
+    const d = await deliveryCall(q, i.params.id, u);
+    await q.query('SELECT id FROM deliveries WHERE id=$1 FOR UPDATE', [d.id]);
+    await q.query(
+      "UPDATE voice_calls SET status='ENDED' WHERE delivery_id=$1 AND expires_at<=now() AND status IN ('RINGING','ACCEPTED')",
+      [d.id],
+    );
+    const [busy] = await q.query(
+      "SELECT 1 FROM voice_calls WHERE delivery_id=$1 AND status IN ('RINGING','ACCEPTED')",
+      [d.id],
+    );
+    ensure(!busy, 409, 'CALL_ACTIVE', 'A call is already ringing or in progress.');
+    const id = randomUUID(),
+      rider = d.driver_id === u.id,
+      callee = rider ? d.buyer_id : d.driver_id;
+    await q.query(
+      'INSERT INTO voice_calls(id,delivery_id,caller_id,callee_id,video) VALUES($1,$2,$3,$4,$5)',
+      [id, d.id, u.id, callee, video],
+    );
+    await audit(q, u.id, 'voice.start', id, { delivery_id: d.id, video });
+    await notify(
+      q,
+      callee,
+      'delivery',
+      `Incoming ${video ? 'video' : 'voice'} call from your ${rider ? 'rider' : 'customer'}`,
+      rider
+        ? 'Your rider wants to show you your order. Open it to answer.'
+        : 'Your customer is calling about their delivery. Open the job to answer.',
+      rider ? { booking: d.booking_id, link: `booking:${d.booking_id}` } : { link: 'drive' },
+    );
+    return { id, video };
   }
   async function action(q: Query, u: any, i: RequestInput) {
     const { action } = z.object({ action: z.enum(['accept', 'decline', 'end']) }).parse(i.body),
@@ -214,5 +273,5 @@ export function createVoiceService({ db, config }: AppDeps) {
     );
     return { ok: true };
   }
-  return { settings, active, start, action, signals, signal };
+  return { settings, active, start, action, signals, signal, activeDelivery, startDelivery };
 }
