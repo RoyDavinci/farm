@@ -8,10 +8,12 @@ import { featureOn } from './features';
 import { currentPosition } from './location';
 import { request } from './request';
 import { PointFields } from './RiderPicker';
-import { Button, Chip, Field, s } from './ui';
+import { Button, Field, s } from './ui';
+import VoiceSearch from './VoiceSearch';
+import { toast } from './toast';
 
 const SLOTS = [10, 12, 14, 16, 18, 20];
-/** Delivery time choices: today/tomorrow/day after × 2-hour slots, at least 90 min away. */
+/** Custom delivery times: today/tomorrow/day after × 2-hour slots, at least 60 min away. */
 function slots() {
   const out: { day: string; label: string; iso: string }[] = [];
   for (let d = 0; d < 3; d++)
@@ -19,7 +21,7 @@ function slots() {
       const t = new Date();
       t.setDate(t.getDate() + d);
       t.setHours(h, 0, 0, 0);
-      if (t.getTime() < Date.now() + 90 * 60000) continue;
+      if (t.getTime() < Date.now() + 60 * 60000) continue;
       out.push({
         day:
           d === 0
@@ -35,152 +37,263 @@ function slots() {
 }
 
 /**
- * "Buy it and bring it": type what you want ("I want to make egusi for 6"), check the basket
- * Ahia builds from nearby shops, pick where and when, and it's delivered then.
- *
- * 1. Tell us what you're cooking (plus a budget and anything to leave out, if you like).
- * 2. Check the list: remove what you already have, change amounts. Allergies from the Planner
- *    diet profile and "leave out" words are taken off automatically.
- * 3. Each shop packs its part, a rider brings it at the chosen time, and you pay on delivery.
- * Things no shop nearby sells can be sent to sellers as a request, or bought by a rider.
+ * "Buy it & Bring it": search (or say) what you want, check the list (remove, add, change
+ * amounts), set a budget, a time and the address, and a verified shop near you packs it. The
+ * shop stays anonymous until the order is placed; then you see who it is and can chat.
  */
-/** Ready-made shopping lists: Buy it & bring it is for anything, not just cooking. */
-const LISTS: [string, string][] = [
-  ['Baby things', 'diapers size 3, baby wipes, 2 tins of baby milk'],
-  ['Toiletries', 'toothpaste, bathing soap, toilet roll, detergent'],
-  ['Breakfast', 'bread, 12 eggs, tin of milk, Milo'],
-  ['Party drinks', '2 packs of soft drinks, 12 bottles of water, disposable cups'],
-  ['Cleaning', 'bleach, detergent, mop, dishwashing liquid'],
-  ['Phone bits', 'phone charger, earphones, power bank'],
-];
+type ListItem = {
+  key: string;
+  name: string;
+  amount: number;
+  unit: string;
+  from: string;
+  diet: { status: 'AVOID' | 'CAUTION'; reason: string } | null;
+  out?: boolean;
+};
+
+/** Delivery time from now: "Now" is as soon as a shop can pack it and a rider bring it. */
+const WHEN = [
+  ['now', 'Now (ASAP)', 0],
+  ['30', '+30 min', 30],
+  ['60', '+1 hr', 60],
+  ['120', '+2 hrs', 120],
+] as const;
+const BUDGETS = [12000, 15000, 20000];
 
 export default function ErrandPanel({
   startOpen = false,
   onClose,
 }: { startOpen?: boolean; onClose?: () => void } = {}) {
-  const { busy, run, setTab, settings } = useApp();
+  const { busy, run, setTab, settings, openConversation } = useApp();
   useActivityStart('errand');
   const [text, setText] = useState(''),
-    [ideas, setIdeas] = useState<any[]>([]),
+    [list, setList] = useState<{ servings: number; recipes: any[]; items: ListItem[] } | null>(
+      null,
+    ),
+    [editing, setEditing] = useState(false),
+    [confirmed, setConfirmed] = useState(false),
+    [adding, setAdding] = useState(''),
     [point, setPoint] = useState<{ latitude: number; longitude: number } | null>(null),
     [address, setAddress] = useState(''),
     [budget, setBudget] = useState(''),
     [avoid, setAvoid] = useState(''),
     [plan, setPlan] = useState<any>(null),
+    [planning, setPlanning] = useState(false),
     [qty, setQty] = useState<Record<string, number>>({}),
     [skip, setSkip] = useState<Record<string, boolean>>({}),
+    [whenKind, setWhenKind] = useState<string>('now'),
     [when, setWhen] = useState<string | null>(null),
     [note, setNote] = useState(''),
     [placed, setPlaced] = useState<any>(null),
     [asked, setAsked] = useState(false),
     [customBudget, setCustomBudget] = useState(false),
     [howItWorks, setHowItWorks] = useState(false),
-    [moreTimes, setMoreTimes] = useState(false),
     [onMap, setOnMap] = useState(false),
     [open, setOpen] = useState(startOpen);
-  useEffect(() => {
-    if (open && !ideas.length)
-      void request('get', '/errands/ideas')
-        .then((r) => setIdeas((r as any[]).slice(0, 8)))
-        .catch(() => {});
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const budgetKobo = Math.round(Number(budget.replace(/[^\d.]/g, '')) * 100) || 0;
   const avoidList = avoid
     .split(/,|\n/)
     .map((w) => w.trim())
     .filter((w) => w.length >= 2)
     .slice(0, 15);
-  const find = (servings?: number) =>
+  const kept = (list?.items ?? []).filter((i) => !i.out);
+
+  /** Search: what it means, as a list to check before anything else. */
+  const search = (servings?: number) => {
+    if (text.trim().length < 2) return;
     void run(async () => {
-      const p: any = await request('post', '/errands/plan', {
+      const l: any = await request('post', '/errands/list', {
         body: {
           text: text.trim(),
-          latitude: point!.latitude,
-          longitude: point!.longitude,
           ...(servings ? { servings } : {}),
-          ...(budgetKobo >= 10000 ? { budget_kobo: budgetKobo } : {}),
           ...(avoidList.length ? { avoid: avoidList } : {}),
         } as any,
       });
-      setPlan(p);
-      setQty({});
-      setAsked(false);
-      // Off the list to start: things you can't eat, extra rider trips and far-too-big packs.
-      setSkip(
-        Object.fromEntries(
-          p.items
-            .filter((i: any) => i.diet?.status === 'AVOID' || i.extra_trip_kobo || i.oversized)
-            .map((i: any) => [i.key, true]),
-        ),
-      );
+      setList({
+        ...l,
+        items: l.items.map((i: ListItem) => ({ ...i, out: i.diet?.status === 'AVOID' })),
+      });
+      setConfirmed(false);
+      setEditing(!l.items.length);
+      setPlan(null);
     });
+  };
+  const addItem = () => {
+    const name = adding.trim();
+    if (name.length < 2 || !list) return;
+    void run(async () => {
+      const l: any = await request('post', '/errands/list', {
+        body: { text: name, add: true } as any,
+      });
+      const fresh = (l.items as ListItem[]).filter(
+        (i) => !list.items.some((x) => x.key === i.key && !x.out),
+      );
+      if (!fresh.length) throw new Error(`“${name}” is already on your list.`);
+      setList({
+        ...list,
+        items: [...list.items.filter((x) => !fresh.some((f) => f.key === x.key)), ...fresh],
+      });
+      setAdding('');
+      setConfirmed(false);
+    });
+  };
+  const change = (key: string, patch: Partial<ListItem>) => {
+    if (!list) return;
+    setList({ ...list, items: list.items.map((i) => (i.key === key ? { ...i, ...patch } : i)) });
+    setConfirmed(false);
+  };
+
+  // Once the list is confirmed and the address is set: find the shops (verified first).
+  useEffect(() => {
+    if (!confirmed || !point || !kept.length) return setPlan(null);
+    let current = true;
+    setPlanning(true);
+    const t = setTimeout(() => {
+      request('post', '/errands/plan', {
+        body: {
+          text: text.trim(),
+          latitude: point.latitude,
+          longitude: point.longitude,
+          servings: list!.servings,
+          items: kept.map((i) => ({ key: i.key, name: i.name, amount: i.amount })),
+          ...(budgetKobo >= 10000 ? { budget_kobo: budgetKobo } : {}),
+          ...(avoidList.length ? { avoid: avoidList } : {}),
+        } as any,
+      })
+        .then((p: any) => {
+          if (!current) return;
+          setPlan(p);
+          setQty({});
+          setAsked(false);
+          setSkip(
+            Object.fromEntries(
+              p.items.filter((i: any) => i.oversized).map((i: any) => [i.key, true]),
+            ),
+          );
+        })
+        .catch(
+          (e: any) => current && toast(e?.message || 'Couldn’t find shops.', { tone: 'error' }),
+        )
+        .finally(() => current && setPlanning(false));
+    }, 350);
+    return () => {
+      current = false;
+      clearTimeout(t);
+    };
+  }, [confirmed, point?.latitude, point?.longitude, budgetKobo]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!open)
     return (
       <Pressable accessibilityRole="button" onPress={() => setOpen(true)} style={styles.teaser}>
         <Text style={styles.teaserTitle}>Buy it & bring it</Text>
         <Text style={styles.teaserText}>
-          Type what you need, e.g. “I want to make egusi for 6”. We find it nearby and deliver at
-          your time.
+          Search for a meal or anything you need. We list it, a verified shop near you packs it, and
+          a rider brings it.
         </Text>
       </Pressable>
     );
   if (placed)
     return (
-      <View style={s.locationBox}>
-        <Text style={s.bold}>
-          Sent to {placed.orders.length} shop{placed.orders.length === 1 ? '' : 's'}
-        </Text>
-        <Text style={s.small}>
-          Each shop confirms its basket, then a rider brings it{' '}
-          {new Date(placed.deliver_at).toLocaleString(undefined, {
-            weekday: 'short',
-            hour: 'numeric',
-            minute: '2-digit',
-          })}
-          . You pay when it arrives. Follow it in Orders.
-        </Text>
-        <Pressable
-          onPress={() => {
-            setPlaced(null);
-            setPlan(null);
-            setText('');
-          }}
-        >
-          <Text style={s.link}>Start another</Text>
-        </Pressable>
+      <View style={{ gap: 12 }}>
+        <View style={styles.card}>
+          <View style={styles.confirmed}>
+            <Icon name="check" size={16} color="#1a7f37" strokeWidth={2.6} />
+            <Text style={styles.confirmedText}>Order placed</Text>
+          </View>
+          <Text style={s.small}>
+            {placed.orders.length === 1 ? 'Your shop' : `Your ${placed.orders.length} shops`}{' '}
+            confirm{placed.orders.length === 1 ? 's' : ''} the basket, then a rider brings it{' '}
+            {new Date(placed.deliver_at).toLocaleString(undefined, {
+              weekday: 'short',
+              hour: 'numeric',
+              minute: '2-digit',
+            })}
+            . You pay when it arrives.
+          </Text>
+          {placed.orders.map((o: any) => (
+            <View key={o.booking_id} style={styles.vendor}>
+              <View style={styles.vendorIcon}>
+                <Icon name="store" size={22} color="#1a7f37" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.bold}>{o.business_name}</Text>
+                <Text style={s.small}>
+                  {o.items} item{o.items === 1 ? '' : 's'} · {money(o.total_kobo)}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                style={styles.change}
+                onPress={() =>
+                  void run(async () => {
+                    const c: any = await request('post', '/conversations', {
+                      body: { booking_id: o.booking_id } as any,
+                    });
+                    openConversation(c.id);
+                  })
+                }
+              >
+                <Text style={styles.changeText}>Chat</Text>
+              </Pressable>
+            </View>
+          ))}
+          <Button secondary title="Follow it in Orders" onPress={() => setTab('Bookings')} />
+          <Pressable
+            onPress={() => {
+              setPlaced(null);
+              setPlan(null);
+              setList(null);
+              setConfirmed(false);
+              setText('');
+            }}
+          >
+            <Text style={s.link}>Start another</Text>
+          </Pressable>
+        </View>
       </View>
     );
+
   const items: any[] = plan?.items ?? [];
-  const kept = items.filter((i) => !skip[i.key]);
-  const chosen = kept.filter((i) => i.listing);
-  const notFound = kept.filter((i) => !i.listing);
-  const removed = items.filter((i) => skip[i.key]);
+  const live = items.filter((i) => !skip[i.key]);
+  const chosen = live.filter((i) => i.listing);
+  const notFound = live.filter((i) => !i.listing && i.diet?.status !== 'AVOID');
   // A portion (0.1 kg of crayfish) until the person picks whole units with the stepper.
   const amountOf = (i: any): number => qty[i.key] ?? i.portion ?? i.quantity;
   const lineOf = (i: any) => Math.round(i.listing.price_kobo * amountOf(i));
   const goods = chosen.reduce((sum: number, i: any) => sum + lineOf(i), 0);
-  const shops = new Set(chosen.map((i: any) => i.listing.seller_id));
-  const delivery = (plan?.sellers ?? [])
-    .filter((x: any) => shops.has(x.seller_id))
-    .reduce((sum: number, x: any) => sum + x.delivery_kobo, 0);
+  const shopIds = new Set(chosen.map((i: any) => i.listing.seller_id));
+  const shops = (plan?.sellers ?? []).filter((x: any) => shopIds.has(x.seller_id));
+  const delivery = shops.reduce((sum: number, x: any) => sum + x.delivery_kobo, 0);
   const total = goods + delivery;
   const limit = plan?.budget?.budget_kobo ?? 0;
   const over = limit ? total - limit : 0;
-  // When over budget: the dearest items you could take off, biggest saving first.
-  const trims = over > 0 ? [...chosen].sort((a, b) => lineOf(b) - lineOf(a)).slice(0, 3) : [];
-  const fits = plan?.budget?.fits_servings;
+  const eta = shops.length ? Math.max(...shops.map((x: any) => x.eta_minutes)) : 30;
+  // The time it arrives: "Now" waits only as long as packing and the ride take (30 min at least).
+  const arriveAt = (kind = whenKind) => {
+    if (kind === 'custom') return when ? new Date(when) : null;
+    const extra = WHEN.find((w) => w[0] === kind)?.[2] ?? 0;
+    return new Date(Date.now() + (Math.max(32, eta + 5) + extra) * 60000);
+  };
+  const arrive = arriveAt();
   const options = slots();
-  const blocked = !chosen.length
-    ? notFound.length
-      ? 'None of these are sold by shops within 15 km yet. Ask sellers or a rider below.'
-      : 'Everything is removed. Add something back to order.'
-    : !when
-      ? 'Pick when it should arrive.'
-      : address.trim().length < 8
-        ? 'Add the address for the rider.'
-        : '';
-  // One request per missing item (up to 5), so each reaches the sellers of that thing; if
-  // nobody close sells it, the request goes further, and sellers who list it later are told.
+  const blocked = !list
+    ? 'Search for what you need first.'
+    : !confirmed
+      ? 'Confirm your list (step 1).'
+      : !point
+        ? 'Set the delivery location (step 4).'
+        : planning || !plan
+          ? 'Finding shops near you…'
+          : !chosen.length
+            ? notFound.length
+              ? 'None of these are sold by shops within 15 km yet. Ask sellers below.'
+              : 'Everything is removed. Add something back to order.'
+            : !arrive
+              ? 'Pick when it should arrive.'
+              : address.trim().length < 8
+                ? 'Add the address for the rider.'
+                : '';
   const askSellers = () =>
     void run(async () => {
       for (const i of notFound.slice(0, 5))
@@ -194,18 +307,46 @@ export default function ErrandPanel({
             latitude: point!.latitude,
             longitude: point!.longitude,
             radius_km: 15,
-            ...(when ? { needed_by: when.slice(0, 10) } : {}),
           } as any,
         });
       setAsked(true);
-    }, 'Sent. Sellers will quote; quotes show in Account → Price alerts & requests.');
-  const row = (i: any) => {
-    const need = marketMeasure(i.name, i.needed_quantity, i.needed_unit);
+    }, 'Sent. Sellers will quote; quotes show in Request It.');
+  const place = () =>
+    void run(async () =>
+      setPlaced(
+        finished(
+          'errand',
+          await request('post', '/errands', {
+            body: {
+              text: text.trim(),
+              servings: plan.servings,
+              dropoff: point!,
+              dropoff_address: address.trim(),
+              deliver_at: arriveAt()!.toISOString(),
+              ...(note ? { note } : {}),
+              items: chosen.map((i: any) => ({
+                listing_id: i.listing.id,
+                variant_id: i.listing.variant_id,
+                quantity: amountOf(i) < 1 ? 1 : amountOf(i),
+                ...(amountOf(i) < 1 ? { portion: amountOf(i) } : {}),
+                needed: marketMeasure(i.name, i.needed_quantity, i.needed_unit).label,
+              })),
+            },
+          }),
+        ),
+      ),
+    );
+  const recipe = list?.recipes?.[0];
+  const label = (i: ListItem) => {
+    const m = marketMeasure(i.name, i.amount, i.unit);
+    return m.label;
+  };
+  const priced = (i: any) => {
     const q = amountOf(i);
     const part = q < 1;
     const out = !!skip[i.key];
     return (
-      <View key={i.key} style={[styles.row, out && { opacity: 0.6 }]}>
+      <View key={i.key} style={[styles.row, out && { opacity: 0.55 }]}>
         {i.listing?.image_url ? (
           <Image source={{ uri: i.listing.image_url }} style={styles.photo} />
         ) : (
@@ -214,20 +355,12 @@ export default function ErrandPanel({
           </View>
         )}
         <View style={{ flex: 1, gap: 1 }}>
-          <Text style={[s.bold, out && { textDecorationLine: 'line-through' }]}>{i.name}</Text>
-          <Text style={s.small}>
-            Need {need.label}
-            {need.note ? ` (${need.note})` : ''} · {i.from}
+          <Text style={[s.bold, out && { textDecorationLine: 'line-through' }]} numberOfLines={1}>
+            {i.listing ? i.listing.title : i.name}
           </Text>
-          {i.diet && (
-            <Text style={i.diet.status === 'AVOID' ? styles.avoid : styles.caution}>
-              {i.diet.status === 'AVOID' ? 'Avoid:' : 'Careful:'} {i.diet.reason}
-            </Text>
-          )}
           {i.listing ? (
             <Text style={s.small}>
-              {i.listing.title} · {money(i.listing.price_kobo)}/{i.listing.unit} ·{' '}
-              {i.listing.business_name}
+              {money(i.listing.price_kobo)}/{i.listing.unit}
               {i.oversized
                 ? ' · big pack'
                 : i.unit_differs && !i.similar
@@ -236,31 +369,19 @@ export default function ErrandPanel({
               {part ? ` · you pay for ${q} ${i.listing.unit}` : ''}
             </Text>
           ) : (
-            i.diet?.status !== 'AVOID' && <Text style={s.fine}>Not sold by shops near you yet</Text>
+            <Text style={s.fine}>Not sold by shops near you yet</Text>
           )}
           {!out && i.similar && (
-            <Text style={styles.caution}>
-              ≈ Closest match nearby, not exactly “{i.name}”. Check it’s what you want, or remove
-              it.
-            </Text>
-          )}
-          {!out && i.oversized && (
-            <Text style={s.fine}>Only sold nearby as a big pack, more than this needs.</Text>
-          )}
-          {!out && !!i.extra_trip_kobo && (
-            <Text style={s.fine}>
-              Only this shop has it, so it adds a rider trip (about {money(i.extra_trip_kobo)}).
-            </Text>
+            <Text style={styles.caution}>≈ Closest match to “{i.name}”. Check it, or skip it.</Text>
           )}
         </View>
-        <View style={{ alignItems: 'flex-end', gap: 6 }}>
+        <View style={{ alignItems: 'flex-end', gap: 4 }}>
           {i.listing && !out && (
             <View style={styles.stepper}>
               <Pressable
                 accessibilityLabel={`Less ${i.name}`}
                 onPress={() => {
                   const next = { ...qty };
-                  // From one whole unit, step back down to the portion the recipe needs.
                   if (q === 1 && i.portion) delete next[i.key];
                   else if (!part) next[i.key] = Math.max(1, q - 1);
                   setQty(next);
@@ -277,39 +398,36 @@ export default function ErrandPanel({
               </Pressable>
             </View>
           )}
-          {i.listing && !out && <Text style={s.bold}>{money(lineOf(i))}</Text>}
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setSkip({ ...skip, [i.key]: !out })}
-            style={[styles.remove, out && styles.addBack]}
-          >
-            <Text style={[styles.removeText, out && { color: '#1a7f37' }]}>
-              {out ? '＋ Add back' : '✕ Remove'}
-            </Text>
-          </Pressable>
+          {i.listing && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setSkip({ ...skip, [i.key]: !out })}
+            >
+              <Text style={[styles.removeText, out && { color: '#1a7f37' }]}>
+                {out ? '＋ Add back' : money(lineOf(i))}
+              </Text>
+            </Pressable>
+          )}
         </View>
       </View>
     );
   };
   const budgetValue = Number(budget.replace(/[^\d]/g, '')) || 0;
-  const days = [
-    'Today',
-    'Tomorrow',
-    ...new Set(options.map((o) => o.day).filter((d) => !['Today', 'Tomorrow'].includes(d))),
-  ].filter((d) => options.some((o) => o.day === d));
   return (
     <View style={{ gap: 12 }}>
       <View style={s.rowBetween}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Close Buy it and bring it"
-            onPress={() => (onClose ? onClose() : setOpen(false))}
-            hitSlop={8}
-            style={styles.back}
-          >
-            <Icon name="back" size={24} color="#13321f" strokeWidth={2.2} />
-          </Pressable>
+          {!!onClose && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              onPress={onClose}
+              hitSlop={8}
+              style={styles.back}
+            >
+              <Icon name="back" size={24} color="#13321f" strokeWidth={2.2} />
+            </Pressable>
+          )}
           <Text accessibilityRole="header" style={styles.title} numberOfLines={1}>
             Buy it & Bring it
           </Text>
@@ -328,8 +446,9 @@ export default function ErrandPanel({
       </View>
       {howItWorks && (
         <Text style={s.small}>
-          Say what you need, a meal or any list. We find it in shops near you, a rider brings it at
-          your time, and you pay when it arrives.
+          Search for a meal or anything you need, or say it with the microphone. Check the list:
+          remove what you have, add what’s missing. A verified shop near you packs it (you see which
+          one once you order), a rider brings it, and you pay when it arrives.
         </Text>
       )}
       <View style={[styles.searchRow, styles.searchBar]}>
@@ -339,11 +458,15 @@ export default function ErrandPanel({
           value={text}
           onChangeText={(v) => {
             setText(v);
-            setPlan(null);
+            if (list) {
+              setList(null);
+              setConfirmed(false);
+            }
           }}
-          placeholder="Egusi soup for 6 · or diapers size 3, 2 tins of milk"
+          placeholder="Egusi soup · or diapers size 3, 2 tins of milk"
           placeholderTextColor="#6f8a7c"
-          multiline
+          returnKeyType="search"
+          onSubmitEditing={() => search()}
           accessibilityLabel="What do you want"
         />
         {!!text && (
@@ -352,67 +475,200 @@ export default function ErrandPanel({
             accessibilityLabel="Clear"
             onPress={() => {
               setText('');
-              setPlan(null);
+              setList(null);
+              setConfirmed(false);
             }}
             style={{ padding: 6 }}
           >
             <Icon name="x" size={16} color="#4a6858" strokeWidth={2.2} />
           </Pressable>
         )}
+        <VoiceSearch
+          onText={(t) => {
+            setText(t);
+            setList(null);
+            setConfirmed(false);
+          }}
+        />
       </View>
+      {!list && (
+        <Button title="Search" disabled={busy || text.trim().length < 2} onPress={() => search()} />
+      )}
 
-      <StepCard n={1} title="Your Request" sub="A meal to cook, or a shopping list">
-        {!plan && (
+      <StepCard n={1} title="Your Request" sub={list ? undefined : 'Search to see your list'}>
+        {!!list && (
           <>
-            {!!ideas.length && (
-              <>
-                <Text style={s.fine}>A meal to cook</Text>
-                <View style={s.chipWrap}>
-                  {ideas.map((i) => (
-                    <Chip
-                      key={i.key}
-                      title={i.name}
-                      active={false}
-                      onPress={() => setText(i.prompt)}
-                    />
-                  ))}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={styles.dish}>
+                <Icon name={recipe ? 'pot' : 'basket'} size={26} color="#1a7f37" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.cardTitle}>{recipe ? recipe.name : 'Your list'}</Text>
+                <Text style={s.small}>
+                  {kept.length
+                    ? recipe
+                      ? `Here’s the ingredients we found for you · for ${list.servings}`
+                      : 'Here’s what we found for you'
+                    : 'Nothing on the list yet. Add what you need.'}
+                </Text>
+              </View>
+            </View>
+            {recipe && (
+              <View style={styles.stepper}>
+                <Text style={s.small}>People</Text>
+                <Pressable
+                  accessibilityLabel="Fewer people"
+                  onPress={() => list.servings > 1 && search(list.servings - 1)}
+                >
+                  <Text style={styles.step}>−</Text>
+                </Pressable>
+                <Text style={s.bold}>{list.servings}</Text>
+                <Pressable
+                  accessibilityLabel="More people"
+                  onPress={() => search(list.servings + 1)}
+                >
+                  <Text style={styles.step}>+</Text>
+                </Pressable>
+              </View>
+            )}
+            {list.items.map((i) => (
+              <View key={i.key} style={styles.checkRow}>
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: !i.out }}
+                  accessibilityLabel={i.name}
+                  onPress={() => change(i.key, { out: !i.out })}
+                  style={[styles.box, !i.out && styles.boxOn]}
+                >
+                  {!i.out && <Icon name="check" size={14} color="#fff" strokeWidth={3} />}
+                </Pressable>
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={[s.bold, i.out && { textDecorationLine: 'line-through', opacity: 0.55 }]}
+                  >
+                    {i.name}
+                    <Text style={s.small}> – {label(i)}</Text>
+                  </Text>
+                  {i.diet && (
+                    <Text style={i.diet.status === 'AVOID' ? styles.avoid : styles.caution}>
+                      {i.diet.status === 'AVOID' ? 'Avoid:' : 'Careful:'} {i.diet.reason}
+                    </Text>
+                  )}
                 </View>
+                {editing && !i.out && (
+                  <View style={styles.stepper}>
+                    <Pressable
+                      accessibilityLabel={`Less ${i.name}`}
+                      onPress={() =>
+                        change(i.key, {
+                          amount: Math.max(
+                            i.amount >= 2 ? 1 : 0.25,
+                            i.amount >= 2 ? i.amount - 1 : i.amount / 2,
+                          ),
+                        })
+                      }
+                    >
+                      <Text style={styles.step}>−</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityLabel={`More ${i.name}`}
+                      onPress={() =>
+                        change(i.key, { amount: i.amount >= 1 ? i.amount + 1 : i.amount * 2 })
+                      }
+                    >
+                      <Text style={styles.step}>+</Text>
+                    </Pressable>
+                  </View>
+                )}
+                {editing && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${i.name}`}
+                    onPress={() =>
+                      setList({ ...list, items: list.items.filter((x) => x.key !== i.key) })
+                    }
+                    hitSlop={6}
+                  >
+                    <Icon name="x" size={16} color="#a83224" strokeWidth={2.4} />
+                  </Pressable>
+                )}
+              </View>
+            ))}
+            {editing && (
+              <>
+                <View style={[styles.searchRow, styles.addRow]}>
+                  <TextInput
+                    style={styles.input}
+                    value={adding}
+                    onChangeText={setAdding}
+                    placeholder="Add an item, e.g. 2 tins of tomato paste"
+                    placeholderTextColor="#6f8a7c"
+                    returnKeyType="done"
+                    onSubmitEditing={addItem}
+                    accessibilityLabel="Add an item"
+                  />
+                  <VoiceSearch onText={setAdding} />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Add"
+                    disabled={busy || adding.trim().length < 2}
+                    onPress={addItem}
+                    style={styles.addButton}
+                  >
+                    <Icon name="plus" size={18} color="#fff" strokeWidth={2.6} />
+                  </Pressable>
+                </View>
+                <Field
+                  label="Leave out (allergies, things you don’t want)"
+                  value={avoid}
+                  onChangeText={setAvoid}
+                  placeholder="e.g. crayfish, pepper"
+                />
+                {!!avoidList.length && (
+                  <Pressable onPress={() => search(list.servings)}>
+                    <Text style={s.link}>Check the list again without these ›</Text>
+                  </Pressable>
+                )}
               </>
             )}
-            <Text style={s.fine}>Or a shopping list</Text>
-            <View style={s.chipWrap}>
-              {LISTS.map(([label, list]) => (
-                <Chip key={label} title={label} active={false} onPress={() => setText(list)} />
-              ))}
+            <View style={styles.listActions}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setEditing(!editing);
+                  setConfirmed(false);
+                }}
+                style={styles.editButton}
+              >
+                <Icon name="edit" size={15} color="#1a7f37" strokeWidth={2.2} />
+                <Text style={styles.changeText}>{editing ? 'Done editing' : 'Edit List'}</Text>
+              </Pressable>
+              {confirmed ? (
+                <View style={styles.confirmed}>
+                  <Icon name="check" size={15} color="#1a7f37" strokeWidth={2.6} />
+                  <Text style={styles.confirmedText}>List confirmed</Text>
+                </View>
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={!kept.length}
+                  onPress={() => {
+                    setEditing(false);
+                    setConfirmed(true);
+                  }}
+                  style={[styles.confirmButton, !kept.length && { opacity: 0.5 }]}
+                >
+                  <Text style={styles.confirmButtonText}>Confirm list</Text>
+                </Pressable>
+              )}
             </View>
           </>
         )}
-        {!!plan && (
-          <View style={styles.confirmed}>
-            <Icon name="shield" size={16} color="#1a7f37" strokeWidth={2.2} />
-            <Text style={styles.confirmedText}>
-              List ready · {kept.length} item{kept.length === 1 ? '' : 's'}
-            </Text>
-          </View>
-        )}
-        <Field
-          label="Leave out (allergies, things you don’t want)"
-          value={avoid}
-          onChangeText={(v: string) => {
-            setAvoid(v);
-            setPlan(null);
-          }}
-          placeholder="e.g. crayfish, pepper"
-        />
-        <Text style={s.fine}>
-          Allergies saved in your Planner diet profile are left out too. Always check labels: brands
-          differ.
-        </Text>
       </StepCard>
 
-      <StepCard n={2} title="Set Your Budget" sub="How much do you want to spend? (optional)">
+      <StepCard n={2} title="Set Your Budget">
         <View style={[styles.choiceRow, { flexWrap: 'nowrap', gap: 6 }]}>
-          {[10000, 15000, 20000].map((n) => {
+          {BUDGETS.map((n) => {
             const on = budgetValue === n && !customBudget;
             return (
               <Pressable
@@ -422,14 +678,12 @@ export default function ErrandPanel({
                 onPress={() => {
                   setCustomBudget(false);
                   setBudget(on ? '' : String(n));
-                  setPlan(null);
                 }}
                 style={[styles.choice, styles.choiceFlex, on && styles.choiceOn]}
               >
                 <Text style={[styles.choiceText, styles.choiceSmall, on && { color: '#fff' }]}>
                   {money(n * 100)}
                 </Text>
-                {on && <Icon name="check" size={14} color="#fff" strokeWidth={3} />}
               </Pressable>
             );
           })}
@@ -441,8 +695,9 @@ export default function ErrandPanel({
           >
             <Text
               style={[styles.choiceText, styles.choiceSmall, customBudget && { color: '#fff' }]}
+              numberOfLines={2}
             >
-              Other
+              Other Amount
             </Text>
           </Pressable>
         </View>
@@ -450,95 +705,79 @@ export default function ErrandPanel({
           <Field
             label="My budget (₦)"
             value={budget}
-            onChangeText={(v: string) => {
-              setBudget(v.replace(/[^\d,]/g, ''));
-              setPlan(null);
-            }}
+            onChangeText={(v: string) => setBudget(v.replace(/[^\d,]/g, ''))}
             keyboardType="number-pad"
             placeholder="e.g. 15,000"
           />
         )}
       </StepCard>
 
-      <StepCard n={3} title="When do you want it?" sub="Shops need about 90 minutes to pack">
-        {/* The four soonest times in one row, as in the design; the rest behind "More times". */}
-        <View style={[styles.choiceRow, { flexWrap: 'nowrap', gap: 6 }]}>
-          {options.slice(0, 4).map((o) => {
-            const on = when === o.iso;
+      <StepCard n={3} title="When do you want it?">
+        <View style={styles.choiceRow}>
+          {WHEN.map(([k, title]) => {
+            const on = whenKind === k;
             return (
               <Pressable
-                key={o.iso}
+                key={k}
                 accessibilityRole="radio"
-                accessibilityLabel={`${o.day} ${o.label}`}
                 accessibilityState={{ checked: on }}
-                onPress={() => setWhen(o.iso)}
-                style={[styles.timeCard, on && styles.choiceOn]}
+                onPress={() => setWhenKind(k)}
+                style={[styles.slot, on && styles.choiceOn]}
               >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                  <Icon name="clock" size={13} color={on ? '#fff' : '#1a7f37'} strokeWidth={2.2} />
-                  <Text style={[styles.timeText, on && { color: '#fff' }]}>{o.label}</Text>
-                </View>
-                <Text style={[styles.timeDay, on && { color: '#e6f6ea' }]} numberOfLines={1}>
-                  ({o.day === 'Today' ? 'Today' : o.day === 'Tomorrow' ? 'Tmrw' : o.day.slice(0, 3)}
-                  )
-                </Text>
+                <Icon name="clock" size={14} color={on ? '#fff' : '#1a7f37'} strokeWidth={2} />
+                <Text style={[styles.choiceText, on && { color: '#fff' }]}>{title}</Text>
               </Pressable>
             );
           })}
           <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded: moreTimes }}
-            onPress={() => setMoreTimes(!moreTimes)}
-            style={[
-              styles.timeCard,
-              styles.timeMore,
-              !!when && !options.slice(0, 4).some((o) => o.iso === when) && styles.choiceOn,
-            ]}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: whenKind === 'custom' }}
+            onPress={() => setWhenKind('custom')}
+            style={[styles.slot, whenKind === 'custom' && styles.choiceOn]}
           >
-            <Icon name="calendar" size={14} color="#1a7f37" strokeWidth={2.2} />
-            <Text style={styles.timeMoreText} numberOfLines={2}>
-              {moreTimes ? 'Fewer' : 'More Times'}
+            <Icon
+              name="calendar"
+              size={14}
+              color={whenKind === 'custom' ? '#fff' : '#1a7f37'}
+              strokeWidth={2}
+            />
+            <Text style={[styles.choiceText, whenKind === 'custom' && { color: '#fff' }]}>
+              Set Custom Time
             </Text>
           </Pressable>
         </View>
-        {moreTimes &&
-          days.map((d) => (
-            <View key={d} style={{ gap: 6 }}>
-              <Text style={s.fine}>{d}</Text>
-              <View style={styles.choiceRow}>
-                {options
-                  .filter((o) => o.day === d)
-                  .map((o) => {
-                    const on = when === o.iso;
-                    return (
-                      <Pressable
-                        key={o.iso}
-                        accessibilityRole="radio"
-                        accessibilityLabel={`${d} ${o.label}`}
-                        accessibilityState={{ checked: on }}
-                        onPress={() => setWhen(o.iso)}
-                        style={[styles.slot, on && styles.choiceOn]}
-                      >
-                        <Icon
-                          name="clock"
-                          size={14}
-                          color={on ? '#fff' : '#1a7f37'}
-                          strokeWidth={2}
-                        />
-                        <Text style={[styles.choiceText, on && { color: '#fff' }]}>{o.label}</Text>
-                      </Pressable>
-                    );
-                  })}
-              </View>
-            </View>
-          ))}
+        {whenKind === 'custom' && (
+          <View style={styles.choiceRow}>
+            {options.map((o) => {
+              const on = when === o.iso;
+              return (
+                <Pressable
+                  key={o.iso}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on }}
+                  onPress={() => setWhen(o.iso)}
+                  style={[styles.slot, on && styles.choiceOn]}
+                >
+                  <Text style={[styles.choiceText, on && { color: '#fff' }]}>
+                    {o.day === 'Today'
+                      ? 'Today'
+                      : o.day === 'Tomorrow'
+                        ? 'Tmrw'
+                        : o.day.slice(0, 3)}{' '}
+                    {o.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
       </StepCard>
 
-      <StepCard n={4} title="Delivery Details" sub="Enter delivery location and address">
+      <StepCard n={4} title="Delivery Details">
         <View style={styles.place}>
           <Icon name="pin" size={20} color="#1a7f37" strokeWidth={2} />
           <View style={{ flex: 1 }}>
-            <Text style={s.bold}>{point ? 'Location set' : 'No location yet'}</Text>
+            <Text style={s.bold}>{point ? 'Delivery location set' : 'No location yet'}</Text>
             {!!address.trim() && (
               <Text style={s.small} numberOfLines={1}>
                 {address}
@@ -556,120 +795,84 @@ export default function ErrandPanel({
             <Text style={styles.changeText}>{point ? 'Change' : 'Use my location'}</Text>
           </Pressable>
         </View>
-        {onMap || !point ? (
-          <Pressable accessibilityRole="button" onPress={() => setOnMap(!onMap)}>
-            <Text style={styles.changeText}>{onMap ? 'Hide map' : 'Or pick on the map ›'}</Text>
+        {!point && !onMap && (
+          <Pressable accessibilityRole="button" onPress={() => setOnMap(true)}>
+            <Text style={styles.changeText}>Or pick on the map ›</Text>
           </Pressable>
-        ) : null}
+        )}
         {onMap && <PointFields title="Pick on the map" value={point} onChange={setPoint} />}
         <Field
           label="Address for the rider"
           value={address}
           onChangeText={setAddress}
-          placeholder="Office name, street, floor, landmark"
+          placeholder="House or office, street, landmark"
         />
+        <View style={styles.place}>
+          <Icon name="clock" size={18} color="#1a7f37" strokeWidth={2} />
+          <Text style={[s.small, { flex: 1 }]}>Preferred delivery time</Text>
+          <Text style={s.bold}>
+            {arrive
+              ? `${arrive.toDateString() === new Date().toDateString() ? 'Today' : arrive.toLocaleDateString(undefined, { weekday: 'short' })} by ${arrive.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`
+              : 'Pick a time'}
+          </Text>
+        </View>
       </StepCard>
 
-      {!plan ? (
-        <>
-          <Button
-            title="Find it nearby"
-            disabled={busy || text.trim().length < 2 || !point}
-            onPress={() => find()}
-          />
-          {!point && <Text style={s.fine}>Set the delivery location first.</Text>}
-        </>
-      ) : (
-        <>
-          <StepCard
-            n={5}
-            title="Shops near you"
-            sub={`${shops.size} verified shop${shops.size === 1 ? '' : 's'} pack your basket; one rider collects it`}
-          >
-            {!!plan.recipes.length && (
-              <Text style={s.small}>
-                {plan.recipes.map((r: any) => r.name).join(', ')} for {plan.servings}. Remove
-                anything you already have.
-              </Text>
-            )}
-            {kept.map(row)}
-            {!!removed.length && (
-              <>
-                <Text style={s.fine}>Removed ({removed.length})</Text>
-                {removed.map(row)}
-              </>
-            )}
-            <View style={styles.totals}>
-              <Text style={s.small}>
-                {shops.size} shop{shops.size === 1 ? '' : 's'} · goods {money(goods)} · delivery{' '}
-                {money(delivery)}
-              </Text>
-              <Text style={styles.total}>About {money(total)}</Text>
-              {shops.size > 1 && (
-                <Text style={s.fine}>
-                  One rider collects from all {shops.size} shops on one trip, so each extra shop
-                  costs only a small stop fee.
-                </Text>
-              )}
-              {!!limit && (
-                <>
-                  <View style={styles.bar}>
-                    <View
-                      style={[
-                        styles.barFill,
-                        {
-                          width: `${Math.min(100, (total / limit) * 100)}%`,
-                          backgroundColor: over > 0 ? '#c0392b' : '#1a7f37',
-                        },
-                      ]}
-                    />
-                  </View>
-                  <Text style={[s.small, over > 0 && { color: '#c0392b', fontWeight: '700' }]}>
-                    {over > 0
-                      ? `${money(over)} over your ${money(limit)} budget`
-                      : `${money(limit - total)} left of your ${money(limit)} budget`}
-                    {plan.budget.cheaper_swaps
-                      ? ` · we picked ${plan.budget.cheaper_swaps} cheaper option${plan.budget.cheaper_swaps === 1 ? '' : 's'}`
-                      : ''}
-                  </Text>
-                  {over > 0 && delivery >= limit && (
-                    <Text style={s.fine}>
-                      Delivery from {shops.size} shop{shops.size === 1 ? '' : 's'} is already{' '}
-                      {money(delivery)}. Remove items from the farther shops, or raise the budget.
-                    </Text>
-                  )}
-                  {over > 0 && (
-                    <View style={s.chipWrap}>
-                      {trims.map((i) => (
-                        <Chip
-                          key={i.key}
-                          title={`Remove ${i.name} (−${money(lineOf(i))})`}
-                          active={false}
-                          onPress={() => setSkip({ ...skip, [i.key]: true })}
-                        />
-                      ))}
-                      {!!fits && fits < plan.servings && (
-                        <Chip
-                          title={`Make it for ${fits} instead`}
-                          active={false}
-                          onPress={() => find(fits)}
-                        />
-                      )}
+      <StepCard
+        n={5}
+        title="Find a Nearby Vendor"
+        sub="We’ll assign a verified vendor near you who has the items."
+      >
+        {!confirmed || !point ? (
+          <Text style={s.fine}>
+            {!confirmed ? 'Confirm your list first.' : 'Set the delivery location first.'}
+          </Text>
+        ) : planning && !plan ? (
+          <Text style={s.small}>Finding shops near you…</Text>
+        ) : plan ? (
+          <>
+            {shops.map((x: any) => (
+              <View key={x.seller_id} style={styles.vendor}>
+                <View style={styles.vendorIcon}>
+                  <Icon name="store" size={22} color="#1a7f37" />
+                </View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  {x.verified ? (
+                    <View style={styles.verified}>
+                      <Icon name="shield" size={12} color="#fff" strokeWidth={2.4} />
+                      <Text style={styles.verifiedText}>Verified Seller</Text>
                     </View>
+                  ) : (
+                    <Text style={s.fine}>New seller</Text>
                   )}
-                </>
-              )}
-            </View>
+                  <Text style={s.bold}>{shops.length > 1 ? x.label : 'Your vendor'}</Text>
+                  <Text style={s.small}>
+                    {x.rating != null ? `★ ${x.rating}` : 'No ratings yet'}
+                    {x.sales
+                      ? ` (${x.sales >= 1000 ? `${(x.sales / 1000).toFixed(1)}k` : x.sales} sales)`
+                      : ''}
+                    {` · ${x.distance_km} km`}
+                  </Text>
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text style={s.fine}>Estimated</Text>
+                  <Text style={s.bold}>~{x.eta_minutes} mins</Text>
+                </View>
+              </View>
+            ))}
+            <Text style={s.fine}>
+              You see the shop’s name and can chat once you place the order.
+            </Text>
+            {items.filter((i) => i.listing).map(priced)}
             {!!notFound.length && (
               <View style={styles.missing}>
                 <Text style={s.bold}>
                   {notFound.length} item{notFound.length === 1 ? '' : 's'} not sold nearby yet
                 </Text>
-                <Text style={s.small}>{notFound.map((i) => i.name).join(', ')}</Text>
+                <Text style={s.small}>{notFound.map((i: any) => i.name).join(', ')}</Text>
                 {asked ? (
                   <Text style={s.small}>
-                    Sent. If nobody close sells them, we ask further away, and tell you when a
-                    seller lists them. Quotes come to Account.
+                    Sent. Sellers will quote; you’ll see them in Request It.
                   </Text>
                 ) : (
                   <Button
@@ -686,61 +889,42 @@ export default function ErrandPanel({
                 )}
               </View>
             )}
+            {!!limit && (
+              <Text style={[s.small, over > 0 && { color: '#c0392b', fontWeight: '700' }]}>
+                {over > 0
+                  ? `${money(over)} over your ${money(limit)} budget. Untick or remove items to fit.`
+                  : `${money(limit - total)} left of your ${money(limit)} budget`}
+              </Text>
+            )}
             <Field
-              label="Note for the shops (optional)"
+              label="Note for the shop (optional)"
               value={note}
               onChangeText={setNote}
               placeholder="e.g. Big fresh ugu, please"
             />
-          </StepCard>
-          <View style={styles.secure}>
-            <Icon name="shield" size={28} color="#1a7f37" strokeWidth={2} />
-            <View style={{ flex: 1 }}>
-              <Text style={s.bold}>Ahia SecurePay</Text>
-              <Text style={s.small}>You pay when it arrives</Text>
-            </View>
-            <View style={styles.secureDivider} />
-            <View style={{ alignItems: 'flex-end' }}>
-              <Text style={s.small}>Order total</Text>
-              <Text style={styles.total}>{money(total)}</Text>
-            </View>
-          </View>
-          <Button
-            title={`Place order · ${chosen.length} item${chosen.length === 1 ? '' : 's'}`}
-            disabled={busy || !!blocked}
-            onPress={() =>
-              void run(async () =>
-                setPlaced(
-                  finished(
-                    'errand',
-                    await request('post', '/errands', {
-                      body: {
-                        text: text.trim(),
-                        servings: plan.servings,
-                        dropoff: point!,
-                        dropoff_address: address.trim(),
-                        deliver_at: when!,
-                        ...(note ? { note } : {}),
-                        items: chosen.map((i: any) => ({
-                          listing_id: i.listing.id,
-                          variant_id: i.listing.variant_id,
-                          quantity: amountOf(i) < 1 ? 1 : amountOf(i),
-                          ...(amountOf(i) < 1 ? { portion: amountOf(i) } : {}),
-                          needed: marketMeasure(i.name, i.needed_quantity, i.needed_unit).label,
-                        })),
-                      },
-                    }),
-                  ),
-                ),
-              )
-            }
-          />
-          {!!blocked && <Text style={styles.blocked}>{blocked}</Text>}
-          <Pressable onPress={() => setPlan(null)}>
-            <Text style={s.link}>Change what I asked for</Text>
-          </Pressable>
-        </>
+          </>
+        ) : null}
+      </StepCard>
+
+      <View style={styles.secure}>
+        <Icon name="shield" size={28} color="#1a7f37" strokeWidth={2} />
+        <View style={{ flex: 1 }}>
+          <Text style={s.bold}>Ahia SecurePay</Text>
+          <Text style={s.small}>Your payment is protected</Text>
+        </View>
+        <View style={styles.secureDivider} />
+        <View style={{ alignItems: 'flex-end' }}>
+          <Text style={s.small}>Order Total</Text>
+          <Text style={styles.total}>{plan && chosen.length ? money(total) : '—'}</Text>
+        </View>
+      </View>
+      {!!plan && chosen.length > 0 && (
+        <Text style={s.fine}>
+          Goods {money(goods)} · delivery {money(delivery)} · you pay when it arrives
+        </Text>
       )}
+      <Button title="Place Order" disabled={busy || !!blocked} onPress={place} />
+      {!!blocked && <Text style={styles.blocked}>{blocked}</Text>}
     </View>
   );
 }
@@ -776,6 +960,88 @@ function StepCard({
 }
 
 const styles = StyleSheet.create({
+  dish: {
+    width: 56,
+    height: 56,
+    borderRadius: 14,
+    backgroundColor: '#e4f4e8',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
+  box: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: '#1a7f37',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  boxOn: { backgroundColor: '#1a7f37' },
+  addRow: { backgroundColor: '#fff', paddingVertical: 2 },
+  addButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#1a7f37',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  listActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  editButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 38,
+    paddingHorizontal: 14,
+    borderRadius: 19,
+    borderWidth: 1.5,
+    borderColor: '#1a7f37',
+  },
+  confirmButton: {
+    minHeight: 38,
+    paddingHorizontal: 16,
+    borderRadius: 19,
+    backgroundColor: '#1a7f37',
+    justifyContent: 'center',
+  },
+  confirmButtonText: { color: '#fff', fontWeight: '800', fontSize: 13 },
+  vendor: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#d9ebe2',
+    backgroundColor: '#fff',
+  },
+  vendorIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: '#eef6f1',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  verified: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
+    backgroundColor: '#1a7f37',
+  },
+  verifiedText: { color: '#fff', fontSize: 11, fontWeight: '800' },
   title: { fontSize: 22, fontWeight: '900', color: '#1a6b34', letterSpacing: -0.4 },
   back: { width: 34, height: 40, justifyContent: 'center' },
   howPill: {

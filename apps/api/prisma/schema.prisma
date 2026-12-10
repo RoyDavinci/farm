@@ -101,15 +101,15 @@ model Booking {
   group_buy_id            String?
   request_offer_id        String?
   errand_id               String?
+  loyalty_bps             Int                  @default(0)
+  pay_by_week             Boolean              @default(false)
+  video_requested_at      DateTime?            @db.Timestamptz(6)
+  proof_video_url         String?
 
   @@index([buyer_id], map: "bookings_buyer_idx")
   @@index([created_at(sort: Desc), id(sort: Desc)], map: "bookings_created_idx")
   @@index([reserved_until], map: "bookings_expiry_idx", where: raw("(status = ANY (ARRAY['ACCEPTED'::text, 'READY_FOR_PICKUP'::text]))"))
   @@index([seller_id], map: "bookings_seller_idx")
-  loyalty_bps             Int                  @default(0)
-  pay_by_week             Boolean              @default(false)
-  video_requested_at      DateTime?            @db.Timestamptz(6)
-  proof_video_url         String?
   @@map("bookings")
 }
 
@@ -205,13 +205,13 @@ model Delivery {
   delivered_latitude                Float?
   delivered_longitude               Float?
   refused_at                        DateTime?             @db.Timestamptz(6)
+  share_ok                          Boolean               @default(false)
+  window_end                        DateTime?             @db.Timestamptz(6)
 
   @@index([driver_id, created_at], map: "deliveries_driver_idx")
   @@index([status], map: "deliveries_open_idx", where: raw("(status = 'OPEN'::text)"))
   @@index([requested_driver_id, status], map: "deliveries_requested_driver_idx")
   @@index([trip_lead_id], map: "deliveries_trip_lead_idx", where: raw("(trip_lead_id IS NOT NULL)"))
-  share_ok                          Boolean               @default(false)
-  window_end                        DateTime?             @db.Timestamptz(6)
   @@map("deliveries")
 }
 
@@ -522,21 +522,21 @@ model Media {
 }
 
 model Message {
-  id              String       @id
-  conversation_id String
-  sender_id       String
-  body            String
-  created_at      DateTime     @default(now()) @db.Timestamptz(6)
-  conversations   Conversation @relation(fields: [conversation_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  users           User         @relation(fields: [sender_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  warning         String?
-  kind            String       @default("text")
-  media_id        String?
-  media_url       String?
-  thumbnail_url   String?
-  media_type      String?
-  captured_live   Boolean?
-  media_removed_at DateTime?   @db.Timestamptz(6)
+  id               String       @id
+  conversation_id  String
+  sender_id        String
+  body             String
+  created_at       DateTime     @default(now()) @db.Timestamptz(6)
+  conversations    Conversation @relation(fields: [conversation_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users            User         @relation(fields: [sender_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  warning          String?
+  kind             String       @default("text")
+  media_id         String?
+  media_url        String?
+  thumbnail_url    String?
+  media_type       String?
+  captured_live    Boolean?
+  media_removed_at DateTime?    @db.Timestamptz(6)
 
   @@index([conversation_id, created_at], map: "messages_conversation_idx")
   @@map("messages")
@@ -833,11 +833,11 @@ model Seller {
   verification_reviewed_by String?
   fulfilment_pct           Int?
   fulfilment_orders        Int               @default(0)
+  loyalty_bps              Int               @default(0)
+  loyalty_min_orders       Int               @default(3)
+  weekly_report_on         DateTime?         @db.Date
 
   @@index([public_latitude, public_longitude], map: "seller_public_geo_idx")
-  loyalty_bps             Int                  @default(0)
-  loyalty_min_orders      Int                  @default(3)
-  weekly_report_on        DateTime?            @db.Date
   @@map("sellers")
 }
 
@@ -2629,27 +2629,27 @@ model PriceWatch {
 }
 
 model ProductRequest {
-  id          String    @id
-  buyer_id    String
-  text        String
-  category    String?
-  latitude    Float?
-  longitude   Float?
-  status      String    @default("OPEN")
-  created_at  DateTime  @default(now()) @db.Timestamptz(6)
-  expires_at  DateTime  @default(dbgenerated("(now() + '7 days'::interval)")) @db.Timestamptz(6)
-  quantity    Decimal?
-  unit        String?
-  budget_kobo BigInt?
-  needed_by   DateTime? @db.Date
-  area        String?
-  radius_km   Int       @default(10)
+  id               String    @id
+  buyer_id         String
+  text             String
+  category         String?
+  latitude         Float?
+  longitude        Float?
+  status           String    @default("OPEN")
+  created_at       DateTime  @default(now()) @db.Timestamptz(6)
+  expires_at       DateTime  @default(dbgenerated("(now() + '7 days'::interval)")) @db.Timestamptz(6)
+  quantity         Decimal?
+  unit             String?
+  budget_kobo      BigInt?
+  needed_by        DateTime? @db.Date
+  area             String?
+  radius_km        Int       @default(10)
   /// Brand, model, size, colour: whatever narrows it down.
-  details     String?
+  details          String?
   /// NEW, USED or null (either).
-  condition   String?
+  condition        String?
   /// How far the search went (km) to find sellers; null = nationwide.
-  reach_km    Int?
+  reach_km         Int?
   photo_url        String?
   bulk             Boolean   @default(false)
   business_name    String?
@@ -2666,29 +2666,33 @@ model ProductRequestSeller {
   request_id  String
   seller_id   String
   rank        Int
-  notified_at DateTime @default(now()) @db.Timestamptz(6)
+  notified_at DateTime  @default(now()) @db.Timestamptz(6)
   distance_km Float?
   /// Alerted later, when they listed a matching product.
-  late        Boolean  @default(false)
+  late        Boolean   @default(false)
   nudged_at   DateTime? @db.Timestamptz(6)
+  /// Not verified: alerted after this, and only if too few quotes came in. Null once alerted.
+  held_until  DateTime? @db.Timestamptz(6)
 
   @@id([request_id, seller_id])
   @@map("product_request_sellers")
 }
 
 model ProductRequestOffer {
-  id         String   @id
-  request_id String
-  seller_id  String
-  listing_id String
-  note       String?
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-  price_kobo BigInt?
-  quantity   Decimal?
+  id             String    @id
+  request_id     String
+  seller_id      String
+  listing_id     String
+  note           String?
+  created_at     DateTime  @default(now()) @db.Timestamptz(6)
+  price_kobo     BigInt?
+  quantity       Decimal?
   counter_kobo   BigInt?
   counter_status String?
   ready_days     Int?
-  updated_at     DateTime @default(now()) @db.Timestamptz(6)
+  /// The buyer accepted this quote: the seller's name and chat are shown to them from now on.
+  accepted_at    DateTime? @db.Timestamptz(6)
+  updated_at     DateTime  @default(now()) @db.Timestamptz(6)
 
   @@unique([request_id, seller_id])
   @@map("product_request_offers")

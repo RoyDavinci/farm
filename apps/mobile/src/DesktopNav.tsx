@@ -199,6 +199,7 @@ export default function DesktopNav({
           </Pressable>
         </View>
         <View style={styles.links}>
+          {link('BuyBring', 'bike', t('tab.BuyBring'))}
           {link('Bookings', 'orders', t('tab.Bookings'))}
           {link('Inbox', 'chat', t('tab.Inbox'), unread.messages, tab === 'Inbox' && !updatesOpen)}
           {link('Cart', 'cart', t('tab.Cart'), cartCount)}

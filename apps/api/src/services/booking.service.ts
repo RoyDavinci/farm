@@ -361,6 +361,11 @@ export function createBookingsService(deps: AppDeps) {
       ensure(o, 400, 'QUOTE_UNAVAILABLE', 'That quote is no longer available.');
       if (o.price_kobo) price = Math.min(price, o.price_kobo);
       quote = o.id;
+      // Ordering at a quote accepts it: the buyer now sees who the seller is.
+      await q.query(
+        'UPDATE product_request_offers SET accepted_at=COALESCE(accepted_at,now()) WHERE id=$1',
+        [o.id],
+      );
     }
     if (agreed) price = agreed.price_kobo;
     // Regulars' discount: on the normal price only (not quotes, agreed offers, deals or

@@ -4108,11 +4108,31 @@ describe('deals and buyer requests', () => {
     );
     const hint = (await call('buyer', 'get', '/product-requests/suggest?q=bell peppers')).body;
     expect(hint.category).toBe('Vegetables');
-    expect(hint.sellers.map((x: any) => x.seller_id)).toEqual(['seller', 'other']);
+    // Sellers stay anonymous: how good and how close, never who.
+    expect(hint.sellers.map((x: any) => [x.label, x.verified])).toEqual([
+      ['Seller 1', true],
+      ['Seller 2', false],
+    ]);
+    expect(JSON.stringify(hint)).not.toMatch(/Ada Vegetables|seller_id/);
     expect(hint.sellers[0].reason).toMatch(/Sells Scotch bonnet pepper · verified/);
     const req = (await call('buyer', 'post', '/product-requests', { text: 'Bell peppers, 2kg' }))
       .body;
     expect(req.sellers).toHaveLength(2);
+    // Verified first: the unverified seller is held back for now.
+    expect(req.sellers.map((x: any) => x.held)).toEqual([false, true]);
+    const otherAlerts = async () =>
+      (await db.query("SELECT 1 FROM notifications WHERE user_id='other' AND kind='request'"))
+        .length;
+    expect(await otherAlerts()).toBe(0);
+    expect((await call('other', 'get', '/sellers/me/product-requests')).body).toEqual([]);
+    // Too few quotes after the wait: they are asked too.
+    await db.query(
+      "UPDATE product_request_sellers SET held_until=now()-interval '1 minute' WHERE request_id=$1",
+      [req.id],
+    );
+    await requestReminders(db);
+    expect(await otherAlerts()).toBe(1);
+    expect((await call('other', 'get', '/sellers/me/product-requests')).body).toHaveLength(1);
     const [asked] = await db.query(
       "SELECT title FROM notifications WHERE user_id='seller' AND kind='request'",
     );
@@ -4138,10 +4158,43 @@ describe('deals and buyer requests', () => {
     const mine = (await call('buyer', 'get', '/product-requests/mine')).body;
     expect(mine[0].offers[0]).toMatchObject({
       title: 'Scotch bonnet pepper',
-      business_name: 'Ada Vegetables',
+      label: 'Seller A',
+      accepted: false,
+      business_name: null,
+      seller_id: null,
+      listing_id: null,
       price_kobo: 300000,
     });
-    expect((await alerts('Ada Vegetables has what you asked for')).length).toBe(1);
+    expect((await alerts('A verified seller has what you asked for')).length).toBe(1);
+    // Accepting the quote shows who it is, and tells the seller.
+    const accept = (
+      await call(
+        'buyer',
+        'post',
+        `/product-requests/${req.id}/offers/${mine[0].offers[0].id}/accept`,
+        {},
+      )
+    ).body;
+    expect(accept).toMatchObject({
+      business_name: 'Ada Vegetables',
+      seller_id: 'seller',
+      listing_id: pepper,
+    });
+    expect(
+      (
+        await call(
+          'other',
+          'post',
+          `/product-requests/${req.id}/offers/${mine[0].offers[0].id}/accept`,
+          {},
+        )
+      ).status,
+    ).toBe(404);
+    expect((await call('buyer', 'get', '/product-requests/mine')).body[0].offers[0]).toMatchObject({
+      accepted: true,
+      business_name: 'Ada Vegetables',
+      listing_id: pepper,
+    });
     await call('buyer', 'post', `/product-requests/${req.id}/close`, {});
     expect((await call('seller', 'get', '/sellers/me/product-requests')).body).toEqual([]);
   });
@@ -4168,8 +4221,9 @@ describe('deals and buyer requests', () => {
     const seen = (await call('seller', 'get', '/sellers/me/product-requests')).body[0];
     expect(seen).toMatchObject({ other_quotes: 1, lowest_other_kobo: 280000 });
     let mine = (await call('buyer', 'get', '/product-requests/mine')).body[0];
-    const ada = mine.offers.find((o: any) => o.business_name === 'Ada Vegetables');
-    const tunde = mine.offers.find((o: any) => o.business_name === 'Tunde Veg');
+    const ada = mine.offers.find((o: any) => o.title === 'Scotch bonnet pepper');
+    const tunde = mine.offers.find((o: any) => o.title === 'Red pepper (tatashe)');
+    expect([ada.label, tunde.label, ada.business_name]).toEqual(['Seller A', 'Seller B', null]);
     // Tunde can only supply 1 of the 2 kg; Ada covers it all, so Ada is the best value.
     expect(tunde).toMatchObject({ units: 1, goods_kobo: 280000 });
     expect(ada).toMatchObject({ units: 2, goods_kobo: 600000, best_value: true });
@@ -4279,7 +4333,14 @@ describe('deals and buyer requests', () => {
         photo_url: photo.url,
       })
     ).body;
-    expect(bulk.sellers.map((x: any) => x.seller_id)).toEqual(['seller']);
+    expect(
+      (
+        await db.query(
+          'SELECT seller_id FROM product_request_sellers WHERE request_id=$1 ORDER BY rank',
+          [bulk.id],
+        )
+      ).map((x: any) => x.seller_id),
+    ).toEqual(['seller']);
     expect(bulk.sellers[0].reason).toContain(`Takes ${cat.name} requests`);
     const [n] = await db.query(
       "SELECT title,body FROM notifications WHERE user_id='seller' AND kind='request' ORDER BY created_at DESC LIMIT 1",
@@ -4327,7 +4388,14 @@ describe('deals and buyer requests', () => {
     setListingAiClient(null);
     expect(calls[0].messages[0].content).toContain('Atarodo');
     expect(r.body.category).toBe('Vegetables');
-    expect(r.body.sellers[0]).toMatchObject({ seller_id: 'other' });
+    expect(
+      (
+        await db.query(
+          'SELECT seller_id FROM product_request_sellers WHERE request_id=$1 ORDER BY rank',
+          [r.body.id],
+        )
+      )[0].seller_id,
+    ).toBe('other');
   });
 });
 describe('buy it and bring it', () => {
@@ -4391,12 +4459,13 @@ describe('buy it and bring it', () => {
     ).body;
     expect(plan.recipes.map((r: any) => r.key)).toEqual(['egusi-soup']);
     expect(plan.servings).toBe(6);
-    expect(plan.sellers.map((s: any) => s.business_name)).toEqual(['Mama Ngozi Foodstuff']);
+    // Shops stay anonymous until the order is placed.
+    expect(plan.sellers).toHaveLength(1);
+    expect(plan.sellers[0]).toMatchObject({ seller_id: 'seller', label: 'Shop 1' });
+    expect(plan.sellers[0].eta_minutes).toBeGreaterThan(0);
+    expect(JSON.stringify(plan)).not.toContain('Mama Ngozi');
     const egusi = plan.items.find((i: any) => i.name === 'Ground egusi');
-    expect(egusi.listing).toMatchObject({
-      title: 'Ground egusi',
-      business_name: 'Mama Ngozi Foodstuff',
-    });
+    expect(egusi.listing).toMatchObject({ title: 'Ground egusi', seller_id: 'seller' });
     expect(plan.items.find((i: any) => i.from.includes('Eba'))).toBeTruthy();
     expect(plan.missing.length).toBeGreaterThan(0);
     expect(plan.delivery_kobo).toBeGreaterThan(0);
@@ -4414,13 +4483,15 @@ describe('buy it and bring it', () => {
       (
         await call('buyer', 'post', '/errands', {
           ...body,
-          deliver_at: new Date(Date.now() + 30 * 60000).toISOString(),
+          deliver_at: new Date(Date.now() + 10 * 60000).toISOString(),
         })
       ).body.error.code,
     ).toBe('INVALID_TIME');
     const at = new Date(Date.now() + 4 * 3600000).toISOString();
     const placed = (await call('buyer', 'post', '/errands', { ...body, deliver_at: at })).body;
     expect(placed.orders).toHaveLength(1);
+    // Placed: now the buyer sees who is packing it.
+    expect(placed.orders[0].business_name).toBe('Mama Ngozi Foodstuff');
     const [order] = await db.query('SELECT * FROM bookings WHERE id=$1', [
       placed.orders[0].booking_id,
     ]);
@@ -4488,8 +4559,8 @@ describe('buy it and bring it', () => {
     expect(full.missing).not.toContain('Ground crayfish');
     expect(full.budget).toBeNull();
     const egusiShop = (p: any) =>
-      p.items.find((i: any) => i.name === 'Ground egusi').listing.business_name;
-    expect(egusiShop(full)).toBe('Mama Ngozi Foodstuff');
+      p.items.find((i: any) => i.name === 'Ground egusi').listing.seller_id;
+    expect(egusiShop(full)).toBe('seller');
     // A budget a little under the full price swaps to cheaper egusi from the second shop.
     const fit = (
       await call('buyer', 'post', '/errands/plan', {
@@ -4498,7 +4569,7 @@ describe('buy it and bring it', () => {
         budget_kobo: full.total_kobo - 50000,
       })
     ).body;
-    expect(egusiShop(fit)).toBe('Iya Bisi');
+    expect(egusiShop(fit)).toBe('other');
     expect(fit.budget.cheaper_swaps).toBeGreaterThan(0);
     expect(fit.total_kobo).toBeLessThan(full.total_kobo);
     // A budget far too small says how many people it would feed.
@@ -4705,6 +4776,68 @@ describe('buy it and bring it', () => {
     expect(eggs).toMatchObject({ needed_quantity: 2, quantity: 2, line_kobo: 1000000 });
     expect(plan.missing.some((m: string) => /tomato/i.test(m))).toBe(true);
   });
+  it('lists what a search means before any location, and plans the edited list', async () => {
+    await foodShop('seller', 'Mama Ngozi Foodstuff', 6.6, 3.35, [
+      ['Ground egusi', 'Food & groceries', 5000, 'kg'],
+      ['Palm oil', 'Food & groceries', 2800, 'litre'],
+      ['Ugu leaves', 'Vegetables', 400, 'bunch'],
+      ['Phone charger', 'Phones & electronics', 3500, 'piece'],
+    ]);
+    const list = (await call('buyer', 'post', '/errands/list', { text: 'Egusi soup' })).body;
+    expect(list.recipes.map((r: any) => r.key)).toEqual(['egusi-soup']);
+    expect(list.items.map((i: any) => i.name)).toContain('Ground egusi');
+    expect(list.items[0].amount).toBeGreaterThan(0);
+    // "Add an item" reads one thing on its own.
+    const added = (
+      await call('buyer', 'post', '/errands/list', { text: 'phone charger', add: true })
+    ).body;
+    expect(added.items).toHaveLength(1);
+    expect(added.items[0].name).toBe('Phone charger');
+    // The person keeps egusi and palm oil (removing the rest) and adds the charger.
+    const keep = list.items.filter((i: any) => ['Ground egusi', 'Palm oil'].includes(i.name));
+    expect(keep).toHaveLength(2);
+    const plan = (
+      await call('buyer', 'post', '/errands/plan', {
+        text: 'Egusi soup',
+        latitude: 6.59,
+        longitude: 3.34,
+        items: [
+          ...keep.map((i: any) => ({ key: i.key, name: i.name, amount: i.amount })),
+          { key: added.items[0].key, name: 'phone charger' },
+        ],
+      })
+    ).body;
+    expect(plan.items.map((i: any) => i.name)).toEqual([
+      'Ground egusi',
+      'Palm oil',
+      'Phone charger',
+    ]);
+    expect(plan.items.filter((i: any) => !i.listing).map((i: any) => i.name)).toEqual([]);
+  });
+  it('uses verified shops first, and others only when no verified shop has it', async () => {
+    // Unverified, nearer and cheaper.
+    await foodShop('other', 'Iya Bisi', 6.591, 3.341, [
+      ['Ground egusi', 'Food & groceries', 3000, 'kg'],
+      ['Palm oil', 'Food & groceries', 2000, 'litre'],
+    ]);
+    await foodShop('seller', 'Mama Ngozi Foodstuff', 6.62, 3.37, [
+      ['Ground egusi', 'Food & groceries', 6000, 'kg'],
+    ]);
+    await db.query(
+      "UPDATE sellers SET verification_status='VERIFIED',verification_expires_at=now()+interval '1 year' WHERE user_id='seller'",
+    );
+    const plan = (
+      await call('buyer', 'post', '/errands/plan', {
+        text: 'ground egusi, palm oil',
+        latitude: 6.59,
+        longitude: 3.34,
+      })
+    ).body;
+    const shopOf = (re: RegExp) => plan.items.find((i: any) => re.test(i.name))?.listing?.seller_id;
+    expect(shopOf(/egusi/i)).toBe('seller');
+    expect(shopOf(/palm/i)).toBe('other');
+    expect(plan.sellers.find((s: any) => s.seller_id === 'seller').verified).toBe(true);
+  });
 });
 describe('request with a location and quotes', () => {
   it('widens a request when nobody near sells it, and alerts later sellers', async () => {
@@ -4751,7 +4884,14 @@ describe('request with a location and quotes', () => {
     ).body;
     // Nobody within 10 km: the search went nationwide and found the Abuja shop.
     expect(req).toMatchObject({ reach_km: null, widened: true });
-    expect(req.sellers.map((x: any) => x.seller_id)).toEqual(['seller']);
+    expect(
+      (
+        await db.query(
+          'SELECT seller_id FROM product_request_sellers WHERE request_id=$1 ORDER BY rank',
+          [req.id],
+        )
+      ).map((x: any) => x.seller_id),
+    ).toEqual(['seller']);
     const [n] = await db.query(
       "SELECT body FROM notifications WHERE user_id='seller' AND kind='request'",
     );
@@ -4820,7 +4960,14 @@ describe('request with a location and quotes', () => {
         radius_km: 10,
       })
     ).body;
-    expect(req.sellers.map((x: any) => x.seller_id)).toEqual(['seller']);
+    expect(
+      (
+        await db.query(
+          'SELECT seller_id FROM product_request_sellers WHERE request_id=$1 ORDER BY rank',
+          [req.id],
+        )
+      ).map((x: any) => x.seller_id),
+    ).toEqual(['seller']);
     const [n] = await db.query(
       "SELECT title,body FROM notifications WHERE user_id='seller' AND kind='request'",
     );

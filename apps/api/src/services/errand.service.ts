@@ -35,7 +35,10 @@ import { haversineKm, ROAD_FACTOR } from './routing.service.js';
 /** Sellers further than this from the delivery address aren't used. */
 const RADIUS_KM = 15;
 /** Earliest delivery: time for sellers to confirm and a rider to collect. */
-const MIN_LEAD_MINUTES = 90;
+const MIN_LEAD_MINUTES = 30;
+/** Rough time for a shop to pack, and a rider's speed in town, for the arrival estimate. */
+const PACK_MINUTES = 15;
+const RIDER_KMH = 20;
 const SWALLOWS = ['eba-garri', 'semo-swallow'];
 const SOUPS = ['egusi-soup', 'efo-riro', 'okra-soup', 'ogbono-soup'];
 const GENERIC = new Set([
@@ -77,6 +80,58 @@ export interface WantedItem {
  * ("egusi", "jollof", "akara"); quantities like "2 crates of eggs" or "5kg rice" become items;
  * servings come from "for 6" / "6 people" (default 4). Soups come with a swallow.
  */
+/**
+ * One thing the person typed ("2 crates of eggs", "phone charger"): a known ingredient when
+ * every word fits one, otherwise searched by the words given. Null when it says nothing new.
+ */
+export function explicitItem(
+  text: string,
+  content: PlannerContent,
+  covered: Set<string> = new Set(),
+): WantedItem | null {
+  const part = text.toLowerCase();
+  const m = part.match(
+    /(\d+(?:\.\d+)?)\s*(kg|kilos?|crates?|bags?|pieces?|tubers?|bunch(?:es)?|litres?|packs?|cartons?|tins?|bottles?|baskets?)?\s*(?:of\s+)?([a-z][a-z\s]+)/,
+  );
+  const name = (m ? m[3] : part)
+    .replace(/\b(i|want|to|make|cook|buy|get|me|please|some|for|people|persons)\b/g, ' ')
+    .trim();
+  const ws = tokens(name);
+  if (!ws.length || ws.every((w) => covered.has(w))) return null;
+  // A known ingredient only when every word typed fits it: "milk" is milk, but "groundnut
+  // oil" is neither groundnuts nor vegetable oil.
+  const typed = ws.filter((w) => !DESCRIPTORS.has(w));
+  const known = Object.entries(content.ingredients).find(([k, x]) => {
+    const own = new Set([...k.split('_'), ...x.keywords.split(' '), ...tokens(x.name)]);
+    return typed.length > 0 && typed.every((w) => own.has(w) || own.has(w.replace(/s$/, '')));
+  });
+  const amount = m ? Number(m[1]) : 1;
+  const unit = m?.[2]?.replace(/(ch|x)es$/, '$1').replace(/s$/, '') ?? known?.[1].unit ?? 'piece';
+  if (known) {
+    const [k, x] = known;
+    return {
+      key: `item-${k}`,
+      name: x.name,
+      keywords: x.keywords,
+      category: x.category,
+      unit,
+      amount,
+      from: 'You asked',
+    };
+  }
+  const label = name.replace(/\s+/g, ' ');
+  return {
+    key: `item-${ws.join('-')}`,
+    name: label.charAt(0).toUpperCase() + label.slice(1),
+    keywords: ws.join(' '),
+    category: null,
+    unit,
+    amount,
+    from: 'You asked',
+    free: true,
+  };
+}
+
 export function readErrand(text: string, content: PlannerContent, servingsGiven?: number) {
   const t = text.toLowerCase();
   const serv =
@@ -131,48 +186,8 @@ export function readErrand(text: string, content: PlannerContent, servingsGiven?
   // Explicit items: "2 crates of eggs", "5kg rice", "tomatoes".
   const covered = new Set(recipes.flatMap((r) => [...tokens(r.name), ...r.key.split('-')]));
   for (const part of t.split(/,|\band\b|\bplus\b|\n|;/)) {
-    const m = part.match(
-      /(\d+(?:\.\d+)?)\s*(kg|kilos?|crates?|bags?|pieces?|tubers?|bunch(?:es)?|litres?|packs?|cartons?|tins?|bottles?|baskets?)?\s*(?:of\s+)?([a-z][a-z\s]+)/,
-    );
-    const name = (m ? m[3] : part)
-      .replace(/\b(i|want|to|make|cook|buy|get|me|please|some|for|people|persons)\b/g, ' ')
-      .trim();
-    const ws = tokens(name);
-    if (!ws.length || ws.every((w) => covered.has(w))) continue;
-    // Known ingredient? Use its details; otherwise search by the words given.
-    // A known ingredient only when every word typed fits it: "milk" is milk, but "groundnut
-    // oil" is neither groundnuts nor vegetable oil.
-    const typed = ws.filter((w) => !DESCRIPTORS.has(w));
-    const known = Object.entries(content.ingredients).find(([k, x]) => {
-      const own = new Set([...k.split('_'), ...x.keywords.split(' '), ...tokens(x.name)]);
-      return typed.length > 0 && typed.every((w) => own.has(w) || own.has(w.replace(/s$/, '')));
-    });
-    const amount = m ? Number(m[1]) : 1;
-    const unit = m?.[2]?.replace(/(ch|x)es$/, '$1').replace(/s$/, '') ?? known?.[1].unit ?? 'piece';
-    if (known) {
-      const [k, x] = known;
-      wanted.set(`item-${k}`, {
-        key: `item-${k}`,
-        name: x.name,
-        keywords: x.keywords,
-        category: x.category,
-        unit,
-        amount,
-        from: 'You asked',
-      });
-    } else {
-      const label = name.replace(/\s+/g, ' ');
-      wanted.set(`item-${ws.join('-')}`, {
-        key: `item-${ws.join('-')}`,
-        name: label.charAt(0).toUpperCase() + label.slice(1),
-        keywords: ws.join(' '),
-        category: null,
-        unit,
-        amount,
-        from: 'You asked',
-        free: true,
-      });
-    }
+    const item = explicitItem(part, content, covered);
+    if (item) wanted.set(item.key, item);
   }
   // Round to amounts people buy, and note what that should roughly cost.
   for (const w of wanted.values()) {
@@ -260,6 +275,7 @@ async function candidates(q: Query, item: WantedItem, lat: number, lng: number, 
        s.business_name,s.area,COALESCE(s.latitude,s.public_latitude) AS lat,COALESCE(s.longitude,s.public_longitude) AS lng,s.fulfilment_pct,
        ${verifiedSql('s')} AS verified,
        (SELECT AVG(r.score)::float8 FROM ratings r WHERE r.seller_id=s.user_id) AS rating,
+       (SELECT COUNT(*)::int FROM bookings b WHERE b.seller_id=s.user_id AND b.status='COMPLETED') AS sales,
        (SELECT COUNT(*)::int FROM unnest($1::text[]) x WHERE l.title ~* ('\\m'||x||$4)) AS hits
      FROM listings l JOIN sellers s ON s.user_id=l.seller_id JOIN users u ON u.id=s.user_id
      JOIN listing_variants v ON v.listing_id=l.id AND v.active
@@ -341,7 +357,10 @@ async function candidates(q: Query, item: WantedItem, lat: number, lng: number, 
         best.set(r.id, r);
       return best;
     }, new Map<string, any>());
-  return [...picked.values()].sort((a: any, b: any) => b.score - a.score).slice(0, 6);
+  const ranked = [...picked.values()].sort((a: any, b: any) => b.score - a.score);
+  // Verified sellers first: others are used only when no verified seller nearby has it.
+  const verified = ranked.filter((r: any) => r.verified);
+  return (verified.length ? verified : ranked).slice(0, 6);
 }
 
 /**
@@ -385,6 +404,8 @@ export interface BasketOptions {
   /** Foods to leave out ("pepper", "crayfish"), on top of their saved diet profile. */
   avoid?: string[];
   profile?: DietProfile | null;
+  /** The list as edited: kept items by key (amount optional) and added ones by name. */
+  items?: { key: string; name: string; amount?: number }[];
 }
 
 /**
@@ -404,6 +425,17 @@ export async function buildBasket(
 ) {
   const content = await plannerContent(q);
   const read = readErrand(text, content, opts.servings);
+  // The list as the person edited it: items kept (by key, maybe a new amount) and items added.
+  if (opts.items) {
+    const byKey = new Map(read.items.map((i) => [i.key, i]));
+    const list: WantedItem[] = [];
+    for (const it of opts.items) {
+      const base = byKey.get(it.key) ?? explicitItem(it.name, content);
+      if (!base || list.some((x) => x.key === base.key)) continue;
+      list.push({ ...base, ...(it.amount ? { amount: it.amount } : {}) });
+    }
+    read.items = list;
+  }
   const ingredientOf = (key: string) => content.ingredients[key.replace(/^item-/, '')];
   const diet = new Map(
     read.items.map((i) => [
@@ -517,11 +549,13 @@ export async function buildBasket(
   const items = read.items.map((i) => {
     const c = pick.get(i.key);
     if (c) {
+      // Shops stay anonymous until the order is placed: verified, rating, sales and distance.
       const s = sellers.get(c.seller_id) ?? {
         seller_id: c.seller_id,
-        business_name: c.business_name,
-        area: c.area,
+        label: `Shop ${sellers.size + 1}`,
         verified: !!c.verified,
+        sales: c.sales ?? 0,
+        eta_minutes: Math.round(PACK_MINUTES + ((c.km * ROAD_FACTOR) / RIDER_KMH) * 60),
         rating: c.rating ? Math.round(Number(c.rating) * 10) / 10 : null,
         distance_km: Math.round(c.km * 10) / 10,
         subtotal_kobo: 0,
@@ -549,7 +583,6 @@ export async function buildBasket(
             price_kobo: c.unit_price,
             image_url: c.image_url,
             seller_id: c.seller_id,
-            business_name: c.business_name,
           }
         : null,
       quantity: c?.quantity ?? 0,
@@ -733,6 +766,18 @@ export function createErrandService(deps: AppDeps) {
         longitude: z.number().min(-180).max(180),
         budget_kobo: z.number().int().min(10000).max(10000000000).optional(),
         avoid: z.array(z.string().trim().min(2).max(40)).max(15).optional(),
+        /** The list as the person edited it (from /errands/list). */
+        items: z
+          .array(
+            z.object({
+              key: z.string().max(120),
+              name: z.string().trim().min(2).max(80),
+              amount: z.number().positive().max(10000).optional(),
+            }),
+          )
+          .min(1)
+          .max(40)
+          .optional(),
       })
       .parse(input.body);
     const [profile] = await db.query(
@@ -744,7 +789,52 @@ export function createErrandService(deps: AppDeps) {
       budgetKobo: d.budget_kobo,
       avoid: d.avoid,
       profile: (profile as DietProfile) ?? null,
+      items: d.items,
     });
+  }
+  /**
+   * Step one: what the search means, as a list the person can edit before anything else (no
+   * location needed yet). Things their diet profile or "leave out" words rule out are flagged.
+   */
+  async function listErrand(user: any, input: RequestInput) {
+    const d = z
+      .object({
+        text: z.string().trim().min(2).max(300),
+        servings: z.number().int().min(1).max(500).optional(),
+        avoid: z.array(z.string().trim().min(2).max(40)).max(15).optional(),
+        /** One item typed into "Add an item": read on its own, never as a recipe. */
+        add: z.boolean().optional(),
+      })
+      .parse(input.body);
+    const content = await plannerContent(db);
+    const read = d.add
+      ? {
+          servings: d.servings ?? 4,
+          recipes: [],
+          items: [explicitItem(d.text, content)].filter((x) => !!x) as WantedItem[],
+        }
+      : readErrand(d.text, content, d.servings);
+    const [profile] = await db.query(
+      'SELECT allergies,intolerances,avoid,patterns FROM diet_profiles WHERE user_id=$1',
+      [user.id],
+    );
+    return {
+      servings: read.servings,
+      recipes: read.recipes,
+      items: read.items.map((i) => ({
+        key: i.key,
+        name: i.name,
+        amount: Math.round(i.amount * 100) / 100,
+        unit: i.unit,
+        from: i.from,
+        diet: dietFlag(
+          i,
+          content.ingredients[i.key.replace(/^item-/, '')],
+          (profile as DietProfile) ?? null,
+          d.avoid ?? [],
+        ),
+      })),
+    };
   }
   /** Ideas to start from (the recipe library). */
   async function errandIdeas(_user: any, _input: RequestInput) {
@@ -766,7 +856,7 @@ export function createErrandService(deps: AppDeps) {
       at >= Date.now() + MIN_LEAD_MINUTES * 60000 && at <= Date.now() + 7 * 86400000,
       400,
       'INVALID_TIME',
-      'Choose a delivery time at least 90 minutes from now and within the next 7 days.',
+      'Choose a delivery time at least 30 minutes from now and within the next 7 days.',
     );
     const [settings] = await q.query('SELECT commission_bps,monetisation FROM settings WHERE id=1');
     const lines: any[] = [];
@@ -906,9 +996,19 @@ export function createErrandService(deps: AppDeps) {
         user.id,
         `Basket of ${group.length} item${group.length === 1 ? '' : 's'} for delivery ${when} to ${d.dropoff_address}. Confirm and a rider will collect.`,
       );
-      orders.push({ booking_id: id, seller_id: sellerId, items: group.length, total_kobo: total });
+      // The order is placed, so the buyer now sees who is packing it (and can chat with them).
+      const [shop] = await q.query('SELECT business_name FROM sellers WHERE user_id=$1', [
+        sellerId,
+      ]);
+      orders.push({
+        booking_id: id,
+        seller_id: sellerId,
+        business_name: shop?.business_name ?? 'Seller',
+        items: group.length,
+        total_kobo: total,
+      });
     }
     return { errand_id: errandId, deliver_at: d.deliver_at, orders };
   }
-  return { planErrand, errandIdeas, placeErrand };
+  return { planErrand, listErrand, errandIdeas, placeErrand };
 }

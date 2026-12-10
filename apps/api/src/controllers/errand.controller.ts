@@ -7,6 +7,9 @@ import type { AppDeps } from '../types/deps.js';
 export function createErrandController(deps: AppDeps) {
   const { mutate } = deps;
   const service = createErrandService(deps);
+  const listErrand: RequestHandler = async (req, res) => {
+    res.json(await service.listErrand(res.locals.user, requestInput(req)));
+  };
   const planErrand: RequestHandler = async (req, res) => {
     res.json(await service.planErrand(res.locals.user, requestInput(req)));
   };
@@ -15,5 +18,5 @@ export function createErrandController(deps: AppDeps) {
   };
   const placeErrand: RequestHandler = (req, res) =>
     mutate(req, res, (q, user) => service.placeErrand(q, user, requestInput(req)));
-  return { planErrand, errandIdeas, placeErrand };
+  return { planErrand, listErrand, errandIdeas, placeErrand };
 }

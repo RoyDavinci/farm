@@ -287,6 +287,30 @@ export async function suggestSellers(
   return { category, sellers: scored };
 }
 
+/**
+ * What the buyer sees of a seller before they accept a quote: how good and how close, never
+ * who. The name, shop page and chat open once they accept.
+ */
+export function anonymousSeller(s: SellerSuggestion, i: number, held = false) {
+  return {
+    label: `Seller ${i + 1}`,
+    verified: s.verified,
+    rating: s.rating,
+    reviews: s.reviews,
+    fulfilment_pct: s.fulfilment_pct,
+    sales: s.sales,
+    distance_km: s.distance_km,
+    examples: s.examples,
+    reason: s.reason,
+    /** Not verified: asked later, only if verified sellers don't send enough quotes. */
+    held,
+  };
+}
+
+/** Unverified sellers wait this long, and are asked only if fewer quotes than this came in. */
+const HOLD_HOURS = 2;
+const ENOUGH_QUOTES = 3;
+
 /** What sellers are told about a request: "Wanted near Ikeja: 2 pair of Nike sneakers". */
 function requestMessage(r: {
   text: string;
@@ -369,7 +393,7 @@ export async function alertRequestsForListing(q: Query, listing: any) {
       r.buyer_id,
       'request',
       `Now on Ahia: ${listing.title}`.slice(0, 120),
-      `${r.business_name} just listed something that matches your request “${r.text}”. We've asked them to quote; you'll see it in Account → Price alerts & requests.`,
+      `A seller just listed something that matches your request “${r.text}”. We've asked them to quote; you'll see it in Account → Price alerts & requests.`,
       { link: 'account:requests' },
     );
     if (++alerted >= 20) break;
@@ -559,7 +583,11 @@ export function createDealsService(deps: AppDeps) {
   /** Sellers who probably have it (for a search with few or no results). */
   async function suggest(user: any, input: RequestInput) {
     const d = geo.extend({ q: z.string().trim().min(2).max(100) }).parse(input.query);
-    return await suggestSellers(db, d.q, { exclude: user.id, lat: d.lat, lng: d.lng });
+    const found = await suggestSellers(db, d.q, { exclude: user.id, lat: d.lat, lng: d.lng });
+    return {
+      category: found.category,
+      sellers: found.sellers.map((x, i) => anonymousSeller(x, i)),
+    };
   }
   /** Ask sellers for something; the best-matched ten are alerted. */
   /**
@@ -678,11 +706,18 @@ export function createDealsService(deps: AppDeps) {
       ],
     );
     const message = requestMessage(d);
-    for (const [i, x] of sellers.entries()) {
+    // Verified sellers are asked first. Others wait, and are asked only if too few quotes come
+    // in; when no verified seller has it, everyone is asked now.
+    const anyVerified = sellers.some((x) => x.verified);
+    const ordered = [...sellers.filter((x) => x.verified), ...sellers.filter((x) => !x.verified)];
+    for (const [i, x] of ordered.entries()) {
+      const hold = anyVerified && !x.verified;
       await q.query(
-        'INSERT INTO product_request_sellers(request_id,seller_id,rank,distance_km) VALUES($1,$2,$3,$4)',
-        [id, x.seller_id, i + 1, x.distance_km],
+        `INSERT INTO product_request_sellers(request_id,seller_id,rank,distance_km,held_until)
+         VALUES($1,$2,$3,$4,CASE WHEN $5::boolean THEN now()+make_interval(hours=>$6::int) END)`,
+        [id, x.seller_id, i + 1, x.distance_km, hold, HOLD_HOURS],
       );
+      if (hold) continue;
       await notify(
         q,
         x.seller_id,
@@ -696,7 +731,7 @@ export function createDealsService(deps: AppDeps) {
       id,
       text: d.text,
       category,
-      sellers,
+      sellers: ordered.map((x, i) => anonymousSeller(x, i, anyVerified && !x.verified)),
       /** km searched; null = all of Nigeria. Larger than asked when too few were close. */
       reach_km: reach,
       widened: located && reach !== d.radius_km,
@@ -704,11 +739,13 @@ export function createDealsService(deps: AppDeps) {
   }
   async function myRequests(user: any, _input: RequestInput) {
     const rows = await db.query(
-      `SELECT r.*,(SELECT COUNT(*)::int FROM product_request_sellers x WHERE x.request_id=r.id) AS sellers_alerted,
+      `SELECT r.*,(SELECT COUNT(*)::int FROM product_request_sellers x WHERE x.request_id=r.id AND x.held_until IS NULL) AS sellers_alerted,
          (SELECT json_agg(json_build_object('id',o.id,'note',o.note,'created_at',o.created_at,'listing_id',l.id,'title',l.title,
             'price_kobo',COALESCE(o.price_kobo,l.price_kobo),'listed_price_kobo',l.price_kobo,'quoted',o.price_kobo IS NOT NULL,'available',o.quantity,
             'unit',l.unit,'image_url',l.image_url,'business_name',s.business_name,'seller_id',s.user_id,
             'counter_kobo',o.counter_kobo,'counter_status',o.counter_status,'ready_days',o.ready_days,
+            'accepted',o.accepted_at IS NOT NULL OR EXISTS(SELECT 1 FROM bookings b WHERE b.request_offer_id=o.id),
+            'quoted_at',o.created_at,
             'verified',${verifiedSql('s')},
             'rating',(SELECT ROUND(AVG(g.score)::numeric,1) FROM ratings g WHERE g.seller_id=s.user_id),
             'reviews',(SELECT COUNT(*)::int FROM ratings g WHERE g.seller_id=s.user_id),
@@ -724,8 +761,13 @@ export function createDealsService(deps: AppDeps) {
     );
     return rows.map((r: any) => {
       const qty = r.quantity == null ? null : Number(r.quantity);
+      // "Seller A", "Seller B"… in the order they quoted, until the buyer accepts one.
+      const order = [...(r.offers || [])]
+        .sort((a: any, b: any) => String(a.quoted_at).localeCompare(String(b.quoted_at)))
+        .map((o: any) => o.id);
       const offers = (r.offers || []).map((o: any) => {
-        const { slat, slng, ...rest } = o;
+        const { slat, slng, quoted_at: _q, ...rest } = o;
+        const shown = !!o.accepted;
         const price = Number(o.price_kobo);
         const km =
           r.latitude != null && slat != null
@@ -745,6 +787,12 @@ export function createDealsService(deps: AppDeps) {
         const goods = Math.round(price * units);
         return {
           ...rest,
+          label: `Seller ${String.fromCharCode(65 + Math.min(25, order.indexOf(o.id)))}`,
+          accepted: shown,
+          // Who it is (and the listing, which shows the shop) only after accepting.
+          business_name: shown ? o.business_name : null,
+          seller_id: shown ? o.seller_id : null,
+          listing_id: shown ? o.listing_id : null,
           price_kobo: price,
           rating: o.rating == null ? null : Number(o.rating),
           distance_km: km == null ? null : Math.round(km * 10) / 10,
@@ -804,7 +852,7 @@ export function createDealsService(deps: AppDeps) {
             WHERE o.request_id=r.id AND o.seller_id<>$1) AS lowest_other_kobo
        FROM product_request_sellers x JOIN product_requests r ON r.id=x.request_id
        LEFT JOIN product_request_offers mine ON mine.request_id=r.id AND mine.seller_id=$1
-       WHERE x.seller_id=$1 AND r.status='OPEN' AND r.expires_at>now() ORDER BY r.created_at DESC LIMIT 50`,
+       WHERE x.seller_id=$1 AND x.held_until IS NULL AND r.status='OPEN' AND r.expires_at>now() ORDER BY r.created_at DESC LIMIT 50`,
       [user.id],
     );
     return rows.map((r: any) => ({
@@ -834,7 +882,7 @@ export function createDealsService(deps: AppDeps) {
       })
       .parse(input.body);
     const [r] = await q.query(
-      `SELECT r.* FROM product_requests r JOIN product_request_sellers x ON x.request_id=r.id AND x.seller_id=$2
+      `SELECT r.* FROM product_requests r JOIN product_request_sellers x ON x.request_id=r.id AND x.seller_id=$2 AND x.held_until IS NULL
        WHERE r.id=$1 AND r.status='OPEN' AND r.expires_at>now()`,
       [input.params.id, user.id],
     );
@@ -864,12 +912,15 @@ export function createDealsService(deps: AppDeps) {
         d.ready_days ?? null,
       ],
     );
-    const [s] = await q.query('SELECT business_name FROM sellers WHERE user_id=$1', [user.id]);
+    const [s] = await q.query(
+      `SELECT ${verifiedSql('s')} AS verified FROM sellers s WHERE s.user_id=$1`,
+      [user.id],
+    );
     await notify(
       q,
       r.buyer_id,
       'request',
-      `${s.business_name} has what you asked for`,
+      `${s.verified ? 'A verified seller' : 'A seller'} has what you asked for`,
       `“${r.text}”: ${l.title} for ${naira(d.price_kobo ?? Number(l.price_kobo))}${d.price_kobo ? ' each (quoted for you)' : ''}${d.quantity ? `, up to ${d.quantity} available` : ''}. See it in Account → Price alerts & requests.`,
       { link: 'account:requests' },
     );
@@ -907,6 +958,47 @@ export function createDealsService(deps: AppDeps) {
       [r.id],
     );
     return { ok: true as const, expires_at: u.expires_at };
+  }
+  /**
+   * The buyer accepts a quote: from now on they see who the seller is, can open the shop and
+   * chat, and order at the quoted price. Up to two quotes per request can be accepted.
+   */
+  async function acceptOffer(q: Query, user: any, input: RequestInput) {
+    const [o] = await q.query(
+      `SELECT o.*,l.title,r.text FROM product_request_offers o JOIN product_requests r ON r.id=o.request_id
+       JOIN listings l ON l.id=o.listing_id
+       WHERE o.id=$1 AND o.request_id=$2 AND r.buyer_id=$3 AND r.status='OPEN' FOR UPDATE OF r`,
+      [input.params.offerId, input.params.id, user.id],
+    );
+    ensure(o, 404, 'NOT_FOUND', 'That quote is no longer available.');
+    if (!o.accepted_at) {
+      const [n] = await q.query(
+        'SELECT COUNT(*)::int AS n FROM product_request_offers WHERE request_id=$1 AND accepted_at IS NOT NULL',
+        [o.request_id],
+      );
+      ensure(
+        n.n < 2,
+        409,
+        'ACCEPT_LIMIT',
+        'You can accept up to 2 quotes for one request. Close it and ask again for more.',
+      );
+      await q.query('UPDATE product_request_offers SET accepted_at=now() WHERE id=$1', [o.id]);
+      await notify(
+        q,
+        o.seller_id,
+        'request',
+        `Your quote was accepted: ${o.title}`.slice(0, 120),
+        `The buyer who asked for “${o.text}” accepted your quote. They can now see your shop and chat with you; their order will come to Sell.`,
+        { link: 'sell:requests' },
+      );
+    }
+    const [s] = await q.query('SELECT business_name FROM sellers WHERE user_id=$1', [o.seller_id]);
+    return {
+      ok: true as const,
+      seller_id: o.seller_id as string,
+      business_name: (s?.business_name ?? 'Seller') as string,
+      listing_id: o.listing_id as string,
+    };
   }
   /** The buyer offers a lower price on a quote, once; the seller accepts or declines. */
   async function counter(q: Query, user: any, input: RequestInput) {
@@ -962,14 +1054,13 @@ export function createDealsService(deps: AppDeps) {
       `UPDATE product_request_offers SET counter_status=$1,updated_at=now()${accept ? ',price_kobo=counter_kobo' : ''} WHERE id=$2`,
       [accept ? 'ACCEPTED' : 'DECLINED', o.id],
     );
-    const [s] = await q.query('SELECT business_name FROM sellers WHERE user_id=$1', [user.id]);
     await notify(
       q,
       o.buyer_id,
       'request',
       accept
-        ? `${s.business_name} accepted ${naira(Number(o.counter_kobo))}`
-        : `${s.business_name} kept their price`,
+        ? `The seller accepted ${naira(Number(o.counter_kobo))}`
+        : `The seller kept their price`,
       accept
         ? `You can order ${o.title} at ${naira(Number(o.counter_kobo))} each from Request It.`
         : `They declined your counter-offer for “${o.text}”. Their quote still stands.`,
@@ -1105,6 +1196,7 @@ export function createDealsService(deps: AppDeps) {
     closeRequest,
     extendRequest,
     counter,
+    acceptOffer,
     answerCounter,
     requestCategories,
     setRequestCategories,
@@ -1122,9 +1214,34 @@ export async function requestReminders(db: Database) {
   await db.transaction(async (q) => {
     const open = `r.status='OPEN' AND r.expires_at>now()
       AND NOT EXISTS(SELECT 1 FROM bookings b JOIN product_request_offers o ON o.id=b.request_offer_id WHERE o.request_id=r.id)`;
+    // Unverified sellers held back: asked now if the verified ones sent too few quotes.
+    const held = await q.query(
+      `SELECT x.request_id,x.seller_id,x.distance_km,r.* FROM product_request_sellers x JOIN product_requests r ON r.id=x.request_id
+       WHERE ${open} AND x.held_until<=now()
+         AND (SELECT COUNT(*) FROM product_request_offers o WHERE o.request_id=r.id) < ${ENOUGH_QUOTES}
+       LIMIT 300 FOR UPDATE OF x SKIP LOCKED`,
+    );
+    for (const x of held) {
+      await q.query(
+        'UPDATE product_request_sellers SET held_until=NULL,notified_at=now() WHERE request_id=$1 AND seller_id=$2',
+        [x.request_id, x.seller_id],
+      );
+      const m = requestMessage({
+        ...(x as any),
+        needed_by: x.needed_by ? new Date(x.needed_by).toISOString().slice(0, 10) : null,
+      });
+      await notify(
+        q,
+        x.seller_id,
+        'request',
+        m.title,
+        `${m.body}${x.distance_km != null ? `About ${Math.max(1, Math.round(x.distance_km))} km from you. ` : ''}Open Sell → Buyer requests to quote.`,
+        { link: 'sell:requests' },
+      );
+    }
     const quiet = await q.query(
       `SELECT x.request_id,x.seller_id,r.text,r.quantity,r.unit,r.area,r.bulk FROM product_request_sellers x JOIN product_requests r ON r.id=x.request_id
-       WHERE ${open} AND x.nudged_at IS NULL AND x.notified_at<now()-interval '24 hours'
+       WHERE ${open} AND x.held_until IS NULL AND x.nudged_at IS NULL AND x.notified_at<now()-interval '24 hours'
          AND NOT EXISTS(SELECT 1 FROM product_request_offers o WHERE o.request_id=r.id AND o.seller_id=x.seller_id)
        ORDER BY x.notified_at LIMIT 300 FOR UPDATE OF x SKIP LOCKED`,
     );

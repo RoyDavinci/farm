@@ -28,6 +28,7 @@ export function dealsRoutes(deps: AppDeps) {
   r.post('/product-requests/:id/close', c.closeRequest);
   r.post('/product-requests/:id/extend', c.extendRequest);
   r.post('/product-requests/:id/offers/:offerId/counter', c.counter);
+  r.post('/product-requests/:id/offers/:offerId/accept', c.acceptOffer);
   r.post('/product-requests/:id/counter-answer', c.answerCounter);
   r.get('/sellers/me/request-categories', c.requestCategories);
   r.put('/sellers/me/request-categories', c.setRequestCategories);

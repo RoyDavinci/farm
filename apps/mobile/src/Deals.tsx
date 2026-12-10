@@ -65,7 +65,7 @@ export function WantIt({
   few: boolean;
   point?: { latitude: number; longitude: number } | null;
 }) {
-  const { busy, run, openSeller } = useApp();
+  const { busy, run } = useApp();
   const [hint, setHint] = useState<any>(null),
     [asked, setAsked] = useState<any>(null),
     [form, setForm] = useState(false);
@@ -103,17 +103,14 @@ export function WantIt({
             <>
               <Text style={s.small}>
                 {hint?.sellers?.length
-                  ? 'These sellers sell similar things and may have it:'
+                  ? 'Sellers who sell similar things (you see who once you accept a quote):'
                   : 'Ask sellers near you; anyone who has it can offer it.'}
               </Text>
               {hint?.sellers?.slice(0, 5).map((x: any) => (
-                <Pressable key={x.seller_id} onPress={() => openSeller(x.seller_id)}>
-                  <Text style={s.bold}>
-                    {x.verified ? '✓ ' : ''}
-                    {x.business_name}
-                  </Text>
+                <View key={x.label}>
+                  <Text style={s.bold}>{x.verified ? '✓ Verified seller' : 'Seller'}</Text>
                   <Text style={s.small}>{x.reason}</Text>
-                </Pressable>
+                </View>
               ))}
               {form ? (
                 <RequestForm initialText={q} onDone={() => setForm(false)} />

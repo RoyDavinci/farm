@@ -98,6 +98,10 @@ export default function DiscoveryPanel({
   const askedTool = askedBulk
     ? ('request' as const)
     : (['errand', 'request', 'offers', 'groups'] as const).find((k) => k === asked);
+  useEffect(() => {
+    // Buy it & Bring it has its own tab now.
+    if ((initialTool || askedTool) === 'errand') setTab('BuyBring');
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Opened from a notification: bring the panel into view once the page has laid out.
   useEffect(() => {
     if (!initialTool && !askedTool) return;
@@ -119,7 +123,7 @@ export default function DiscoveryPanel({
     // Marketplace, Buy It & Bring It, Request It and Special Offers open as their own pages.
     [page, setPage] = useState<'' | ServicePage>(() => {
       const t = initialTool || askedTool || '';
-      return t === 'errand' || t === 'request' || t === 'offers' ? t : '';
+      return t === 'request' || t === 'offers' ? t : '';
     }),
     [radius, setRadius] = useState('25'),
     [sort, setSort] = useState('recent'),
@@ -784,7 +788,13 @@ export default function DiscoveryPanel({
         />
         <ServiceGrid
           active={tool}
-          onTool={(k) => (k === 'groups' ? setTool(tool === k ? '' : k) : setPage(k))}
+          onTool={(k) =>
+            k === 'groups'
+              ? setTool(tool === k ? '' : k)
+              : k === 'errand'
+                ? setTab('BuyBring')
+                : setPage(k)
+          }
           onMarket={() => setPage('market')}
         />
       </View>

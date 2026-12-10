@@ -3876,6 +3876,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/errands/list': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['errand.listErrand'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/errands/plan': {
     parameters: {
       query?: never;
@@ -5966,6 +5982,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['deals.offer'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/product-requests/{id}/offers/{offerId}/accept': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['deals.acceptOffer'];
     delete?: never;
     options?: never;
     head?: never;
@@ -18541,6 +18573,7 @@ export interface operations {
             orders: {
               booking_id: string;
               seller_id: string;
+              business_name: string;
               items: number;
               total_kobo: number;
             }[];
@@ -18570,6 +18603,51 @@ export interface operations {
             name: string;
             prompt: string;
           }[];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'errand.listErrand': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            servings: number;
+            recipes: {
+              key: string;
+              name: string;
+            }[];
+            items: {
+              key: string;
+              name: string;
+              amount: number;
+              unit: string;
+              from: string;
+              diet: {
+                /** @enum {string} */
+                status: 'AVOID' | 'CAUTION';
+                reason: string;
+              } | null;
+            }[];
+          };
         };
       };
       default: components['responses']['Error'];
@@ -18617,7 +18695,6 @@ export interface operations {
                 price_kobo: number;
                 image_url: string | null;
                 seller_id: string;
-                business_name: string;
               } | null;
               quantity: number;
               portion: number | null;
@@ -18635,9 +18712,10 @@ export interface operations {
             }[];
             sellers: {
               seller_id: string;
-              business_name: string;
-              area: string;
+              label: string;
               verified: boolean;
+              sales: number;
+              eta_minutes: number;
               rating: number | null;
               distance_km: number;
               subtotal_kobo: number;
@@ -24729,10 +24807,7 @@ export interface operations {
             text: string;
             category: string | null;
             sellers: {
-              seller_id: string;
-              business_name: string;
-              area: string;
-              city: string;
+              label: string;
               verified: boolean;
               rating: number | null;
               reviews: number;
@@ -24741,6 +24816,7 @@ export interface operations {
               distance_km: number | null;
               examples: string[];
               reason: string;
+              held: boolean;
             }[];
             reach_km: number | null;
             widened: boolean;
@@ -24878,6 +24954,42 @@ export interface operations {
       default: components['responses']['Error'];
     };
   };
+  'deals.acceptOffer': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        offerId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            ok: true;
+            seller_id: string;
+            business_name: string;
+            listing_id: string;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
   'deals.counter': {
     parameters: {
       query?: never;
@@ -24941,10 +25053,13 @@ export interface operations {
             sellers_alerted: number;
             offers: ({
               id: string;
-              listing_id: string;
+              label: string;
+              accepted: boolean;
+              listing_id: string | null;
+              seller_id: string | null;
               title: string;
               price_kobo: number;
-              business_name: string;
+              business_name: string | null;
               verified: boolean;
               rating: number | null;
               reviews: number;
@@ -24986,10 +25101,7 @@ export interface operations {
           'application/json': {
             category: string | null;
             sellers: {
-              seller_id: string;
-              business_name: string;
-              area: string;
-              city: string;
+              label: string;
               verified: boolean;
               rating: number | null;
               reviews: number;
@@ -24998,6 +25110,7 @@ export interface operations {
               distance_km: number | null;
               examples: string[];
               reason: string;
+              held: boolean;
             }[];
           };
         };

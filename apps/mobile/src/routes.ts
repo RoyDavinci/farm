@@ -9,7 +9,7 @@ import type { Tab } from './AppContext';
  *   /c/fashion-accessories Category        /categories          All categories
  *   /p/pendant-necklace-<id> Product       /shop/kelechi-store-<id> Shop
  *   /group/<id>            Group buy       /orders, /orders/<id> Orders (one order first)
- *   /cart  /chat  /chat/<id>  /updates  /wallet  /sell  /planner  /account  /business
+ *   /bring  /cart  /chat  /chat/<id>  /updates  /wallet  /sell  /planner  /account  /business
  *   /riders  /drive  /nearby  /services
  */
 export type Route = {
@@ -55,6 +55,7 @@ const tabPaths: Partial<Record<Tab, string>> = {
   Drive: '/drive',
   Nearby: '/nearby',
   Services: '/services',
+  BuyBring: '/bring',
 };
 
 export const productPath = (id: string, title?: string) => `/p/${named(title, id)}`;

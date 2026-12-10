@@ -25,7 +25,6 @@ export const errandResponses: Record<string, z.ZodType> = {
             price_kobo: z.number().int(),
             image_url: z.string().nullable(),
             seller_id: z.string(),
-            business_name: z.string(),
           })
           .nullable(),
         quantity: z.number().int(),
@@ -42,9 +41,10 @@ export const errandResponses: Record<string, z.ZodType> = {
     sellers: z.array(
       z.object({
         seller_id: z.string(),
-        business_name: z.string(),
-        area: z.string(),
+        label: z.string(),
         verified: z.boolean(),
+        sales: z.number().int(),
+        eta_minutes: z.number().int(),
         rating: z.number().nullable(),
         distance_km: z.number(),
         subtotal_kobo: z.number().int(),
@@ -64,6 +64,20 @@ export const errandResponses: Record<string, z.ZodType> = {
       })
       .nullable(),
   }),
+  'errand.listErrand': z.object({
+    servings: z.number().int(),
+    recipes: z.array(z.object({ key: z.string(), name: z.string() })),
+    items: z.array(
+      z.object({
+        key: z.string(),
+        name: z.string(),
+        amount: z.number(),
+        unit: z.string(),
+        from: z.string(),
+        diet: z.object({ status: z.enum(['AVOID', 'CAUTION']), reason: z.string() }).nullable(),
+      }),
+    ),
+  }),
   'errand.placeErrand': z.object({
     errand_id: z.string(),
     deliver_at: z.string(),
@@ -71,6 +85,7 @@ export const errandResponses: Record<string, z.ZodType> = {
       z.object({
         booking_id: z.string(),
         seller_id: z.string(),
+        business_name: z.string(),
         items: z.number().int(),
         total_kobo: z.number().int(),
       }),

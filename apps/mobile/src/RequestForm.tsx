@@ -1,8 +1,9 @@
 import Icon from './Icon';
 import { finished, useActivityStart } from './usage';
-import { money, type Listing } from '@ahia/shared';
+import { money } from '@ahia/shared';
 import { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import VoiceSearch from './VoiceSearch';
 import { useApp } from './AppContext';
 import { featureOn } from './features';
 import { currentPosition } from './location';
@@ -13,20 +14,8 @@ import { uploadPhoto } from './api';
 import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
 
-const FOOD = ['Food & groceries', 'Vegetables', 'Fruit', 'Grains', 'Tubers', 'Livestock'];
 const FOOD_UNITS = ['kg', 'bags', 'crates', 'baskets', 'cartons', 'pieces', 'litres', 'tubers'];
 const GOODS_UNITS = ['pieces', 'pairs', 'sets', 'packs', 'boxes', 'cartons'];
-/** Ideas that show the range of things people can ask for. */
-const IDEAS = [
-  'iPhone 13, 128GB',
-  'Size 42 sneakers',
-  'Car battery for Corolla 2010',
-  '3-seater sofa',
-  'Baby stroller',
-  'Bag of rice (50kg)',
-  'Gas cylinder refill',
-  'Office chair',
-];
 async function pickRequestPhoto(source: 'camera' | 'library') {
   if (source === 'camera' && Platform.OS !== 'web') {
     const p = await ImagePicker.requestCameraPermissionsAsync();
@@ -103,10 +92,9 @@ export default function RequestForm({
   onDone?: () => void;
 }) {
   useActivityStart('request');
-  const { busy, run, settings, openListing, setTab } = useApp();
+  const { busy, run, settings, setTab } = useApp();
   const categories: string[] = settings?.catalog?.categories || [];
   const [text, setText] = useState(initialText),
-    [category, setCategory] = useState(''),
     [details, setDetails] = useState(''),
     [condition, setCondition] = useState<'' | 'NEW' | 'USED'>(''),
     [qty, setQty] = useState(''),
@@ -116,63 +104,20 @@ export default function RequestForm({
     [point, setPoint] = useState<{ latitude: number; longitude: number } | null>(null),
     [area, setArea] = useState(''),
     [radius, setRadius] = useState<number | 'anywhere'>(10),
-    [matches, setMatches] = useState<Listing[]>([]),
-    [similar, setSimilar] = useState(false),
     [sent, setSent] = useState<any>(null),
     [photo, setPhoto] = useState<{ url: string; preview: string } | null>(null),
     [photoBusy, setPhotoBusy] = useState(false),
     [bulk, setBulk] = useState(initialBulk),
     [businessName, setBusinessName] = useState('');
-  const food = FOOD.includes(category);
+  // No categories to pick: the search is read on the server. Food words get food units.
+  const food =
+    /\b(rice|beans|garri|yam|oil|tomato|pepper|eggs?|meat|beef|fish|chicken|flour|onions?|plantain|maize|corn|cassava|vegetables?|fruits?|food|crates?)\b/i.test(
+      text,
+    );
   const units = food ? FOOD_UNITS : GOODS_UNITS;
   useEffect(() => {
     if (!units.includes(unit)) setUnit(units[0]);
   }, [food]);
-  // What's already for sale: shown as they type, so they can buy it now instead of waiting.
-  useEffect(() => {
-    // "iPhone 13, 128GB" → look up "iPhone 13"; the rest is detail.
-    const q = text.split(/[,(]/)[0].trim();
-    if (q.length < 3) {
-      setMatches([]);
-      return;
-    }
-    let current = true;
-    const look = (term: string) =>
-      request('get', '/search', {
-        query: {
-          q: term,
-          limit: '4',
-          ...(category ? { category } : {}),
-          ...(point
-            ? { lat: String(point.latitude), lng: String(point.longitude), radius_km: '50' }
-            : {}),
-        } as any,
-      })
-        .then((r: any) => (r.items ?? []).slice(0, 4) as Listing[])
-        .catch(() => [] as Listing[]);
-    const t = setTimeout(async () => {
-      let found = await look(q);
-      let similar = false;
-      // Nothing by that exact name: try its main word ("iPhone 13" → "iPhone").
-      const main = q
-        .split(/\s+/)
-        .filter((w) => /[a-z]{3,}/i.test(w))
-        .sort((a, b) => b.length - a.length)[0];
-      if (!found.length && main && main.toLowerCase() !== q.toLowerCase()) {
-        found = await look(main);
-        similar = found.length > 0;
-      }
-      if (current) {
-        setMatches(found);
-        setSimilar(similar);
-      }
-    }, 400);
-    return () => {
-      current = false;
-      clearTimeout(t);
-    };
-  }, [text, category, point]);
-
   const send = (anywhere: boolean) =>
     run(async () =>
       setSent(
@@ -183,7 +128,6 @@ export default function RequestForm({
               text: text.trim(),
               ...(details.trim() ? { details: details.trim() } : {}),
               ...(condition ? { condition } : {}),
-              ...(category ? { category } : {}),
               ...(Number(qty) > 0 ? { quantity: Number(qty), unit } : {}),
               ...(Number(budget) > 0 ? { budget_kobo: Math.round(Number(budget) * 100) } : {}),
               ...(neededBy ? { needed_by: neededBy } : {}),
@@ -226,11 +170,20 @@ export default function RequestForm({
           </Text>
         )}
         {sent.sellers.slice(0, 5).map((x: any) => (
-          <Text key={x.seller_id} style={s.small}>
-            • {x.verified ? '✓ ' : ''}
-            {x.business_name} · {x.reason}
+          <Text key={x.label} style={s.small}>
+            • {x.verified ? '✓ Verified seller' : 'Seller'} · {x.reason}
+            {x.held ? ' · asked later if needed' : ''}
           </Text>
         ))}
+        {sent.sellers.some((x: any) => x.held) && (
+          <Text style={s.fine}>
+            Verified sellers are asked first. If fewer than 3 quote within 2 hours, the others are
+            asked too.
+          </Text>
+        )}
+        <Text style={s.fine}>
+          Sellers stay private until you accept a quote. Then you see who they are and can chat.
+        </Text>
         {!n && (
           <View style={{ gap: 8 }}>
             {sent.reach_km != null && (
@@ -267,64 +220,29 @@ export default function RequestForm({
         Can’t find it? Phones, clothes, food, car parts, furniture, baby things: tell sellers what
         you want. They quote, you choose.
       </Text>
-      <Field
-        label="What do you need?"
-        value={text}
-        onChangeText={setText}
-        placeholder="e.g. iPhone 13, size 42 sneakers, 50kg rice"
-      />
-      {!text.trim() && (
-        <View style={s.chipWrap}>
-          {IDEAS.map((idea) => (
-            <Chip key={idea} title={idea} active={false} onPress={() => setText(idea)} />
-          ))}
-        </View>
-      )}
-      {matches.length > 0 && (
-        <View style={styles.matches}>
-          <Text style={s.bold}>{similar ? 'Similar on Ahia' : 'Already on Ahia'}</Text>
-          {matches.map((l) => (
-            <Pressable
-              key={l.id}
-              accessibilityRole="button"
-              style={styles.match}
-              onPress={() => openListing(l)}
-            >
-              {l.image_url ? (
-                <Image
-                  source={{ uri: (l as any).thumbnail_url || l.image_url }}
-                  style={styles.matchPhoto}
-                />
-              ) : (
-                <View style={[styles.matchPhoto, styles.matchEmpty]}>
-                  <Icon name="basket" size={20} />
-                </View>
-              )}
-              <View style={{ flex: 1 }}>
-                <Text style={s.bold} numberOfLines={1}>
-                  {l.title}
-                </Text>
-                <Text style={s.small} numberOfLines={1}>
-                  {money(l.price_kobo)}/{l.unit} · {(l as any).business_name}
-                </Text>
-              </View>
-              <Text style={styles.matchGo}>View ›</Text>
-            </Pressable>
-          ))}
-          <Text style={s.fine}>Not quite it? Keep going and sellers will quote for you.</Text>
-        </View>
-      )}
-      {categories.length > 0 && (
-        <>
-          <Text style={s.small}>What kind of thing is it? (helps us reach the right sellers)</Text>
-          <View style={s.chipWrap}>
-            <Chip title="Not sure" active={!category} onPress={() => setCategory('')} />
-            {categories.map((c) => (
-              <Chip key={c} title={c} active={category === c} onPress={() => setCategory(c)} />
-            ))}
-          </View>
-        </>
-      )}
+      <View style={styles.searchBar}>
+        <Icon name="search" size={20} color="#4a6858" strokeWidth={2} />
+        <TextInput
+          style={styles.searchInput}
+          value={text}
+          onChangeText={setText}
+          placeholder="What do you need? e.g. iPhone 13, 50kg rice"
+          placeholderTextColor="#6f8a7c"
+          returnKeyType="search"
+          accessibilityLabel="What do you need?"
+        />
+        {!!text && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Clear"
+            onPress={() => setText('')}
+            style={{ padding: 4 }}
+          >
+            <Icon name="x" size={16} color="#4a6858" strokeWidth={2.2} />
+          </Pressable>
+        )}
+        <VoiceSearch onText={setText} />
+      </View>
       <RequestPhoto
         photo={photo}
         busy={photoBusy}
@@ -490,18 +408,18 @@ export default function RequestForm({
 }
 
 const styles = StyleSheet.create({
-  matches: {
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
-    padding: 12,
-    borderRadius: 14,
+    paddingHorizontal: 14,
+    minHeight: 52,
+    borderRadius: 26,
+    borderWidth: 1.5,
+    borderColor: '#1a7f37',
     backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#d9ebe2',
   },
-  match: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  matchPhoto: { width: 44, height: 44, borderRadius: 10 },
-  matchEmpty: { backgroundColor: '#eef6f1', alignItems: 'center', justifyContent: 'center' },
-  matchGo: { color: '#1a7f37', fontWeight: '800' },
+  searchInput: { flex: 1, fontSize: 16, color: '#10251a', paddingVertical: 10 },
   photo: { width: 72, height: 72, borderRadius: 10, backgroundColor: '#eef6f1' },
   bulk: {
     flexDirection: 'row',

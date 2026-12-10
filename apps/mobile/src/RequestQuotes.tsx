@@ -89,8 +89,8 @@ export default function RequestQuotes({
                 {o.title}
               </Text>
               <Text style={s.small}>
-                {o.verified ? '✓ ' : ''}
-                {o.business_name}
+                {o.verified ? '✓ Verified · ' : ''}
+                {o.accepted ? o.business_name : o.label}
                 {o.rating != null ? ` · ${o.rating}★ (${o.reviews})` : ' · new seller'}
                 {o.distance_km != null ? ` · ${Math.max(1, Math.round(o.distance_km))} km` : ''}
               </Text>
@@ -128,7 +128,45 @@ export default function RequestQuotes({
           {o.counter_status === 'DECLINED' && (
             <Text style={s.fine}>The seller kept their price.</Text>
           )}
-          {open && (
+          {open && !o.accepted && (
+            <View style={styles.actions}>
+              <Pressable
+                accessibilityRole="button"
+                style={styles.primary}
+                disabled={busy}
+                onPress={() =>
+                  void run(async () => {
+                    await request(
+                      'post',
+                      '/product-requests/{id}/offers/{offerId}/accept' as any,
+                      { params: { id: r.id, offerId: o.id }, body: {} } as any,
+                    );
+                    onChanged();
+                  }, 'Quote accepted. You can now see the seller, chat and order.')
+                }
+              >
+                <Text style={styles.primaryText}>Accept this quote</Text>
+              </Pressable>
+              {!o.counter_status && (
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.secondary}
+                  onPress={() => {
+                    setCountering(countering === o.id ? null : o.id);
+                    setCounter('');
+                  }}
+                >
+                  <Text style={styles.secondaryText}>Offer a lower price</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
+          {open && !o.accepted && (
+            <Text style={s.fine}>
+              Seller details and chat open once you accept. Accepting doesn’t order yet.
+            </Text>
+          )}
+          {open && o.accepted && (
             <View style={styles.actions}>
               <Pressable
                 accessibilityRole="button"

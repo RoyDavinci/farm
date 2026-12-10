@@ -50,6 +50,7 @@ import CommunityScreen from './src/CommunityScreen';
 import DiscoveryPanel from './src/DiscoveryPanel';
 import CategoriesScreen from './src/CategoriesScreen';
 import PlannerScreen from './src/screens/PlannerScreen';
+import ErrandPanel from './src/Errand';
 import NearbySellersScreen from './src/screens/NearbySellersScreen';
 import BusinessHubScreen from './src/screens/BusinessHubScreen';
 import ServicesScreen from './src/screens/ServicesScreen';
@@ -113,8 +114,9 @@ function linkForKind(kind: string) {
 }
 /** Signed out: browsing as a guest (no account, so no orders, cart, chats or wallet). */
 const GUEST = { id: 'guest', name: '', guest: true };
-/** Pages a guest can open: Home, search, categories, products, shops and group buys. */
-const guestMay = (r: Route) => r.tab === 'Market' || r.tab === 'Categories' || r.tab === 'Services';
+/** Pages a guest can open: Home, search, categories, Buy & Bring, products, shops and group buys. */
+const guestMay = (r: Route) =>
+  r.tab === 'Market' || r.tab === 'Categories' || r.tab === 'Services' || r.tab === 'BuyBring';
 function shortMoney(kobo: number) {
   const n = kobo / 100;
   if (n >= 1_000_000)
@@ -892,6 +894,15 @@ function Main() {
   else if (tab === 'Nearby') screen = <NearbySellersScreen />;
   else if (tab === 'Business') screen = <BusinessHubScreen />;
   else if (tab === 'Services') screen = <ServicesScreen />;
+  else if (tab === 'BuyBring')
+    screen = (
+      <View style={{ gap: 12 }}>
+        <ErrandPanel startOpen />
+        <Pressable accessibilityRole="link" onPress={() => changeTab('Bookings')}>
+          <Text style={s.link}>Track what you’ve ordered in Orders ›</Text>
+        </Pressable>
+      </View>
+    );
   else if (tab === 'Planner')
     screen = (
       <PlannerScreen

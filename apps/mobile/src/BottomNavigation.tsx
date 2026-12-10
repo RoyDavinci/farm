@@ -18,10 +18,12 @@ import type { Tab } from './AppContext';
 import { useI18n } from './i18n';
 import LineIcon from './Icon';
 
-const primary: Tab[] = ['Market', 'Categories', 'Bookings', 'Inbox'];
+// Buy & Bring has its own tab; Categories moves to More (it's also on Home).
+const primary: Tab[] = ['Market', 'BuyBring', 'Bookings', 'Inbox'];
 const extra: {
-  tab: Exclude<Tab, 'Market' | 'Categories' | 'Bookings' | 'Inbox' | 'Cart' | 'Nearby'>;
+  tab: Exclude<Tab, 'Market' | 'BuyBring' | 'Bookings' | 'Inbox' | 'Cart' | 'Nearby'>;
 }[] = [
+  { tab: 'Categories' },
   { tab: 'Services' },
   { tab: 'Planner' },
   { tab: 'Business' },
@@ -44,6 +46,8 @@ const paths: Partial<Record<Tab, string>> = {
   Inbox: 'M4 4h16v13H9l-5 4zM8 8h8m-8 4h5',
   Business: 'M4 20V9l8-5 8 5v11M9 20v-6h6v6M8 11h.01M16 11h.01',
   Services: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+  BuyBring:
+    'M3 6h11v9H3zM14 9h4l3 3v3h-7M7 18.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0M18 18.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0',
   Account: 'M5 21v-3a7 7 0 0 1 14 0v3M16 6a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
 };
 function Icon({ name, active = false }: { name: Tab | 'More'; active?: boolean }) {
@@ -87,7 +91,11 @@ export default function BottomNavigation({
 }) {
   const { t } = useI18n();
   const label = (name: Tab) =>
-    name === 'Wallet' && payments ? t('tab.Payments') : t(`tab.${name}`);
+    name === 'Wallet' && payments
+      ? t('tab.Payments')
+      : name === 'BuyBring'
+        ? t('tab.BuyBringShort')
+        : t(`tab.${name}`);
   const [visible, setVisible] = useState(false),
     [reducedMotion, setReducedMotion] = useState(false);
   const progress = useRef(new Animated.Value(0)).current;

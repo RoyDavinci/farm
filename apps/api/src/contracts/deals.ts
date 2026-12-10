@@ -1,11 +1,9 @@
 import { z } from 'zod';
 
 const ok = z.object({ ok: z.literal(true) });
+/** A seller as the buyer sees them before accepting a quote: no name, shop or id. */
 const suggestion = z.object({
-  seller_id: z.string(),
-  business_name: z.string(),
-  area: z.string(),
-  city: z.string(),
+  label: z.string(),
   verified: z.boolean(),
   rating: z.number().nullable(),
   reviews: z.number().int(),
@@ -14,6 +12,7 @@ const suggestion = z.object({
   distance_km: z.number().nullable(),
   examples: z.array(z.string()),
   reason: z.string(),
+  held: z.boolean(),
 });
 
 /** Sales, price watches and buyer requests. */
@@ -158,10 +157,13 @@ export const dealsResponses: Record<string, z.ZodType> = {
       offers: z.array(
         z.looseObject({
           id: z.string(),
-          listing_id: z.string(),
+          label: z.string(),
+          accepted: z.boolean(),
+          listing_id: z.string().nullable(),
+          seller_id: z.string().nullable(),
           title: z.string(),
           price_kobo: z.number().int(),
-          business_name: z.string(),
+          business_name: z.string().nullable(),
           verified: z.boolean(),
           rating: z.number().nullable(),
           reviews: z.number().int(),
@@ -206,6 +208,12 @@ export const dealsResponses: Record<string, z.ZodType> = {
   'deals.closeRequest': ok,
   'deals.extendRequest': z.object({ ok: z.literal(true), expires_at: z.string() }),
   'deals.counter': ok,
+  'deals.acceptOffer': z.object({
+    ok: z.literal(true),
+    seller_id: z.string(),
+    business_name: z.string(),
+    listing_id: z.string(),
+  }),
   'deals.answerCounter': ok,
   'deals.requestCategories': z.object({ categories: z.array(z.string()) }),
   'deals.setRequestCategories': z.object({ categories: z.array(z.string()) }),

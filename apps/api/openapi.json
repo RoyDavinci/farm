@@ -23887,6 +23887,9 @@
                           "seller_id": {
                             "type": "string"
                           },
+                          "business_name": {
+                            "type": "string"
+                          },
                           "items": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -23901,6 +23904,7 @@
                         "required": [
                           "booking_id",
                           "seller_id",
+                          "business_name",
                           "items",
                           "total_kobo"
                         ],
@@ -23975,6 +23979,132 @@
           },
           "default": {
             "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/errands/list": {
+      "post": {
+        "operationId": "errand.listErrand",
+        "tags": [
+          "errand"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "servings": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "recipes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "amount": {
+                            "type": "number"
+                          },
+                          "unit": {
+                            "type": "string"
+                          },
+                          "from": {
+                            "type": "string"
+                          },
+                          "diet": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "AVOID",
+                                      "CAUTION"
+                                    ]
+                                  },
+                                  "reason": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "status",
+                                  "reason"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "name",
+                          "amount",
+                          "unit",
+                          "from",
+                          "diet"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "servings",
+                    "recipes",
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
           }
         }
       }
@@ -24071,9 +24201,6 @@
                                   },
                                   "seller_id": {
                                     "type": "string"
-                                  },
-                                  "business_name": {
-                                    "type": "string"
                                   }
                                 },
                                 "required": [
@@ -24083,8 +24210,7 @@
                                   "unit",
                                   "price_kobo",
                                   "image_url",
-                                  "seller_id",
-                                  "business_name"
+                                  "seller_id"
                                 ],
                                 "additionalProperties": false
                               },
@@ -24191,14 +24317,21 @@
                           "seller_id": {
                             "type": "string"
                           },
-                          "business_name": {
-                            "type": "string"
-                          },
-                          "area": {
+                          "label": {
                             "type": "string"
                           },
                           "verified": {
                             "type": "boolean"
+                          },
+                          "sales": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "eta_minutes": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
                           },
                           "rating": {
                             "type": [
@@ -24222,9 +24355,10 @@
                         },
                         "required": [
                           "seller_id",
-                          "business_name",
-                          "area",
+                          "label",
                           "verified",
+                          "sales",
+                          "eta_minutes",
                           "rating",
                           "distance_km",
                           "subtotal_kobo",
@@ -39080,16 +39214,7 @@
                       "items": {
                         "type": "object",
                         "properties": {
-                          "seller_id": {
-                            "type": "string"
-                          },
-                          "business_name": {
-                            "type": "string"
-                          },
-                          "area": {
-                            "type": "string"
-                          },
-                          "city": {
+                          "label": {
                             "type": "string"
                           },
                           "verified": {
@@ -39137,13 +39262,13 @@
                           },
                           "reason": {
                             "type": "string"
+                          },
+                          "held": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
-                          "seller_id",
-                          "business_name",
-                          "area",
-                          "city",
+                          "label",
                           "verified",
                           "rating",
                           "reviews",
@@ -39151,7 +39276,8 @@
                           "sales",
                           "distance_km",
                           "examples",
-                          "reason"
+                          "reason",
+                          "held"
                         ],
                         "additionalProperties": false
                       }
@@ -39425,6 +39551,81 @@
         }
       }
     },
+    "/v1/product-requests/{id}/offers/{offerId}/accept": {
+      "post": {
+        "operationId": "deals.acceptOffer",
+        "tags": [
+          "deals"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "seller_id": {
+                      "type": "string"
+                    },
+                    "business_name": {
+                      "type": "string"
+                    },
+                    "listing_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "seller_id",
+                    "business_name",
+                    "listing_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/product-requests/{id}/offers/{offerId}/counter": {
       "post": {
         "operationId": "deals.counter",
@@ -39572,8 +39773,23 @@
                             "id": {
                               "type": "string"
                             },
-                            "listing_id": {
+                            "label": {
                               "type": "string"
+                            },
+                            "accepted": {
+                              "type": "boolean"
+                            },
+                            "listing_id": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "seller_id": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             },
                             "title": {
                               "type": "string"
@@ -39584,7 +39800,10 @@
                               "maximum": 9007199254740991
                             },
                             "business_name": {
-                              "type": "string"
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             },
                             "verified": {
                               "type": "boolean"
@@ -39676,7 +39895,10 @@
                           },
                           "required": [
                             "id",
+                            "label",
+                            "accepted",
                             "listing_id",
+                            "seller_id",
                             "title",
                             "price_kobo",
                             "business_name",
@@ -39749,16 +39971,7 @@
                       "items": {
                         "type": "object",
                         "properties": {
-                          "seller_id": {
-                            "type": "string"
-                          },
-                          "business_name": {
-                            "type": "string"
-                          },
-                          "area": {
-                            "type": "string"
-                          },
-                          "city": {
+                          "label": {
                             "type": "string"
                           },
                           "verified": {
@@ -39806,13 +40019,13 @@
                           },
                           "reason": {
                             "type": "string"
+                          },
+                          "held": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
-                          "seller_id",
-                          "business_name",
-                          "area",
-                          "city",
+                          "label",
                           "verified",
                           "rating",
                           "reviews",
@@ -39820,7 +40033,8 @@
                           "sales",
                           "distance_km",
                           "examples",
-                          "reason"
+                          "reason",
+                          "held"
                         ],
                         "additionalProperties": false
                       }
