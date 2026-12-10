@@ -84,20 +84,24 @@ export async function verifyFunding(
 async function applyToBooking(q: Query, c: Config, f: { user_id: string; target_id: string }) {
   const { createBookingsService } = await import('./booking.service.js');
   const bookings = createBookingsService({ db: null, config: c } as unknown as AppDeps);
-  await q.query('SAVEPOINT apply_checkout');
-  try {
-    const result = await bookings.performBookingAction(q, { id: f.user_id }, {
-      params: { id: f.target_id, action: 'pay' },
-      body: {},
-    } as unknown as RequestInput);
-    if (result && 'error' in result) throw new Error(result.error?.code ?? 'NOT_APPLIED');
-    await q.query('RELEASE SAVEPOINT apply_checkout');
-  } catch (error) {
-    await q.query('ROLLBACK TO SAVEPOINT apply_checkout');
-    logger.warn('checkout not applied to booking; it will be refunded', {
-      booking: f.target_id,
-      reason: error instanceof Error ? error.message : String(error),
-    });
+  // One payment can cover several orders (ids joined with commas): each is paid on its own, so
+  // one that can't be paid any more leaves just its share to be refunded.
+  for (const id of f.target_id.split(',').filter(Boolean)) {
+    await q.query('SAVEPOINT apply_checkout');
+    try {
+      const result = await bookings.performBookingAction(q, { id: f.user_id }, {
+        params: { id, action: 'pay' },
+        body: {},
+      } as unknown as RequestInput);
+      if (result && 'error' in result) throw new Error(result.error?.code ?? 'NOT_APPLIED');
+      await q.query('RELEASE SAVEPOINT apply_checkout');
+    } catch (error) {
+      await q.query('ROLLBACK TO SAVEPOINT apply_checkout');
+      logger.warn('checkout not applied to booking; it will be refunded', {
+        booking: id,
+        reason: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 }
 

@@ -40,7 +40,7 @@ export async function caseSnapshot(q: Query, bookingId: string) {
     `SELECT b.id AS booking_id,b.title,b.variant_name,b.unit,b.quantity,b.price_kobo,b.total_kobo,b.status AS booking_status,
        b.paid,b.created_at AS ordered_at,b.listing_id,l.category,l.condition,s.user_id AS seller_id,s.business_name,s.business_type,
        s.city,s.area,s.verification_status,s.verification_details->>'legal_name' AS legal_name,
-       (SELECT json_agg(f.provider_id) FROM funding f WHERE f.purpose='booking' AND f.target_id=b.id AND f.status='SUCCESSFUL') AS payment_references
+       (SELECT json_agg(f.provider_id) FROM funding f WHERE f.purpose='booking' AND b.id::text=ANY(string_to_array(f.target_id,',')) AND f.status='SUCCESSFUL') AS payment_references
      FROM bookings b JOIN listings l ON l.id=b.listing_id JOIN sellers s ON s.user_id=b.seller_id WHERE b.id=$1`,
     [bookingId],
   );

@@ -6,7 +6,7 @@ import { listingAvailable as catalogueAvailable } from './retention.service.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Database, Query } from '../database/client.js';
-import { ensure } from '../lib/errors.js';
+import { AppError, ensure } from '../lib/errors.js';
 import { normalPhone } from '../lib/sms.js';
 import { buyerRefund, voucherEligible } from './vouchers.service.js';
 import type { RequestInput } from '../lib/http.js';
@@ -53,6 +53,31 @@ async function returnLines(q: Query, lines: any[]) {
       line.variant_id,
     ]);
     await syncPrimary(q, line.listing_id);
+  }
+}
+
+/** Stock at or under this many units: the seller is told so they can restock in time. */
+export const LOW_STOCK = 3;
+/** Tells the seller when accepting an order takes a product down to its last few units. */
+async function lowStockAlert(
+  q: Query,
+  sellerId: string,
+  items: { variant_id: string; quantity: number }[],
+) {
+  for (const item of items) {
+    const [v] = await q.query(
+      `SELECT v.stock,v.unit,l.title FROM listing_variants v JOIN listings l ON l.id=v.listing_id WHERE v.id=$1`,
+      [item.variant_id],
+    );
+    if (!v || v.stock + Number(item.quantity) <= LOW_STOCK || v.stock > LOW_STOCK) continue;
+    await notify(
+      q,
+      sellerId,
+      'listing',
+      v.stock ? `${v.title}: only ${v.stock} ${v.unit} left` : `${v.title} is sold out`,
+      'Update your stock in My Shop so buyers don’t order what you can’t fill.',
+      { link: 'sell' },
+    );
   }
 }
 
@@ -168,7 +193,7 @@ export async function expireReservations(db: Database, now = new Date()) {
 export async function readBookings(db: Database, u: any, bookingId?: string) {
   const rows = await db.query(
     `SELECT b.*,(SELECT lo.asking_kobo FROM listing_offers lo WHERE lo.id=b.listing_offer_id) AS offer_asking_kobo,EXISTS(SELECT 1 FROM ledger pl WHERE pl.account='escrow' AND pl.owner_id=b.id AND pl.amount_kobo>0) AS payment_recorded,(SELECT d.status FROM disputes d WHERE d.booking_id=b.id) AS dispute_status,
-       (SELECT json_agg(json_build_object('title',bl.title,'quantity',bl.quantity,'unit',bl.unit,'price_kobo',bl.price_kobo,'needed',bl.needed)) FROM booking_lines bl WHERE bl.booking_id=b.id) AS lines,
+       (SELECT json_agg(json_build_object('listing_id',bl.listing_id,'variant_id',bl.variant_id,'title',bl.title,'quantity',bl.quantity,'unit',bl.unit,'price_kobo',bl.price_kobo,'needed',bl.needed)) FROM booking_lines bl WHERE bl.booking_id=b.id) AS lines,
        (SELECT json_build_object('deliver_at',e.deliver_at,'dropoff_address',e.dropoff_address,'text',e.text) FROM errands e WHERE e.id=b.errand_id) AS errand,s.business_name,s.address,buyer.name AS buyer_name,
        CASE WHEN b.seller_id=$1 THEN (SELECT COUNT(*) FILTER (WHERE EXISTS(SELECT 1 FROM disputes x WHERE x.booking_id=r.id AND x.opened_by=b.buyer_id))::int
          FROM (SELECT id FROM bookings WHERE buyer_id=b.buyer_id AND id<>b.id ORDER BY created_at DESC LIMIT 10) r) END AS buyer_complaints_last10 FROM bookings b JOIN sellers s ON s.user_id=b.seller_id JOIN users buyer ON buyer.id=b.buyer_id WHERE ${bookingId ? 'b.id=$2 AND ' : ''}(b.buyer_id=$1 OR b.seller_id=$1 ${u.admin ? 'OR TRUE' : ''}) ORDER BY b.created_at DESC LIMIT 100`,
@@ -741,6 +766,12 @@ export function createBookingsService(deps: AppDeps) {
         }
       }
       await q.query('UPDATE listings SET confirmed_at=now() WHERE id=$1', [l.id]);
+      if (!b.preorder)
+        await lowStockAlert(
+          q,
+          b.seller_id,
+          (lines.length ? lines : [{ variant_id: b.variant_id, quantity: b.quantity }]) as any[],
+        );
       await useDealStock(q, l.id, Number(b.price_kobo), b.quantity);
       // A group order is paid from the members' shares (plus Ahia's discount) once accepted.
       if (b.group_buy_id) await fundGroupBooking(q, b);
@@ -949,12 +980,105 @@ export function createBookingsService(deps: AppDeps) {
     }
     return { ok: true, id: b.id };
   }
+  /**
+   * Pays several accepted orders at once (usually everything from one seller), from the wallet,
+   * in one go: all are paid or none is. Each is paid by the normal "pay" rules.
+   */
+  async function payBookings(q: Query, u: any, input: RequestInput) {
+    const { booking_ids } = payBookingsInput.parse(input.body ?? {});
+    const ids = [...new Set(booking_ids)];
+    const rows = await q.query(
+      'SELECT id,title,total_kobo,paid FROM bookings WHERE id=ANY($1) AND buyer_id=$2 ORDER BY created_at,id',
+      [ids, u.id],
+    );
+    ensure(rows.length === ids.length, 404, 'NOT_FOUND', 'Some of these orders were not found.');
+    const due = rows.filter((r: any) => !r.paid);
+    ensure(due.length, 409, 'ALREADY_PAID', 'These orders are already paid.');
+    const total = due.reduce((sum: number, r: any) => sum + Number(r.total_kobo), 0);
+    ensure(
+      (await lockedBalance(q, u.id)) >= total,
+      409,
+      'INSUFFICIENT_BALANCE',
+      `Add money to your wallet first: these orders come to ₦${(total / 100).toLocaleString()}.`,
+    );
+    for (const r of due) {
+      let result: any;
+      try {
+        result = await performBookingAction(q, u, {
+          ...input,
+          params: { id: r.id, action: 'pay' },
+          body: {},
+        } as RequestInput);
+      } catch (e) {
+        // One order that can't be paid stops them all, so say which one.
+        if (e instanceof AppError) throw new AppError(e.status, e.code, `${r.title}: ${e.message}`);
+        throw e;
+      }
+      if (result && 'error' in result)
+        throw new AppError(
+          result.error.status,
+          result.error.code,
+          `${r.title}: ${result.error.message}`,
+        );
+    }
+    return { ok: true, paid: due.length, total_kobo: total };
+  }
+  /**
+   * The seller accepts several requests at once (usually one buyer's cart): all are accepted or
+   * none is, each by the normal "accept" rules. Requests for an amount to spend need the seller
+   * to say what it buys, so they're accepted one at a time.
+   */
+  async function acceptBookings(q: Query, u: any, input: RequestInput) {
+    const { booking_ids } = payBookingsInput.parse(input.body ?? {});
+    const ids = [...new Set(booking_ids)];
+    const rows = await q.query(
+      'SELECT id,title,status,requested_amount_kobo FROM bookings WHERE id=ANY($1) AND seller_id=$2 ORDER BY created_at,id',
+      [ids, u.id],
+    );
+    ensure(rows.length === ids.length, 404, 'NOT_FOUND', 'Some of these orders were not found.');
+    const due = rows.filter((r: any) => r.status === 'REQUESTED');
+    ensure(due.length, 409, 'INVALID_TRANSITION', 'These orders are already answered.');
+    const flexible = due.find((r: any) => r.requested_amount_kobo);
+    ensure(
+      !flexible,
+      409,
+      'CONFIRM_QUANTITY',
+      `${flexible?.title}: say what the buyer's amount buys, then accept it on its own.`,
+    );
+    for (const r of due) {
+      let result: any;
+      try {
+        result = await performBookingAction(q, u, {
+          ...input,
+          params: { id: r.id, action: 'accept' },
+          body: {},
+        } as RequestInput);
+      } catch (e) {
+        // One request that can't be accepted stops them all, so say which one.
+        if (e instanceof AppError) throw new AppError(e.status, e.code, `${r.title}: ${e.message}`);
+        throw e;
+      }
+      if (result && 'error' in result)
+        throw new AppError(
+          result.error.status,
+          result.error.code,
+          `${r.title}: ${result.error.message}`,
+        );
+    }
+    return { ok: true, accepted: due.length };
+  }
   return {
     listBookings,
     getBooking,
     listBookingEvents,
     createBooking,
     performBookingAction,
+    payBookings,
+    acceptBookings,
     expireDue,
   };
 }
+
+export const payBookingsInput = z.object({
+  booking_ids: z.array(z.uuid()).min(1).max(50),
+});

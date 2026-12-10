@@ -1,3 +1,4 @@
+import { useHardwareBack } from '../hardwareBack';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useApp, type Tab } from '../AppContext';
@@ -54,6 +55,8 @@ export default function ServicesScreen() {
   useEffect(() => {
     void recentServices().then(setRecent);
   }, []);
+  // The phone's Back button closes a page opened from here.
+  useHardwareBack(!!sub && subFromHere, () => setSub(null));
   const on = (f: string) => featureOn(settings, f as any);
   const selling = seller?.status === 'APPROVED';
   const local = on('shopping') || on('rides');

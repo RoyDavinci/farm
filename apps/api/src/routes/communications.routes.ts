@@ -21,6 +21,7 @@ export function communicationRoutes(deps: AppDeps) {
   r.get('/favourites', c.listFavourites);
   r.put('/favourites/:id', c.addFavourite);
   r.delete('/favourites/:id', c.removeFavourite);
+  r.put('/sellers/me/hours', c.saveOpeningHours);
   r.get('/sellers/:id', c.getSellerProfile);
   r.get('/bookings/:id/rating', c.getRating);
   r.post('/bookings/:id/rating', c.rateBooking);

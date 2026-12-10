@@ -641,6 +641,7 @@ export default function ListingDetail({
             {gallery}
             {about}
             {sellerCard}
+            <ComparePrices listing={selected} />
             <SellerTrust sellerId={selected.seller_id} />
             {moreOptions}
             {footerBits}
@@ -665,6 +666,7 @@ export default function ListingDetail({
       <Text style={s.small}>{notes}</Text>
       {selected.delivery_available && <DeliveryEstimate />}
       {sellerCard}
+      <ComparePrices listing={selected} />
       {about}
       <SellerTrust sellerId={selected.seller_id} />
       {moreOptions}
@@ -674,6 +676,98 @@ export default function ListingDetail({
       {/* Room for the pinned bar. */}
       {!own && <View style={{ height: 76 }} />}
     </>
+  );
+}
+
+/**
+ * "Compare prices": the same product from other sellers (same kind of unit), cheapest first,
+ * with this one among them, so buyers see at a glance whether it's a fair price.
+ */
+function ComparePrices({ listing }: { listing: Listing }) {
+  const { openListing } = useApp();
+  const [others, setOthers] = useState<any[]>([]);
+  useEffect(() => {
+    let live = true;
+    // "Fresh tomatoes (big basket)" → "Fresh tomatoes": the words that name the product.
+    const name = listing.title
+      .split(/[,(\-–|]/)[0]
+      .trim()
+      .split(/\s+/)
+      .slice(0, 3)
+      .join(' ');
+    const key = (t: string) =>
+      t
+        .toLowerCase()
+        .split(/\W+/)
+        .filter((w) => w.length > 2);
+    const words = key(name);
+    void request('get', '/search', {
+      query: { q: name, category: listing.category, sort: 'price_asc', limit: '20' } as any,
+    })
+      .then((r: any) => {
+        if (!live) return;
+        setOthers(
+          (r.items as any[])
+            .filter(
+              (l) =>
+                l.id !== listing.id &&
+                l.seller_id !== listing.seller_id &&
+                l.unit === listing.unit &&
+                words.some((w) => key(l.title).includes(w)),
+            )
+            .slice(0, 5),
+        );
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [listing.id]);
+  if (!others.length) return null;
+  const rows = [...others, { ...listing, here: true }].sort(
+    (a, b) => Number(a.search_price || a.price_kobo) - Number(b.search_price || b.price_kobo),
+  );
+  const cheapest = Number(rows[0].search_price || rows[0].price_kobo);
+  return (
+    <View style={styles.compare}>
+      <Text style={styles.relatedTitle} accessibilityRole="header">
+        Compare prices
+      </Text>
+      <Text style={s.small}>The same product from other sellers, cheapest first.</Text>
+      {rows.map((l) => {
+        const price = Number(l.search_price || l.price_kobo);
+        return (
+          <Pressable
+            key={l.id}
+            accessibilityRole={l.here ? undefined : 'link'}
+            disabled={!!l.here}
+            onPress={() => openListing(l)}
+            style={[styles.compareRow, l.here && styles.compareHere]}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={styles.compareSeller} numberOfLines={1}>
+                {l.here ? `${l.business_name || 'This seller'} (this one)` : l.business_name}
+              </Text>
+              <Text style={s.small} numberOfLines={1}>
+                {[l.area, l.distance_km != null ? `${Number(l.distance_km).toFixed(1)} km` : '']
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Text>
+            </View>
+            {price === cheapest && (
+              <View style={styles.cheapest}>
+                <Text style={styles.cheapestText}>Cheapest</Text>
+              </View>
+            )}
+            <Text style={styles.comparePrice}>
+              {money(price)}
+              <Text style={s.small}> /{l.unit}</Text>
+            </Text>
+            {!l.here && <Icon name="chevron" size={14} color="#587667" />}
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -989,6 +1083,32 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   relatedTitle: { fontSize: 18, fontWeight: '800', color: '#143022' },
+  compare: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#e2f0e9',
+    padding: 14,
+    gap: 8,
+  },
+  compareRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#eef5f2',
+  },
+  compareHere: { backgroundColor: '#f3faf5', borderRadius: 10, paddingHorizontal: 8 },
+  compareSeller: { fontSize: 14, fontWeight: '700', color: '#143022' },
+  comparePrice: { fontSize: 15, fontWeight: '800', color: '#143022' },
+  cheapest: {
+    backgroundColor: '#e4f4e8',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  cheapestText: { fontSize: 11, fontWeight: '800', color: '#1a7f37' },
   delivery: {
     flexDirection: 'row',
     gap: 10,

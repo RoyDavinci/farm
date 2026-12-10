@@ -7,11 +7,12 @@ import { haptic } from '../motion';
 import { request } from '../request';
 import { toast } from '../toast';
 import { Button, Empty, FadeIn, ProduceIcon } from '../ui';
+import MarketLists from '../MarketLists';
 
 type Cart = Awaited<ReturnType<typeof loadCart>>;
 const loadCart = () => request('get', '/cart');
 
-/** The multi-seller cart: lines grouped by seller, then one request per line to each seller. */
+/** The multi-seller cart: lines grouped by seller, then one order per seller (all its items). */
 export default function CartScreen({ onChanged }: { onChanged: () => void }) {
   useActivityStart('checkout');
   const { run, busy, setTab } = useApp();
@@ -106,9 +107,10 @@ export default function CartScreen({ onChanged }: { onChanged: () => void }) {
       <View style={{ gap: 14 }}>
         <Empty
           title="Your cart is empty"
-          text="Add products from any seller, then send all your requests at once."
+          text="Add products from any seller, then send each seller one order."
         />
         <Button title="Browse products" onPress={() => setTab('Market')} />
+        <MarketLists cartLines={[]} onAdded={() => void reload()} />
       </View>
     );
   const blocked = cart.sellers.some((g) => g.lines.some((l) => !l.available));
@@ -223,14 +225,16 @@ export default function CartScreen({ onChanged }: { onChanged: () => void }) {
         <Text style={styles.notice}>{cart.notice}</Text>
         {!!blocked && (
           <Text style={styles.problem}>
-            Fix or remove the items marked above before sending your requests.
+            Fix or remove the items marked above before sending your orders.
           </Text>
         )}
         <Button
           title={
             busy
               ? 'Sending…'
-              : `Send ${cart.line_count} request${cart.line_count === 1 ? '' : 's'} to sellers`
+              : cart.sellers.length === 1
+                ? `Send order to ${cart.sellers[0].business_name}`
+                : `Send ${cart.sellers.length} orders, one per seller`
           }
           disabled={busy || blocked}
           onPress={() =>
@@ -242,11 +246,15 @@ export default function CartScreen({ onChanged }: { onChanged: () => void }) {
               onChanged();
               setTab('Bookings');
               return result;
-            }, 'Requests sent. Pay each seller after they accept.')
+            }, 'Orders sent: one per seller. Pay once each seller accepts.')
           }
         />
         <Text style={styles.fine}>Nothing is charged until a seller accepts.</Text>
       </View>
+      <MarketLists
+        cartLines={cart.sellers.flatMap((g: any) => g.lines)}
+        onAdded={() => void reload()}
+      />
     </View>
   );
 }

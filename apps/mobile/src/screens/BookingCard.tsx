@@ -17,6 +17,7 @@ import DirectPay from '../DirectPay';
 import { featureOn } from '../features';
 import { useI18n } from '../i18n';
 import { request } from '../request';
+import { toast } from '../toast';
 import { ReviewForm } from '../TrustPanels';
 import { Badge, Button, Chip, Field, s } from '../ui';
 
@@ -39,7 +40,8 @@ export default function BookingCard({
   booking: Booking;
   isSeller: boolean;
 }) {
-  const { busy, run, refresh, openHistory, openListing, openGroup, settings, me } = useApp();
+  const { busy, run, refresh, openHistory, openListing, openGroup, settings, me, setTab } =
+    useApp();
   // A group buy's order: the members' shares pay for it (held safely) when the seller accepts.
   const groupId = (b as any).group_buy_id as string | null;
   // "Report a problem" on the protection panel opens the support form below.
@@ -451,13 +453,31 @@ export default function BookingCard({
               disabled={busy}
               onPress={() =>
                 void run(async () => {
-                  const listing = await request('get', '/listings/{id}', {
-                    params: { id: b.listing_id },
-                  });
-                  openListing(listing, {
-                    variantId: b.variant_id ?? undefined,
-                    quantity: b.quantity,
-                  });
+                  // Buy again: everything in this order goes straight back in the cart.
+                  const lines: any[] = (b as any).lines || [];
+                  if (b.requested_amount_kobo) {
+                    const listing = await request('get', '/listings/{id}', {
+                      params: { id: b.listing_id },
+                    });
+                    return openListing(listing, { variantId: b.variant_id ?? undefined });
+                  }
+                  const items = lines.length
+                    ? lines.map((x) => [x.listing_id, x.variant_id, x.quantity])
+                    : [[b.listing_id, b.variant_id, b.quantity]];
+                  let added = 0;
+                  for (const [listing_id, variant_id, quantity] of items)
+                    await request('post', '/cart', {
+                      body: { listing_id, variant_id: variant_id || undefined, quantity },
+                    })
+                      .then(() => added++)
+                      .catch(() => {});
+                  toast(
+                    added
+                      ? `Added ${added} item${added === 1 ? '' : 's'} to your cart.`
+                      : 'These items are no longer available.',
+                    added ? { action: { label: 'View cart', onPress: () => setTab('Cart') } } : {},
+                  );
+                  refresh();
                 })
               }
             />

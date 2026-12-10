@@ -46,7 +46,7 @@ export default function StoryViewer({
   onClose: () => void;
   onMuted: () => void;
 }) {
-  const { openListing, openConversation, me } = useApp();
+  const { openListing, openConversation, openSeller, me } = useApp();
   const [index, setIndex] = useState(-1),
     [menu, setMenu] = useState(false),
     [reporting, setReporting] = useState(false),
@@ -156,6 +156,17 @@ export default function StoryViewer({
     } finally {
       setBusy(false);
     }
+  };
+  /** The seller's shop page: all their products, reviews and share link. */
+  const openShop = () => {
+    if (!story) return;
+    void request('post', '/local-status/{id}/events', {
+      params: { id: story.id },
+      query: scope as any,
+      body: { kind: 'click' },
+    }).catch(() => {});
+    close();
+    openSeller(story.seller_id);
   };
   /** Replies to the story in a chat with the seller, like replying to a WhatsApp status. */
   const sendReply = async (text: string) => {
@@ -281,17 +292,36 @@ export default function StoryViewer({
                   ))}
                 </View>
                 <View style={styles.header}>
-                  <Image source={{ uri: story.thumbnail_url }} style={styles.headAvatar} />
-                  <View style={{ flex: 1 }}>
-                    <Text numberOfLines={1} style={styles.headName}>
-                      {mine ? 'Your status' : story.business_name}
-                    </Text>
-                    <Text numberOfLines={1} style={styles.headMeta}>
-                      {ago(story.created_at)} · {story.area}
-                      {story.distance_km != null ? ` · ${story.distance_km} km` : ''}
-                      {story.sponsored ? ' · Sponsored' : ''}
-                    </Text>
-                  </View>
+                  {/* The seller's name opens their shop: everything they sell. */}
+                  <Pressable
+                    accessibilityRole="link"
+                    accessibilityLabel={`Visit ${story.business_name}'s shop`}
+                    onPress={openShop}
+                    style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}
+                  >
+                    <Image source={{ uri: story.thumbnail_url }} style={styles.headAvatar} />
+                    <View style={{ flex: 1 }}>
+                      <Text numberOfLines={1} style={styles.headName}>
+                        {mine ? 'Your status' : story.business_name}
+                      </Text>
+                      <Text numberOfLines={1} style={styles.headMeta}>
+                        {ago(story.created_at)} · {story.area}
+                        {story.distance_km != null ? ` · ${story.distance_km} km` : ''}
+                        {story.sponsored ? ' · Sponsored' : ''}
+                      </Text>
+                    </View>
+                  </Pressable>
+                  {!mine && (
+                    <Pressable
+                      accessibilityRole="link"
+                      accessibilityLabel={`Visit ${story.business_name}'s shop`}
+                      onPress={openShop}
+                      hitSlop={6}
+                      style={styles.shopChip}
+                    >
+                      <Text style={styles.shopChipText}>Visit shop</Text>
+                    </Pressable>
+                  )}
                   {mine && (
                     <Pressable
                       accessibilityRole="button"
@@ -582,6 +612,14 @@ const styles = StyleSheet.create({
   },
   barFill: { height: 3, backgroundColor: '#fff' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  shopChip: {
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.7)',
+    borderRadius: 999,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+  },
+  shopChipText: { color: '#fff', fontWeight: '800', fontSize: 12.5 },
   headAvatar: {
     width: 36,
     height: 36,

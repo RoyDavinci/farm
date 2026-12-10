@@ -1,15 +1,23 @@
 import { Linking, Platform, Share } from 'react-native';
+import { shopPath } from './routes';
 
 export const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL || 'http://localhost:8095').replace(
   /\/$/,
   '',
 );
 
-export const shopLink = (sellerId: string) => `${WEB_URL}/?seller=${encodeURIComponent(sellerId)}`;
+/** A seller's own shop address, e.g. https://app.ahiamarketplace.com/shop/kelechi-store-<id>. */
+export const shopLink = (sellerId: string, name?: string) =>
+  `${WEB_URL}${shopPath(sellerId, name)}`;
 
-/** Extracts a seller id from a shared link: https://…/?seller=ID or ahia://seller/ID. */
+/** Extracts a seller id from a shared link: …/shop/name-ID, …/?seller=ID or ahia://seller/ID. */
 export function sellerFromUrl(url: string | null | undefined) {
   if (!url) return null;
+  const shop =
+    /\/shop\/(?:[^/?#]*-)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i.exec(
+      url,
+    );
+  if (shop) return shop[1];
   const query = /[?&]seller=([A-Za-z0-9-]{8,64})/.exec(url);
   if (query) return decodeURIComponent(query[1]);
   const path = /seller\/([A-Za-z0-9-]{8,64})/.exec(url);
@@ -35,5 +43,15 @@ export function shopMessage(seller: {
   area: string;
   city: string;
 }) {
-  return `Shop ${seller.business_name} in ${seller.area}, ${seller.city}. Book on Ahia: ${shopLink(seller.user_id)}`;
+  return `Shop ${seller.business_name} in ${seller.area}, ${seller.city}. See everything I sell on Ahia: ${shopLink(seller.user_id, seller.business_name)}`;
+}
+
+/** Copies text (web) or opens the share sheet, which has Copy (phones). */
+export async function copyOrShare(text: string) {
+  if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+    await navigator.clipboard.writeText(text);
+    return 'copied' as const;
+  }
+  await Share.share({ message: text });
+  return 'shared' as const;
 }

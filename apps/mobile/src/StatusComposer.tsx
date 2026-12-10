@@ -33,10 +33,13 @@ export default function StatusComposer({
   visible,
   onClose,
   onPosted,
+  listingId: preselect,
 }: {
   visible: boolean;
   onClose: () => void;
   onPosted?: () => void;
+  /** Open with this product already chosen ("Post to status" on a product). */
+  listingId?: string;
 }) {
   useActivityStart('status', visible);
   const { settings } = useApp();
@@ -55,10 +58,16 @@ export default function StatusComposer({
         const active = rows.filter((l) => l.status === 'ACTIVE');
         setListings(active);
         // Start with the newest product so a one-product seller never has to choose.
-        setListingId((id) => (active.some((l) => l.id === id) ? id : active[0]?.id || ''));
+        setListingId((id) =>
+          preselect && active.some((l) => l.id === preselect)
+            ? preselect
+            : active.some((l) => l.id === id)
+              ? id
+              : active[0]?.id || '',
+        );
       })
       .catch((e) => setError(e.message));
-  }, [visible]);
+  }, [visible, preselect]);
 
   const listing = listings?.find((l) => l.id === listingId);
   const preview = media?.url || listing?.image_url || '';

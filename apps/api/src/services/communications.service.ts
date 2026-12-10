@@ -12,6 +12,43 @@ import { notificationEmail } from '../lib/email-templates.js';
 import type { AppDeps } from '../types/deps.js';
 import { audit } from './audit.service.js';
 /** Where a notification of each kind leads when it isn't about one order. */
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time like 07:30.');
+export const openingHoursInput = z.object({
+  hours: z
+    .object({
+      /** 0 = Sunday … 6 = Saturday. */
+      days: z.array(z.number().int().min(0).max(6)).min(1).max(7),
+      open: hhmm,
+      close: hhmm,
+    })
+    .refine((h) => h.open !== h.close, 'Opening and closing times must differ.')
+    .nullable(),
+});
+/** Whether a shop is open now (Lagos time). Closing before opening means open past midnight. */
+export function openNow(hours: any, at = new Date()) {
+  if (!hours?.days?.length || !hours.open || !hours.close) return null;
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Africa/Lagos',
+      weekday: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
+      .formatToParts(at)
+      .map((p) => [p.type, p.value]),
+  );
+  const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(parts.weekday);
+  const now = `${parts.hour}:${parts.minute}`;
+  if (hours.open < hours.close)
+    return hours.days.includes(day) && now >= hours.open && now < hours.close;
+  // Overnight (e.g. 18:00–02:00): open from opening time on an open day, or until closing the next.
+  return (
+    (hours.days.includes(day) && now >= hours.open) ||
+    (hours.days.includes((day + 6) % 7) && now < hours.close)
+  );
+}
+
 const KIND_LINK: Record<string, string> = {
   planner: 'planner',
   plan: 'planner',
@@ -38,6 +75,7 @@ const KIND_LINK: Record<string, string> = {
   dispute: 'orders',
   local_digest: 'home',
   marketing: 'home',
+  shopping_list: 'cart',
 };
 
 /**
@@ -373,15 +411,44 @@ export function createCommunicationsService(deps: AppDeps) {
   }
   async function getSellerProfile(user: any, input: RequestInput) {
     const [s] = await db.query(
-      "SELECT s.user_id,s.business_name,s.business_type,s.city,s.area,(s.verification_status='VERIFIED' AND s.verification_expires_at>now()) AS verified,(SELECT ROUND(AVG(score),1) FROM ratings WHERE seller_id=s.user_id) AS rating_avg,(SELECT COUNT(*)::int FROM ratings WHERE seller_id=s.user_id) AS rating_count FROM sellers s WHERE s.user_id=$1 AND s.status='APPROVED'",
+      `SELECT s.user_id,s.business_name,s.business_type,s.city,s.area,s.opening_hours,
+         (s.verification_status='VERIFIED' AND s.verification_expires_at>now()) AS verified,
+         (SELECT ROUND(AVG(score),1) FROM ratings WHERE seller_id=s.user_id) AS rating_avg,
+         (SELECT COUNT(*)::int FROM ratings WHERE seller_id=s.user_id) AS rating_count,
+         (SELECT COUNT(*)::int FROM ratings WHERE seller_id=s.user_id AND as_described IS NOT NULL) AS described_count,
+         (SELECT COUNT(*)::int FROM ratings WHERE seller_id=s.user_id AND as_described) AS described_yes
+       FROM sellers s WHERE s.user_id=$1 AND s.status='APPROVED'`,
       [input.params.id],
     );
     ensure(s, 404, 'NOT_FOUND', 'Seller not found.');
-    const ratings = await db.query(
-      'SELECT r.score,r.comment,r.created_at,u.name AS buyer_name FROM ratings r JOIN users u ON u.id=r.buyer_id WHERE r.seller_id=$1 ORDER BY r.created_at DESC LIMIT 20',
+    // How quickly they answer orders: the middle of their last 60 days' answers (5 or more).
+    const [reply] = await db.query(
+      `SELECT COUNT(*)::int AS n,
+         percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM e.created_at-b.created_at)/60) AS minutes
+       FROM bookings b JOIN events e ON e.booking_id=b.id AND e.from_status='REQUESTED' AND e.to_status IN ('ACCEPTED','DECLINED')
+       WHERE b.seller_id=$1 AND b.created_at>now()-interval '60 days'`,
       [s.user_id],
     );
-    return { ...s, ratings };
+    const ratings = await db.query(
+      'SELECT r.score,r.comment,r.photo_url,r.as_described,r.created_at,u.name AS buyer_name FROM ratings r JOIN users u ON u.id=r.buyer_id WHERE r.seller_id=$1 ORDER BY r.created_at DESC LIMIT 20',
+      [s.user_id],
+    );
+    return {
+      ...s,
+      open_now: openNow(s.opening_hours),
+      reply_minutes: reply.n >= 5 ? Math.max(1, Math.round(Number(reply.minutes))) : null,
+      ratings,
+    };
+  }
+  /** The seller's opening hours (Lagos time), shown on their shop; null clears them. */
+  async function saveOpeningHours(q: Query, u: any, input: RequestInput) {
+    const d = openingHoursInput.parse(input.body ?? {});
+    const [s] = await q.query(
+      'UPDATE sellers SET opening_hours=$1 WHERE user_id=$2 RETURNING opening_hours',
+      [d.hours ? JSON.stringify(d.hours) : null, u.id],
+    );
+    ensure(s, 404, 'NOT_FOUND', 'Seller profile not found.');
+    return { ok: true, opening_hours: s.opening_hours, open_now: openNow(s.opening_hours) };
   }
   async function getRating(user: any, input: RequestInput) {
     const [b] = await db.query('SELECT id FROM bookings WHERE id=$1 AND buyer_id=$2', [
@@ -390,14 +457,21 @@ export function createCommunicationsService(deps: AppDeps) {
     ]);
     ensure(b, 404, 'NOT_FOUND', 'Booking not found.');
     const [rating] = await db.query(
-      'SELECT score,comment FROM ratings WHERE booking_id=$1 AND buyer_id=$2',
+      'SELECT score,comment,photo_url,as_described FROM ratings WHERE booking_id=$1 AND buyer_id=$2',
       [b.id, user.id],
     );
     return rating || null;
   }
   async function rateBooking(q: Query, u: any, input: RequestInput) {
     const d = z
-      .object({ score: z.number().int().min(1).max(5), comment: z.string().trim().max(1000) })
+      .object({
+        score: z.number().int().min(1).max(5),
+        comment: z.string().trim().max(1000),
+        /** A photo of what arrived (uploaded by the buyer). */
+        photo_url: z.string().url().max(500).optional(),
+        /** "Was it as described?" */
+        as_described: z.boolean().optional(),
+      })
       .parse(input.body);
     const [b] = await q.query(
       "SELECT * FROM bookings WHERE id=$1 AND buyer_id=$2 AND status='COMPLETED'",
@@ -409,9 +483,25 @@ export function createCommunicationsService(deps: AppDeps) {
       u.id,
     ]);
     ensure(!existing, 409, 'ALREADY_REVIEWED', 'You already reviewed this pickup.');
+    if (d.photo_url) {
+      const [own] = await q.query('SELECT id FROM media WHERE owner_id=$1 AND url=$2', [
+        u.id,
+        d.photo_url,
+      ]);
+      ensure(own, 400, 'INVALID_MEDIA', 'Choose a photo you uploaded.');
+    }
     await q.query(
-      'INSERT INTO ratings(id,booking_id,buyer_id,seller_id,score,comment) VALUES($1,$2,$3,$4,$5,$6)',
-      [randomUUID(), b.id, u.id, b.seller_id, d.score, d.comment],
+      'INSERT INTO ratings(id,booking_id,buyer_id,seller_id,score,comment,photo_url,as_described) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
+      [
+        randomUUID(),
+        b.id,
+        u.id,
+        b.seller_id,
+        d.score,
+        d.comment,
+        d.photo_url ?? null,
+        d.as_described ?? null,
+      ],
     );
     return { ok: true };
   }
@@ -496,6 +586,7 @@ export function createCommunicationsService(deps: AppDeps) {
     addFavourite,
     removeFavourite,
     getSellerProfile,
+    saveOpeningHours,
     getRating,
     rateBooking,
     listReports,

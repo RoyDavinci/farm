@@ -52,6 +52,8 @@ export function createCommunicationsController(deps: AppDeps) {
   const getRating: RequestHandler = async (req, res) => {
     res.json(await service.getRating(res.locals.user, requestInput(req)));
   };
+  const saveOpeningHours: RequestHandler = (req, res) =>
+    mutate(req, res, (q, user) => service.saveOpeningHours(q, user, requestInput(req)));
   const rateBooking: RequestHandler = (req, res) =>
     mutate(req, res, (q, user) => service.rateBooking(q, user, requestInput(req)));
   const listReports: RequestHandler = async (req, res) => {
@@ -87,6 +89,7 @@ export function createCommunicationsController(deps: AppDeps) {
     addFavourite,
     removeFavourite,
     getSellerProfile,
+    saveOpeningHours,
     getRating,
     rateBooking,
     listReports,

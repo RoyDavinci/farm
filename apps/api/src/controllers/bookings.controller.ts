@@ -22,5 +22,21 @@ export function createBookingsController(deps: AppDeps) {
     await service.expireDue();
     return mutate(req, res, (q, user) => service.performBookingAction(q, user, requestInput(req)));
   };
-  return { listBookings, getBooking, listBookingEvents, createBooking, performBookingAction };
+  const payBookings: RequestHandler = async (req, res) => {
+    await service.expireDue();
+    return mutate(req, res, (q, user) => service.payBookings(q, user, requestInput(req)));
+  };
+  const acceptBookings: RequestHandler = async (req, res) => {
+    await service.expireDue();
+    return mutate(req, res, (q, user) => service.acceptBookings(q, user, requestInput(req)));
+  };
+  return {
+    acceptBookings,
+    listBookings,
+    getBooking,
+    listBookingEvents,
+    createBooking,
+    performBookingAction,
+    payBookings,
+  };
 }

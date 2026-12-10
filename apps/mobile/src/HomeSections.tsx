@@ -239,7 +239,9 @@ export function ServiceGrid({
   const items = (all.filter(Boolean) as Service[]).slice(0, 8);
   const columns = 4;
   const tile = (Math.min(width, 780) - 28) / columns - 10;
-  const title = Math.max(11, Math.min(13.5, tile / 6.6));
+  // Phones get compact tiles: icon in a small circle, the name, and no second line.
+  const compact = width < 600;
+  const title = compact ? 11.5 : Math.max(11, Math.min(13.5, tile / 6.6));
   return (
     <View style={styles.grid}>
       {items.map((i) => {
@@ -256,20 +258,40 @@ export function ServiceGrid({
               track('service.open', i.key, { source: 'home' });
               i.onPress();
             }}
-            wrapStyle={{ width: `${100 / columns}%`, padding: 5 }}
-            style={[styles.tile, { backgroundColor: i.tint }, on && { borderColor: i.color }]}
+            wrapStyle={{ width: `${100 / columns}%`, padding: compact ? 4 : 5 }}
+            style={[
+              styles.tile,
+              compact && styles.tileCompact,
+              { backgroundColor: i.tint },
+              on && { borderColor: i.color },
+            ]}
           >
-            <Icon
-              name={i.icon}
-              size={Math.round(Math.min(34, tile * 0.38))}
-              color={i.color}
-              fill={`${i.color}26`}
-              strokeWidth={2.1}
-            />
-            <Text style={[styles.tileTitle, { fontSize: title, lineHeight: title * 1.2 }]}>
+            {compact ? (
+              <View style={styles.tileIcon}>
+                <Icon
+                  name={i.icon}
+                  size={21}
+                  color={i.color}
+                  fill={`${i.color}26`}
+                  strokeWidth={2.1}
+                />
+              </View>
+            ) : (
+              <Icon
+                name={i.icon}
+                size={Math.round(Math.min(34, tile * 0.38))}
+                color={i.color}
+                fill={`${i.color}26`}
+                strokeWidth={2.1}
+              />
+            )}
+            <Text
+              style={[styles.tileTitle, { fontSize: title, lineHeight: title * 1.2 }]}
+              numberOfLines={2}
+            >
               {i.title}
             </Text>
-            {!!i.sub && (
+            {!!i.sub && !compact && (
               <Text
                 style={[styles.tileSub, { fontSize: title * 0.8, lineHeight: title * 1.05 }]}
                 numberOfLines={1}
@@ -557,6 +579,24 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.06,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
+  },
+  tileCompact: {
+    minHeight: 0,
+    height: 86,
+    paddingTop: 9,
+    paddingBottom: 6,
+    paddingHorizontal: 2,
+    borderRadius: 14,
+    gap: 5,
+    justifyContent: 'flex-start',
+  },
+  tileIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.75)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   tileTitle: {
     fontWeight: '800',

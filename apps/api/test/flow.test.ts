@@ -15,6 +15,9 @@ import { readFeatures } from '../src/config/features.js';
 import { config } from '../src/config/index.js';
 import { connect, type Database } from '../src/database/client.js';
 import { expireReservations } from '../src/services/booking.service.js';
+import { payReminders } from '../src/services/pay-reminders.service.js';
+import { shoppingListReminders } from '../src/services/shopping-lists.service.js';
+import { openNow } from '../src/services/communications.service.js';
 import { recoverFunding } from '../src/services/funding-recovery.service.js';
 import { deliverPush } from '../src/services/push.service.js';
 import { deliverPartnerWebhooks } from '../src/services/partner.service.js';
@@ -2158,6 +2161,36 @@ describe('pilot mode', () => {
     ).toBe('ALREADY_PAID');
     expect(await ledgerBalances()).toBe(0);
   });
+  it("pays several of one seller's orders with one card payment; one that can't be paid is refunded", async () => {
+    const provider = fakeProvider();
+    const app = pilot();
+    const { l, b } = await accepted();
+    const b2 = await book(l, 'buyer', 3);
+    expect((await call('seller', 'post', `/bookings/${b2}/accept`)).status).toBe(200);
+    const checkout = await as(app, 'buyer', 'post', '/payments/checkout', {
+      purpose: 'bookings',
+      provider: 'paystack',
+      booking_ids: [b, b2],
+    });
+    expect(checkout.status).toBe(200);
+    // 2 kg + 3 kg at ₦1,000: one payment of ₦5,000.
+    expect(provider.amounts.get(checkout.body.reference)).toBe(500000);
+    // The second order expires before the payment is confirmed: only the first is paid.
+    await db.query("UPDATE bookings SET reserved_until=now()-interval '1 minute' WHERE id=$1", [
+      b2,
+    ]);
+    provider.paid.add(checkout.body.reference);
+    await payWebhook(app, checkout.body.reference);
+    await payWebhook(app, checkout.body.reference);
+    const rows = await db.query('SELECT id,paid FROM bookings WHERE id=ANY($1)', [[b, b2]]);
+    expect(Object.fromEntries(rows.map((r: any) => [r.id, r.paid]))).toEqual({
+      [b]: true,
+      [b2]: false,
+    });
+    // The second order's ₦3,000 waits as an unapplied balance for the card-refund job.
+    expect(await walletOf('buyer')).toBe(300000);
+    expect(await ledgerBalances()).toBe(0);
+  });
   it('pays a shop bill by card at the provider, once', async () => {
     const provider = fakeProvider();
     const app = createApp(db, { ...c, features: { ...pilotFeatures(), shop_checkout: true } });
@@ -2681,6 +2714,213 @@ describe('cart', () => {
     expect((await call('buyer', 'post', '/cart/checkout', {})).body.error.code).toBe('CART_EMPTY');
     const again = await call('buyer', 'post', '/cart', { listing_id: tomatoes });
     expect((await call('buyer', 'delete', `/cart/${again.body.id}`)).status).toBe(200);
+  });
+
+  it("turns one seller's cart items into one order: one accept, one payment", async () => {
+    const tomatoes = await setup(10);
+    const peppers = (
+      await call('seller', 'post', '/listings', {
+        title: 'Red peppers',
+        description: 'Fresh red peppers from the farm',
+        category: 'Vegetables',
+        unit: 'kg',
+        price_kobo: 50000,
+        stock: 10,
+      })
+    ).body.id;
+    await call('buyer', 'post', '/cart', { listing_id: tomatoes, quantity: 2 });
+    await call('buyer', 'post', '/cart', { listing_id: peppers, quantity: 3 });
+    const done = await call('buyer', 'post', '/cart/checkout', {});
+    expect(done.status).toBe(200);
+    expect(done.body.bookings).toHaveLength(1);
+    const order = done.body.bookings[0];
+    expect(order).toMatchObject({ status: 'REQUESTED', total_kobo: 350000, unit: 'basket' });
+    expect(order.title).toBe('2 items: Fresh tomatoes, Red peppers');
+    const seen = (await call('seller', 'get', '/bookings')).body.find(
+      (b: any) => b.id === order.id,
+    );
+    expect(seen.lines.map((l: any) => [l.title, l.quantity])).toEqual([
+      ['Fresh tomatoes', 2],
+      ['Red peppers', 3],
+    ]);
+    // Accepting reserves every line's stock; paying pays the whole order.
+    expect((await call('seller', 'post', `/bookings/${order.id}/accept`)).status).toBe(200);
+    const stock = await db.query(
+      'SELECT l.title,v.stock FROM listing_variants v JOIN listings l ON l.id=v.listing_id ORDER BY l.title',
+    );
+    expect(stock.map((r: any) => [r.title, r.stock])).toEqual([
+      ['Fresh tomatoes', 8],
+      ['Red peppers', 7],
+    ]);
+    await call('buyer', 'post', '/wallet/demo-fund', { amount_kobo: 350000 });
+    expect((await call('buyer', 'post', `/bookings/${order.id}/pay`)).status).toBe(200);
+    // Cancelling gives every line's stock back and refunds the payment.
+    expect((await call('buyer', 'post', `/bookings/${order.id}/cancel`)).status).toBe(200);
+    const after = await db.query('SELECT stock FROM listing_variants ORDER BY stock');
+    expect(after.map((r: any) => r.stock)).toEqual([10, 10]);
+    expect(await ledgerBalances()).toBe(0);
+  });
+  it('saves a market list, puts it back in the cart and reminds on its day', async () => {
+    const tomatoes = await setup(10);
+    const saved = await call('buyer', 'post', '/lists', {
+      name: 'Weekly market',
+      repeat_day: new Date().getDay(),
+      items: [{ listing_id: tomatoes, quantity: 3, title: 'Fresh tomatoes' }],
+    });
+    expect(saved.status).toBe(200);
+    expect((await call('buyer', 'get', '/lists')).body).toHaveLength(1);
+    // Only the owner can see or use it.
+    expect((await call('other', 'post', `/lists/${saved.body.id}/cart`)).status).toBe(404);
+    const added = await call('buyer', 'post', `/lists/${saved.body.id}/cart`);
+    expect(added.body).toMatchObject({ ok: true, added: 1, missing: [] });
+    const cart = (await call('buyer', 'get', '/cart')).body;
+    expect(cart.sellers[0].lines[0]).toMatchObject({ listing_id: tomatoes, quantity: 3 });
+    // The reminder goes once per day, from 7am Lagos time.
+    await db.query('UPDATE shopping_lists SET repeat_day=$1', [
+      Number(
+        new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Lagos', weekday: 'short' })
+          .format(new Date())
+          .replace(/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat).*/, (d) =>
+            String(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(d)),
+          ),
+      ),
+    ]);
+    const lagosHour = Number(
+      new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Africa/Lagos',
+        hour: '2-digit',
+        hourCycle: 'h23',
+      }).format(new Date()),
+    );
+    await shoppingListReminders(db);
+    await shoppingListReminders(db);
+    const sent = await db.query("SELECT * FROM notifications WHERE kind='shopping_list'");
+    expect(sent).toHaveLength(lagosHour >= 7 ? 1 : 0);
+    expect((await call('buyer', 'delete', `/lists/${saved.body.id}`)).status).toBe(200);
+    expect((await call('buyer', 'get', '/lists')).body).toHaveLength(0);
+  });
+  it('reminds the buyer once to pay before the seller stops holding the order', async () => {
+    const { b } = await accepted();
+    await payReminders(db);
+    expect(await db.query("SELECT id FROM notifications WHERE kind='payment'")).toHaveLength(0);
+    await db.query("UPDATE bookings SET reserved_until=now()+interval '1 hour' WHERE id=$1", [b]);
+    await payReminders(db);
+    await payReminders(db);
+    const sent = await db.query("SELECT title FROM notifications WHERE kind='payment'");
+    expect(sent).toHaveLength(1);
+    expect(sent[0].title).toMatch(/^Pay for Fresh tomatoes by /);
+  });
+  it('tells the seller when an accepted order leaves a product running low', async () => {
+    const tomatoes = await setup(5);
+    const b = await book(tomatoes, 'buyer', 3);
+    expect((await call('seller', 'post', `/bookings/${b}/accept`)).status).toBe(200);
+    const alerts = await db.query("SELECT title FROM notifications WHERE kind='listing'");
+    expect(alerts.some((n: any) => /Fresh tomatoes/.test(n.title))).toBe(true);
+  });
+  it('shows opening hours, open now, and as-described reviews on the seller', async () => {
+    await accepted();
+    const bad = await call('seller', 'put', '/sellers/me/hours', {
+      hours: { days: [1], open: '7am', close: '18:00' },
+    });
+    expect(bad.status).toBe(400);
+    const saved = await call('seller', 'put', '/sellers/me/hours', {
+      hours: { days: [0, 1, 2, 3, 4, 5, 6], open: '00:00', close: '23:59' },
+    });
+    expect(saved.status).toBe(200);
+    const sellerId = (await db.query('SELECT user_id FROM sellers'))[0].user_id;
+    const profile = (await call('buyer', 'get', `/sellers/${sellerId}`)).body;
+    expect(profile.opening_hours).toMatchObject({ open: '00:00', close: '23:59' });
+    expect(typeof profile.open_now).toBe('boolean');
+    expect(profile.reply_minutes).toBeNull(); // fewer than 5 answers yet
+    const [b] = await db.query('SELECT id FROM bookings');
+    await db.query("UPDATE bookings SET status='COMPLETED' WHERE id=$1", [b.id]);
+    expect(
+      (
+        await call('buyer', 'post', `/bookings/${b.id}/rating`, {
+          score: 4,
+          comment: 'Good',
+          as_described: true,
+          photo_url: 'https://elsewhere.example/p.jpg',
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await call('buyer', 'post', `/bookings/${b.id}/rating`, {
+          score: 4,
+          comment: 'Good',
+          as_described: true,
+        })
+      ).status,
+    ).toBe(200);
+    const after = (await call('buyer', 'get', `/sellers/${sellerId}`)).body;
+    expect(after).toMatchObject({ described_count: 1, described_yes: 1 });
+    expect(after.ratings[0]).toMatchObject({ as_described: true, photo_url: null });
+  });
+  it('works out open now in Lagos time, including past midnight', () => {
+    // 2026-12-07 is a Monday; 12:00 UTC is 13:00 in Lagos.
+    const mon1pm = new Date('2026-12-07T12:00:00Z');
+    expect(openNow({ days: [1], open: '08:00', close: '18:00' }, mon1pm)).toBe(true);
+    expect(openNow({ days: [2], open: '08:00', close: '18:00' }, mon1pm)).toBe(false);
+    expect(openNow(null, mon1pm)).toBeNull();
+    // Sunday night bar, 18:00–02:00: still open at 01:00 Monday.
+    const mon1am = new Date('2026-12-07T00:00:00Z');
+    expect(openNow({ days: [0], open: '18:00', close: '02:00' }, mon1am)).toBe(true);
+  });
+  it('accepts all or none: one request it cannot fill stops the rest', async () => {
+    const tomatoes = await setup(5);
+    const a = await book(tomatoes, 'buyer', 2);
+    const b = await book(tomatoes, 'buyer', 2);
+    await db.query('UPDATE listing_variants SET stock=3 WHERE listing_id=$1', [tomatoes]);
+    const r = await call('seller', 'post', '/bookings/accept', { booking_ids: [a, b] });
+    expect(r.status).toBe(409);
+    expect(r.body.error.message).toMatch(/^Fresh tomatoes: /);
+    for (const id of [a, b])
+      expect((await call('buyer', 'get', `/bookings/${id}`)).body.status).toBe('REQUESTED');
+  });
+  it("pays for several of one seller's accepted orders at once", async () => {
+    const tomatoes = await setup(10);
+    const peppers = (
+      await call('seller', 'post', '/listings', {
+        title: 'Red peppers',
+        description: 'Fresh red peppers from the farm',
+        category: 'Vegetables',
+        unit: 'kg',
+        price_kobo: 50000,
+        stock: 10,
+      })
+    ).body.id;
+    const a = await book(tomatoes, 'buyer', 2);
+    const b = await book(peppers, 'buyer', 3);
+    // The seller accepts both in one go; only the seller can, and only once.
+    expect(
+      (await call('buyer', 'post', '/bookings/accept', { booking_ids: [a, b] })).body.error.code,
+    ).toBe('NOT_FOUND');
+    const accept = await call('seller', 'post', '/bookings/accept', { booking_ids: [a, b] });
+    expect(accept.body).toMatchObject({ ok: true, accepted: 2 });
+    for (const id of [a, b])
+      expect((await call('buyer', 'get', `/bookings/${id}`)).body.status).toBe('ACCEPTED');
+    expect(
+      (await call('seller', 'post', '/bookings/accept', { booking_ids: [a, b] })).body.error.code,
+    ).toBe('INVALID_TRANSITION');
+    // 2 × ₦1,000 + 3 × ₦500 = ₦3,500, all or nothing.
+    const short = await call('buyer', 'post', '/bookings/pay', { booking_ids: [a, b] });
+    expect(short.body.error.code).toBe('INSUFFICIENT_BALANCE');
+    expect(short.body.error.message).toMatch(/₦3,500/);
+    await call('buyer', 'post', '/wallet/demo-fund', { amount_kobo: 350000 });
+    expect(
+      (await call('other', 'post', '/bookings/pay', { booking_ids: [a, b] })).body.error.code,
+    ).toBe('NOT_FOUND');
+    const paid = await call('buyer', 'post', '/bookings/pay', { booking_ids: [a, b] });
+    expect(paid.status).toBe(200);
+    expect(paid.body).toMatchObject({ paid: 2, total_kobo: 350000 });
+    for (const id of [a, b])
+      expect((await call('buyer', 'get', `/bookings/${id}`)).body.paid).toBe(true);
+    expect((await call('buyer', 'get', '/wallet')).body.balance_kobo).toBe(0);
+    expect(
+      (await call('buyer', 'post', '/bookings/pay', { booking_ids: [a, b] })).body.error.code,
+    ).toBe('ALREADY_PAID');
+    expect(await ledgerBalances()).toBe(0);
   });
 });
 

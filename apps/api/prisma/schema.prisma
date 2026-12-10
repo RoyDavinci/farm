@@ -23,6 +23,7 @@ model AuditEntry {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model Booking {
+  pay_reminded_at         DateTime?            @db.Timestamptz(6)
   settlement_route        String?
   protection_state        String?
   payment_secured_at      DateTime?            @db.Timestamptz(6)
@@ -712,16 +713,18 @@ model PushToken {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model Rating {
-  id         String   @id
-  booking_id String
-  buyer_id   String
-  seller_id  String
-  score      Int
-  comment    String
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-  bookings   Booking  @relation(fields: [booking_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  users      User     @relation(fields: [buyer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  sellers    Seller   @relation(fields: [seller_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  id           String   @id
+  booking_id   String
+  buyer_id     String
+  seller_id    String
+  score        Int
+  comment      String
+  photo_url    String?
+  as_described Boolean?
+  created_at   DateTime @default(now()) @db.Timestamptz(6)
+  bookings     Booking  @relation(fields: [booking_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users        User     @relation(fields: [buyer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sellers      Seller   @relation(fields: [seller_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
 
   @@unique([booking_id, buyer_id])
   @@map("ratings")
@@ -777,6 +780,7 @@ model VerificationDocument {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model Seller {
+  opening_hours            Json?
   merchant_class           String            @default("INDIVIDUAL")
   direct_settlement        Boolean           @default(false)
   settlement_updated_by    String?
@@ -2929,4 +2933,19 @@ model AppFeedback {
 
   @@index([status, created_at(sort: Desc)], map: "app_feedback_status_idx")
   @@map("app_feedback")
+}
+
+/// Saved market lists (a buyer's usual shopping) with an optional weekly reminder.
+model ShoppingList {
+  id               String    @id
+  user_id          String
+  name             String
+  items            Json      @default("[]")
+  repeat_day       Int?      @db.SmallInt
+  last_reminded_on DateTime? @db.Date
+  created_at       DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([user_id, updated_at(sort: Desc)], map: "shopping_lists_user_idx")
+  @@map("shopping_lists")
 }

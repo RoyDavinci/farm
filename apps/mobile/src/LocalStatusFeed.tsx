@@ -259,10 +259,10 @@ export default function LocalStatusFeed({
             >
               <View style={[styles.ring, styles.ringMine]}>
                 <View style={[styles.avatar, styles.addAvatar]}>
-                  <Icon name="user" size={30} color={GREEN} strokeWidth={1.8} />
+                  <Icon name="user" size={24} color={GREEN} strokeWidth={1.8} />
                 </View>
                 <View style={styles.plus}>
-                  <Icon name="plus" size={13} color="#fff" strokeWidth={3} />
+                  <Icon name="plus" size={11} color="#fff" strokeWidth={3} />
                 </View>
               </View>
               <Text numberOfLines={1} style={styles.name}>
@@ -348,10 +348,10 @@ export default function LocalStatusFeed({
             >
               <View style={[styles.ring, styles.ringMine]}>
                 <View style={[styles.avatar, styles.addAvatar, { backgroundColor: c.color }]}>
-                  <Icon name={c.icon} size={28} color="#fff" strokeWidth={2} />
+                  <Icon name={c.icon} size={22} color="#fff" strokeWidth={2} />
                 </View>
               </View>
-              <Text numberOfLines={2} style={styles.name}>
+              <Text numberOfLines={1} style={styles.name}>
                 {c.label}
               </Text>
             </Pressable>
@@ -765,22 +765,22 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   viewProductText: { color: '#143022', fontWeight: '800', fontSize: 12 },
-  rail: { gap: 8, paddingVertical: 6, paddingRight: 8 },
-  circleWrap: { width: 76, alignItems: 'center', gap: 5 },
-  ring: { padding: 3, borderWidth: 3, borderRadius: 40 },
+  rail: { gap: 6, paddingVertical: 2, paddingRight: 8 },
+  circleWrap: { width: 62, alignItems: 'center', gap: 3 },
+  ring: { padding: 2, borderWidth: 2.5, borderRadius: 32 },
   ringNew: { borderColor: GREEN },
   ringSeen: { borderColor: '#caddd3' },
   ringMine: { borderColor: GREEN, backgroundColor: '#fff' },
-  avatar: { width: 60, height: 60, borderRadius: 30, backgroundColor: '#e3f3eb' },
+  avatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#e3f3eb' },
   addAvatar: { alignItems: 'center', justifyContent: 'center' },
   addInitial: { fontSize: 22, fontWeight: '800', color: GREEN },
   plus: {
     position: 'absolute',
     right: -2,
     bottom: -2,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     backgroundColor: GREEN,
     borderWidth: 2,
     borderColor: '#fff',
@@ -803,12 +803,12 @@ const styles = StyleSheet.create({
   },
   badgeText: { color: '#fff', fontSize: 10, fontWeight: '800' },
   name: {
-    fontSize: 12,
-    lineHeight: 15,
+    fontSize: 11,
+    lineHeight: 14,
     color: '#13321f',
     fontWeight: '700',
     textAlign: 'center',
-    width: 76,
+    width: 62,
   },
   nameSeen: { color: '#5b7769', fontWeight: '500' },
   error: { color: '#a33e32', fontSize: 13, lineHeight: 19 },

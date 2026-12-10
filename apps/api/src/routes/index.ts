@@ -3,6 +3,7 @@ import { regionRoutes, adminRegionRoutes } from './regions.routes.js';
 import { adminRefundRoutes } from './refunds.routes.js';
 import { voiceRoutes } from './voice.routes.js';
 import { cartRoutes } from './cart.routes.js';
+import { shoppingListsRoutes } from './shopping-lists.routes.js';
 import { plannerRoutes } from './planner.routes.js';
 import { plannerAdminRoutes } from './planner-admin.routes.js';
 import { businessVerificationRoutes } from './business-verification.routes.js';
@@ -138,6 +139,7 @@ export function apiRoutes(
   r.use(marketplaceRoutes(deps));
   r.use(bookingsRoutes(deps));
   r.use(cartRoutes(deps));
+  r.use(shoppingListsRoutes(deps));
   r.use(plannerRoutes(deps));
   r.use(plannerAdminRoutes(deps));
   r.use(businessVerificationRoutes(deps));

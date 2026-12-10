@@ -13,6 +13,12 @@ export const checkoutInput = z.discriminatedUnion('purpose', [
     booking_id: z.uuid(),
   }),
   z.object({
+    /** Several accepted orders (usually one seller's) paid with one card payment. */
+    purpose: z.literal('bookings'),
+    provider: z.enum(['paystack', 'flutterwave']),
+    booking_ids: z.array(z.uuid()).min(1).max(50),
+  }),
+  z.object({
     purpose: z.literal('delivery'),
     provider: z.enum(['paystack', 'flutterwave']),
     booking_id: z.uuid(),
@@ -103,6 +109,35 @@ export function createCheckoutService(deps: AppDeps) {
         amount_kobo: fee,
         purpose: 'subscription',
         target_id: sub.id,
+      });
+    }
+    if (d.purpose === 'bookings') {
+      const ids = [...new Set(d.booking_ids)];
+      const rows = await db.query(
+        'SELECT id,status,paid,reserved_until,total_kobo FROM bookings WHERE id=ANY($1) AND buyer_id=$2',
+        [ids, user.id],
+      );
+      ensure(rows.length === ids.length, 404, 'NOT_FOUND', 'Some of these orders were not found.');
+      const due = rows.filter((r: any) => !r.paid);
+      ensure(due.length, 409, 'ALREADY_PAID', 'These orders are already paid.');
+      ensure(
+        due.every(
+          (r: any) =>
+            ['ACCEPTED', 'READY_FOR_PICKUP'].includes(r.status) &&
+            new Date(r.reserved_until).getTime() > Date.now(),
+        ),
+        409,
+        'INVALID_TRANSITION',
+        'Only accepted, unexpired orders can be paid.',
+      );
+      const total = due.reduce((sum: number, r: any) => sum + Number(r.total_kobo), 0);
+      ensure(total >= 10000, 400, 'AMOUNT_OUT_OF_RANGE', 'Online payments start at ₦100.');
+      // One payment for them all: each order is paid from it once it's confirmed (see funding).
+      return startFunding(db, c, user, identity, {
+        provider: d.provider,
+        amount_kobo: total,
+        purpose: 'booking',
+        target_id: due.map((r: any) => r.id).join(','),
       });
     }
     const [b] = await db.query('SELECT * FROM bookings WHERE id=$1 AND buyer_id=$2', [

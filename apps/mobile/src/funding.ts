@@ -30,6 +30,7 @@ export function startCheckout(
 /** Pays one booking or delivery fare directly at the provider (pilot mode: no wallet). */
 export type DirectCheckout =
   | { purpose: 'booking'; booking_id: string }
+  | { purpose: 'bookings'; booking_ids: string[] }
   | {
       purpose: 'delivery';
       booking_id: string;

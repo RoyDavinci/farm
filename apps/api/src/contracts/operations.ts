@@ -429,6 +429,41 @@ export const operationResponses: Record<string, z.ZodType> = {
     id: z.string(),
     ok: z.boolean(),
   }),
+  'bookings.acceptBookings': z.looseObject({
+    accepted: z.number(),
+    ok: z.boolean(),
+  }),
+  'communications.saveOpeningHours': z.looseObject({
+    ok: z.boolean(),
+    opening_hours: z.unknown(),
+    open_now: z.boolean().nullable(),
+  }),
+  'shopping-lists.listLists': z.array(
+    z.looseObject({ id: z.string(), name: z.string(), items: z.array(z.unknown()) }),
+  ),
+  'shopping-lists.createList': z.looseObject({
+    id: z.string(),
+    name: z.string(),
+    items: z.array(z.unknown()),
+    repeat_day: z.number().nullable(),
+  }),
+  'shopping-lists.updateList': z.looseObject({
+    id: z.string(),
+    name: z.string(),
+    items: z.array(z.unknown()),
+    repeat_day: z.number().nullable(),
+  }),
+  'shopping-lists.deleteList': z.looseObject({ ok: z.boolean() }),
+  'shopping-lists.addListToCart': z.looseObject({
+    ok: z.boolean(),
+    added: z.number(),
+    missing: z.array(z.string()),
+  }),
+  'bookings.payBookings': z.looseObject({
+    ok: z.boolean(),
+    paid: z.number(),
+    total_kobo: z.number(),
+  }),
   'communications.addFavourite': z.looseObject({
     ok: z.boolean(),
   }),

@@ -1,3 +1,5 @@
+import { useHardwareBack } from '../hardwareBack';
+import { AcceptTogether } from '../PayTogether';
 import OutletsPanel from '../Outlets';
 import { BrandInvitations } from '../Brands';
 import ParcelPanel from '../ParcelPanel';
@@ -28,7 +30,8 @@ import { Badge, Button, Chip, Empty, Field, s, Select, useLayout } from '../ui';
 import { NIGERIA, STATES } from '../nigeria';
 import BookingCard from './BookingCard';
 import Icon from '../Icon';
-import { ActionTiles, GrowTiles, ListingRow, ShopCard } from '../SellerHome';
+import StatusComposer from '../StatusComposer';
+import { ActionTiles, GrowTiles, ListingRow, LowStock, ShopCard } from '../SellerHome';
 
 /** The parts of My Shop that open as their own page, so the dashboard stays short. */
 type Page =
@@ -137,7 +140,8 @@ export default function SellScreen({
   // Opened straight at a page from All Services: its back arrow returns there, not to My Shop.
   const [direct, setDirect] = useState(false);
   const [help, setHelp] = useState(false),
-    [openListing, setOpenListing] = useState<string | null>(null);
+    [openListing, setOpenListing] = useState<string | null>(null),
+    [statusFor, setStatusFor] = useState<string | null>(null);
   const top = useRef<View>(null),
     tiles = useRef<View>(null);
   // Back from a page opened from the tiles returns to the tiles, not the top of My Shop.
@@ -177,10 +181,18 @@ export default function SellScreen({
     } else setPage(null);
   };
 
+  useHardwareBack(!!(approved && page), close);
+
   if (approved && page) {
     const info = PAGES[page];
     return (
       <View ref={top as any} style={{ gap: 16 }}>
+        <StatusComposer
+          visible={!!statusFor}
+          listingId={statusFor || undefined}
+          onClose={() => setStatusFor(null)}
+          onPosted={() => setStatusFor(null)}
+        />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Pressable
             accessibilityRole="button"
@@ -236,6 +248,9 @@ export default function SellScreen({
                           }
                         />
                       </View>
+                      {l.status === 'ACTIVE' && !l.archived_at && (
+                        <Button title="Post to my status" onPress={() => setStatusFor(l.id)} />
+                      )}
                       <Button
                         secondary
                         title="Reconfirm current stock"
@@ -308,6 +323,7 @@ export default function SellScreen({
             {incoming.length ? (
               <>
                 <Text style={s.sectionTitle}>{t('sell.incoming')}</Text>
+                <AcceptTogether incoming={incoming} />
                 {incoming.map((b) => (
                   <BookingCard key={b.id} booking={b} isSeller />
                 ))}
@@ -444,6 +460,13 @@ export default function SellScreen({
             mine={mine}
             onPrices={() => open('prices')}
             onOrders={() => open('orders')}
+          />
+          <LowStock
+            mine={mine}
+            onEdit={(l) => {
+              setOpenListing(l.id);
+              open('products');
+            }}
           />
           <View ref={tiles as any} />
           <GrowTiles

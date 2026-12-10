@@ -2932,6 +2932,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/bookings/accept': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['bookings.acceptBookings'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/bookings/pay': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['bookings.payBookings'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/brand-authorisations/{id}/respond': {
     parameters: {
       query?: never;
@@ -4398,6 +4430,54 @@ export interface paths {
     get?: never;
     put: operations['catalogue.setStockMode'];
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/lists': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['shopping-lists.listLists'];
+    put?: never;
+    post: operations['shopping-lists.createList'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/lists/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete: operations['shopping-lists.deleteList'];
+    options?: never;
+    head?: never;
+    patch: operations['shopping-lists.updateList'];
+    trace?: never;
+  };
+  '/v1/lists/{id}/cart': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['shopping-lists.addListToCart'];
     delete?: never;
     options?: never;
     head?: never;
@@ -6366,6 +6446,22 @@ export interface paths {
     get: operations['revenue.myFeatured'];
     put?: never;
     post: operations['revenue.featureMyShop'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/sellers/me/hours': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['communications.saveOpeningHours'];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -15745,6 +15841,75 @@ export interface operations {
       default: components['responses']['Error'];
     };
   };
+  'bookings.acceptBookings': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          booking_ids: string[];
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            accepted: number;
+            ok: boolean;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'bookings.payBookings': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          booking_ids: string[];
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+            paid: number;
+            total_kobo: number;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
   'brands.answer': {
     parameters: {
       query?: never;
@@ -19999,6 +20164,191 @@ export interface operations {
       default: components['responses']['Error'];
     };
   };
+  'shopping-lists.listLists': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': ({
+            id: string;
+            name: string;
+            items: unknown[];
+          } & {
+            [key: string]: unknown;
+          })[];
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'shopping-lists.createList': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          name: string;
+          items: {
+            /** Format: uuid */
+            listing_id: string;
+            variant_id?: string | null;
+            quantity: number;
+            title: string;
+          }[];
+          /** @default null */
+          repeat_day?: number | null;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            name: string;
+            items: unknown[];
+            repeat_day: number | null;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'shopping-lists.deleteList': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'shopping-lists.updateList': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          name?: string;
+          items?: {
+            /** Format: uuid */
+            listing_id: string;
+            variant_id?: string | null;
+            quantity: number;
+            title: string;
+          }[];
+          /** @default null */
+          repeat_day?: number | null;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            name: string;
+            items: unknown[];
+            repeat_day: number | null;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'shopping-lists.addListToCart': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+            added: number;
+            missing: string[];
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
   'local-status.feed': {
     parameters: {
       query?: {
@@ -22163,6 +22513,13 @@ export interface operations {
               provider: 'paystack' | 'flutterwave';
               /** Format: uuid */
               booking_id: string;
+            }
+          | {
+              /** @constant */
+              purpose: 'bookings';
+              /** @enum {string} */
+              provider: 'paystack' | 'flutterwave';
+              booking_ids: string[];
             }
           | {
               /** @constant */
@@ -25613,6 +25970,45 @@ export interface operations {
             id: string;
             ends_in_days: number;
             fee_kobo: number;
+          };
+        };
+      };
+      default: components['responses']['Error'];
+    };
+  };
+  'communications.saveOpeningHours': {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': components['parameters']['IdempotencyKey'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          hours: {
+            days: number[];
+            open: string;
+            close: string;
+          } | null;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+            opening_hours: unknown;
+            open_now: boolean | null;
+          } & {
+            [key: string]: unknown;
           };
         };
       };

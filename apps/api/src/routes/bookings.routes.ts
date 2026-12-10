@@ -9,6 +9,8 @@ export function bookingsRoutes(deps: AppDeps) {
   r.get('/bookings/:id', c.getBooking);
   r.get('/bookings/:id/events', c.listBookingEvents);
   r.post('/bookings', c.createBooking);
+  r.post('/bookings/pay', c.payBookings);
+  r.post('/bookings/accept', c.acceptBookings);
   r.post('/bookings/:id/:action', c.performBookingAction);
   return r;
 }

@@ -36,6 +36,12 @@ import { searchInput } from '../src/validators/geography.validators.js';
 import { listingSchema, sellerSchema } from '../src/validators/marketplace.validators.js';
 import { resolveDisputeInput } from '../src/validators/support.validators.js';
 import { checkoutInput } from '../src/services/checkout.service.js';
+import { payBookingsInput } from '../src/services/booking.service.js';
+import { openingHoursInput } from '../src/services/communications.service.js';
+import {
+  shoppingListInput,
+  shoppingListUpdateInput,
+} from '../src/services/shopping-lists.service.js';
 import {
   verificationApplyInput,
   verificationDecisionInput,
@@ -156,6 +162,11 @@ const json = (schema: z.ZodType, io: 'input' | 'output' = 'input') =>
 /** Request bodies (and query strings) with real schemas; others accept any JSON object. */
 const bodies: Record<string, Record<string, unknown>> = {
   'wallet.startCheckout': json(checkoutInput),
+  'bookings.payBookings': json(payBookingsInput),
+  'bookings.acceptBookings': json(payBookingsInput),
+  'communications.saveOpeningHours': json(openingHoursInput),
+  'shopping-lists.createList': json(shoppingListInput),
+  'shopping-lists.updateList': json(shoppingListUpdateInput),
   'cart.addToCart': json(cartAddInput),
   'planner.shareWith': json(planShareInput),
   'growth.subscribe': json(subscribeInput),

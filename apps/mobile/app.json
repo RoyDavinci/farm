@@ -44,6 +44,13 @@
     "plugins": [
       "expo-secure-store",
       [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow Ahia to use your microphone for voice search and in-app voice calls you start or accept.",
+          "speechRecognitionPermission": "Allow Ahia to turn what you say into a search."
+        }
+      ],
+      [
         "expo-local-authentication",
         { "faceIDPermission": "Allow Ahia to use Face ID to confirm payments." }
       ],
@@ -52,7 +59,7 @@
         {
           "photosPermission": "Allow Ahia to select product and receipt photos.",
           "cameraPermission": "Allow Ahia to take photos of products and receipts.",
-          "microphonePermission": "Allow Ahia to use your microphone only during in-app voice calls you start or accept."
+          "microphonePermission": "Allow Ahia to use your microphone for voice search and in-app voice calls you start or accept."
         }
       ],
       [

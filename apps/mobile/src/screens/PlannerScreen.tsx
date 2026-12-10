@@ -1,3 +1,4 @@
+import { useHardwareBack } from '../hardwareBack';
 import { takeSection } from '../serviceTarget';
 import Icon, { type IconName } from '../Icon';
 import { marketMeasure, money } from '@ahia/shared';
@@ -89,6 +90,10 @@ export default function PlannerScreen({
         takeSection('Planner') === 'diet'
         ? { name: 'diet' }
         : { name: 'list' },
+  );
+  // The phone's Back button: from editing back to the plan, otherwise back to the list.
+  useHardwareBack(view.name !== 'list', () =>
+    setView(view.name === 'edit' ? { name: 'plan', id: view.plan.id } : { name: 'list' }),
   );
   if (view.name === 'edit')
     return (

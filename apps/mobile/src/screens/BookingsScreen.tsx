@@ -9,6 +9,7 @@ import { featureOn } from '../features';
 import { useI18n } from '../i18n';
 import { Back, Empty, s } from '../ui';
 import BookingCard from './BookingCard';
+import PayTogether, { AcceptTogether } from '../PayTogether';
 import CartScreen from './CartScreen';
 
 /** Orders that still need the seller to act (accept, mark ready, hand over). */
@@ -128,6 +129,8 @@ export function BookingsScreen({
       ) : (
         <>
           {section === 'requests' && featureOn(settings, 'preorders') && <PreorderInterestPanel />}
+          {section === 'orders' && <PayTogether orders={orders} />}
+          {received && <AcceptTogether incoming={incoming} />}
           {section === 'orders' && <ReturnJourneysPanel />}
           {rows.length ? (
             rows.map((b) => <BookingCard key={b.id} booking={b} isSeller={received} />)

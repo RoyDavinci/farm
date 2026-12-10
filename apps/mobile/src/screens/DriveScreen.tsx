@@ -1,3 +1,4 @@
+import { useHardwareBack } from '../hardwareBack';
 import RiderPerformance from '../RiderPerformance';
 import ParcelPanel from '../ParcelPanel';
 import RidePanel from '../RidePanel';
@@ -103,6 +104,8 @@ export default function DriveScreen() {
     const back = !page && fromTiles;
     setTimeout(() => scrollToView((back ? tiles : top).current), 30);
   }, [page]);
+  // The phone's Back button closes the page first.
+  useHardwareBack(!!page, () => setPage(null));
   const [driver, setDriver] = useState<any>(undefined),
     [jobs, setJobs] = useState<any>(null),
     [vehicles, setVehicles] = useState<any[]>([]),

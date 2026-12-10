@@ -14,6 +14,7 @@ import Svg, { Path } from 'react-native-svg';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   Linking,
   Modal,
   Platform,
@@ -40,6 +41,7 @@ import { AppContext, type AppState, type Tab } from './src/AppContext';
 import AuthScreen from './src/AuthScreen';
 import { CartCount, FlyHost, useCartTarget } from './src/cartFeedback';
 import { ToastHost, toast } from './src/toast';
+import { setSearchOpen } from './src/searchOpen';
 import FeedbackSheet from './src/FeedbackSheet';
 import { track } from './src/usage';
 import { rememberViewed } from './src/history';
@@ -99,6 +101,7 @@ function linkForKind(kind: string) {
     shopping: 'riders',
     ride: 'local',
     payment: 'wallet',
+    shopping_list: 'cart',
     payout: 'wallet',
     group_buy: 'home:groups',
     group_chat: 'home:groups',
@@ -337,7 +340,8 @@ function Main() {
   /**
    * Opens where a notification came from. Links: "booking:<id>", "planner" or "planner:<plan id>",
    * "messages", "riders", "drive", "wallet", "sell" / "sell:requests", "account" /
-   * "account:requests", "business", "orders", "home" / "home:groups", "group:<id>", "listing:<id>".
+   * "account:requests", "business", "orders", "cart", "home" / "home:groups", "group:<id>",
+   * "listing:<id>".
    */
   const openLink = (link: string | null | undefined) => {
     if (!link) return;
@@ -384,6 +388,7 @@ function Main() {
         account: 'Account',
         business: 'Business',
         orders: 'Bookings',
+        cart: 'Cart',
       };
       changeTab(tabs[where] || 'Inbox');
     }
@@ -475,6 +480,9 @@ function Main() {
   };
   const path = editing || history ? null : pathFor(route);
   const lastPath = useRef<string | null>(null);
+  const lastRoute = useRef<Route | null>(null);
+  const backStack = useRef<Route[]>([]);
+  const backPressedAt = useRef(0);
   const scrollTo = (y: number) => {
     scrollRef.current?.scrollTo({ y, animated: false });
     // Lists can take a moment to lay out; settle once more.
@@ -484,6 +492,12 @@ function Main() {
     if (initializing || path === null || path === lastPath.current) return;
     if (lastPath.current !== null) scrollMemory.current.set(lastPath.current, scrollY.current);
     const back = goingBack.current;
+    // On a phone there's no browser history: remember the pages behind for the Back button.
+    if (Platform.OS !== 'web' && !back && lastRoute.current) {
+      backStack.current.push(lastRoute.current);
+      if (backStack.current.length > 40) backStack.current.shift();
+    }
+    lastRoute.current = route;
     lastPath.current = path;
     // A new page opens at its top; Back returns to where you were (PP-8).
     scrollTo(back ? (scrollMemory.current.get(path) ?? 0) : 0);
@@ -593,6 +607,38 @@ function Main() {
     else if (shop) setShop(null);
     else goingBack.current = false;
   };
+  /**
+   * The phone's Back button: closes what's open, then goes to the previous page, then Home. On
+   * Home it asks for a second press before leaving the app. Screens with pages of their own
+   * close those first (see src/hardwareBack.ts).
+   */
+  const onHardwareBack = useRef<() => boolean>(() => false);
+  onHardwareBack.current = () => {
+    if (signIn !== null) return (setSignIn(null), true);
+    if (editing) return (setEditing(null), true);
+    if (history) return (setHistory(null), true);
+    const prev = backStack.current.pop();
+    if (prev) {
+      goingBack.current = true;
+      applyRoute(prev);
+      return true;
+    }
+    if (tab !== 'Market' || selected || shop || groupFocus || query || category) {
+      goingBack.current = true;
+      changeTab('Market');
+      setCategory('');
+      return true;
+    }
+    if (Date.now() - backPressedAt.current < 2000) return false;
+    backPressedAt.current = Date.now();
+    toast('Press Back again to leave Ahia.');
+    return true;
+  };
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => onHardwareBack.current());
+    return () => sub.remove();
+  }, []);
   const search = (q: string) => {
     setSignIn(null);
     setSelected(null);
@@ -916,6 +962,29 @@ function Main() {
                   {!narrow && <Icon name="chevron" size={14} color="#18432e" />}
                 </Pressable>
               )}
+              {/* Search opens its own page on Home. */}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Search products, sellers or services"
+                onPress={() => {
+                  if (tab !== 'Market' || overlay) changeTab('Market');
+                  setSearchOpen(true);
+                }}
+                style={[s.iconButton, tight && s.iconButtonTight]}
+              >
+                <Svg
+                  width={22}
+                  height={22}
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="#18432e"
+                  strokeWidth={1.9}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <Path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20.5 20.5 16 16" />
+                </Svg>
+              </Pressable>
               {/* The bottom bar's big cart button is there too, so very small phones skip this one. */}
               {!(pillShown && phoneWidth < 430) && (
                 <Pressable

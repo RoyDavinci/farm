@@ -4,9 +4,12 @@ import type { Query } from '../database/client.js';
 import { AppError, ensure } from '../lib/errors.js';
 import type { RequestInput } from '../lib/http.js';
 import type { AppDeps } from '../types/deps.js';
-import { createBookingsService } from './booking.service.js';
+import { createBookingsService, event } from './booking.service.js';
 import { unitPrice } from './catalog.service.js';
-import { MAX_PRICE_KOBO } from '../lib/limits.js';
+import { MAX_PRICE_KOBO, MAX_PRICE_TEXT } from '../lib/limits.js';
+import { ensureNotFrozen, flag, linkedAccounts } from './risk.service.js';
+import { listingAvailable as catalogueAvailable } from './retention.service.js';
+import { randomInt } from 'node:crypto';
 
 export const cartAddInput = z.object({
   listing_id: z.uuid(),
@@ -219,16 +222,140 @@ export function createCartService(deps: AppDeps) {
   }
 
   /** Sends every chosen line to its seller as a booking request, all or nothing. */
+  /**
+   * Several ordinary products from one seller become one order (a basket): one accept, one
+   * payment, one pickup code and one delivery. Each line keeps its own product, quantity and price.
+   */
+  async function createBasket(q: Query, user: any, sellerId: string, rows: any[]) {
+    await ensureNotFrozen(q, user.id);
+    ensure(sellerId !== user.id, 400, 'OWN_LISTING', 'You cannot book your own listing.');
+    const lines: any[] = [];
+    for (const row of rows) {
+      const [x]: any[] = await q.query(
+        `SELECT l.id,l.title,l.category,l.status,l.pickup_available,l.delivery_available,s.status AS seller_status,
+           v.id AS variant_id,v.name AS variant_name,v.unit,v.price_kobo,v.stock,v.min_quantity,v.active,v.wholesale_tiers
+         FROM listings l JOIN sellers s ON s.user_id=l.seller_id JOIN listing_variants v ON v.id=$2 AND v.listing_id=l.id
+         WHERE l.id=$1`,
+        [row.listing_id, row.variant_id],
+      );
+      const fail = (code: string, message: string): never => {
+        throw new AppError(409, code, `${row.title}: ${message}`);
+      };
+      if (
+        !x ||
+        x.status !== 'ACTIVE' ||
+        x.seller_status !== 'APPROVED' ||
+        !x.active ||
+        !(await catalogueAvailable(q, x.id))
+      )
+        fail('NOT_FOUND', 'Listing is unavailable or needs stock reconfirmation.');
+      if (row.quantity < x.min_quantity)
+        fail('MIN_QUANTITY', `Minimum order is ${x.min_quantity} ${x.unit}.`);
+      if (x.stock < row.quantity) fail('OUT_OF_STOCK', 'Not enough stock for this variant.');
+      lines.push({ ...x, quantity: row.quantity, price: unitPrice(x, row.quantity) });
+    }
+    const link = await linkedAccounts(q, user.id, sellerId);
+    if (link)
+      await flag(
+        q,
+        user.id,
+        'SELF_DEALING',
+        `Ordered from a seller sharing their ${link}.`,
+        'MEDIUM',
+        sellerId,
+      );
+    const [settings] = await q.query('SELECT * FROM settings WHERE id=1');
+    let total = 0,
+      commission = 0;
+    for (const x of lines) {
+      const [category] = await q.query(
+        'SELECT commission_bps FROM catalogue_categories WHERE name=$1',
+        [x.category],
+      );
+      const bps =
+        settings.monetisation?.transaction_commission === false
+          ? 0
+          : (category?.commission_bps ?? settings.commission_bps);
+      total += x.price * x.quantity;
+      commission += Math.round((x.price * x.quantity * bps) / 10000);
+    }
+    ensure(
+      total <= MAX_PRICE_KOBO,
+      400,
+      'ORDER_LIMIT',
+      `Order exceeds the ${MAX_PRICE_TEXT} limit.`,
+    );
+    const names = lines.map((x) => x.title);
+    const title = `${lines.length} items: ${names.slice(0, 3).join(', ')}${
+      names.length > 3 ? ` +${names.length - 3} more` : ''
+    }`.slice(0, 120);
+    const id = randomUUID();
+    const first = lines[0];
+    const [b] = await q.query(
+      `INSERT INTO bookings(id,buyer_id,seller_id,listing_id,title,unit,quantity,price_kobo,total_kobo,commission_bps,commission_kobo,pickup_code,variant_id,variant_name,pickup_available,delivery_available)
+       VALUES($1,$2,$3,$4,$5,'basket',1,$6,$6,$7,$8,$9,$10,'Basket',$11,$12) RETURNING *`,
+      [
+        id,
+        user.id,
+        sellerId,
+        first.id,
+        title,
+        total,
+        total ? Math.round((commission * 10000) / total) : 0,
+        commission,
+        String(randomInt(100000, 1000000)),
+        first.variant_id,
+        // Collect in person only if every product can be collected; delivery the same.
+        lines.every((x) => x.pickup_available),
+        lines.every((x) => x.delivery_available),
+      ],
+    );
+    for (const x of lines)
+      await q.query(
+        'INSERT INTO booking_lines(id,booking_id,listing_id,variant_id,title,unit,quantity,price_kobo,needed) VALUES($1,$2,$3,$4,$5,$6,$7,$8,NULL)',
+        [randomUUID(), id, x.id, x.variant_id, x.title, x.unit, x.quantity, x.price],
+      );
+    await event(
+      q,
+      { ...b, status: null },
+      'REQUESTED',
+      user.id,
+      `Buyer ordered ${lines.length} items together: ${lines
+        .map((x) => `${x.title} × ${x.quantity}`)
+        .join(', ')}.`.slice(0, 500),
+    );
+    const { pickup_code, ...safe } = b;
+    return { ...safe, status: 'REQUESTED' };
+  }
+
   async function checkout(q: Query, user: any, input: RequestInput) {
     const d = cartCheckoutInput.parse(input.body ?? {});
     const rows = await q.query(
-      `SELECT c.*,l.title FROM cart_items c JOIN listings l ON l.id=c.listing_id
+      `SELECT c.*,l.title,l.seller_id,l.available_from,l.sale_until,l.deal_stock_left,l.pricing_mode
+       FROM cart_items c JOIN listings l ON l.id=c.listing_id
        WHERE c.user_id=$1 AND ($2::text[] IS NULL OR c.id=ANY($2)) ORDER BY c.created_at,c.id FOR UPDATE OF c`,
       [user.id, d.line_ids ?? null],
     );
     ensure(rows.length, 400, 'CART_EMPTY', 'Your cart is empty.');
+    // Ordinary products go into one order per seller. Amounts to spend, pre-orders, limited
+    // deals and planner items keep their own rules, so each of those is its own order.
+    const plain = (r: any) =>
+      !r.amount_kobo &&
+      !r.plan_item_id &&
+      r.pricing_mode !== 'flexible_amount' &&
+      !(r.available_from && new Date(r.available_from).getTime() > Date.now()) &&
+      !(r.sale_until && new Date(r.sale_until) > new Date() && r.deal_stock_left != null);
+    const baskets = new Map<string, any[]>();
+    for (const r of rows.filter(plain))
+      baskets.set(r.seller_id, [...(baskets.get(r.seller_id) || []), r]);
     const created: any[] = [];
+    for (const group of baskets.values())
+      if (group.length > 1) created.push(await createBasket(q, user, group[0].seller_id, group));
+    const inBasket = new Set(
+      [...baskets.values()].filter((g) => g.length > 1).flatMap((g) => g.map((r) => r.id)),
+    );
     for (const row of rows) {
+      if (inBasket.has(row.id)) continue;
       let booking: any;
       try {
         booking = await bookings.createBooking(q, user, {
@@ -265,7 +392,7 @@ export function createCartService(deps: AppDeps) {
     return {
       bookings: created,
       sellers,
-      message: `Sent ${created.length} request${created.length === 1 ? '' : 's'} to ${sellers} seller${sellers === 1 ? '' : 's'}. Pay each one after the seller accepts.`,
+      message: `Sent ${created.length} order${created.length === 1 ? '' : 's'} to ${sellers} seller${sellers === 1 ? '' : 's'}. Pay once each seller accepts.`,
     };
   }
 

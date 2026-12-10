@@ -1,9 +1,12 @@
 import type { Listing } from '@ahia/shared';
 import { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useApp } from './AppContext';
 import Icon, { type IconName } from './Icon';
 import { request } from './request';
+import { copyOrShare, shareOnWhatsApp, shopLink, shopMessage } from './share';
+import { toast } from './toast';
+import { hoursLabel, replyLabel } from './TrustPanels';
 import { PressScale, useLayout } from './ui';
 
 /**
@@ -28,6 +31,7 @@ export function ShopCard({ mine }: { mine: Listing[] }) {
   const picture =
     mine.find((l) => l.image_url)?.thumbnail_url || mine.find((l) => l.image_url)?.image_url;
   const verified = !!profile?.verified;
+  const link = shopLink(seller.user_id, seller.business_name);
   const count = Number(profile?.rating_count || 0);
   return (
     <View style={styles.shopCard}>
@@ -74,6 +78,37 @@ export function ShopCard({ mine }: { mine: Listing[] }) {
           <Icon name="chevron" size={14} color={GREEN} strokeWidth={2.4} />
         </Pressable>
       </View>
+      {/* Your own shop address: buyers who open it see everything you sell. */}
+      <View style={styles.linkBox}>
+        <Icon name="share" size={17} color={GREEN} strokeWidth={2.2} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.linkLabel}>Your shop link</Text>
+          <Text style={styles.linkText} numberOfLines={1}>
+            {link.replace(/^https?:\/\//, '')}
+          </Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Copy your shop link"
+          onPress={() =>
+            void copyOrShare(link)
+              .then((r) => r === 'copied' && toast('Shop link copied.'))
+              .catch(() => {})
+          }
+          style={styles.linkButton}
+        >
+          <Text style={styles.linkButtonText}>Copy</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Share your shop on WhatsApp"
+          onPress={() => void shareOnWhatsApp(shopMessage(seller))}
+          style={[styles.linkButton, styles.linkButtonMain]}
+        >
+          <Text style={[styles.linkButtonText, { color: '#fff' }]}>Share</Text>
+        </Pressable>
+      </View>
+      <ShopHours profile={profile} onSaved={(p) => setProfile((x: any) => ({ ...x, ...p }))} />
       <View style={[styles.verifiedStrip, !verified && { backgroundColor: '#fff6e5' }]}>
         <Icon
           name={verified ? 'shield' : 'alert'}
@@ -301,6 +336,67 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   stripText: { fontSize: 13, fontWeight: '700', color: '#14532d', flexShrink: 1 },
+  linkBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderColor: '#d7ebdd',
+    borderStyle: 'dashed',
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+  },
+  linkLabel: { fontSize: 11.5, fontWeight: '700', color: '#3f5f4f' },
+  linkText: { fontSize: 13, fontWeight: '700', color: '#13321f' },
+  linkButton: {
+    borderWidth: 1,
+    borderColor: GREEN,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  linkButtonMain: { backgroundColor: GREEN },
+  hoursBox: {
+    borderWidth: 1,
+    borderColor: '#e2f0e9',
+    borderRadius: 14,
+    padding: 12,
+    gap: 10,
+  },
+  dayChip: {
+    borderWidth: 1,
+    borderColor: GREEN,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  dayChipOn: { backgroundColor: GREEN },
+  dayText: { fontSize: 12, fontWeight: '700', color: GREEN },
+  lowBox: {
+    backgroundColor: '#fff8f1',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#f3d9c2',
+    padding: 14,
+    gap: 10,
+  },
+  lowTitle: { fontSize: 16, fontWeight: '800', color: '#7a3510' },
+  lowRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  lowName: { fontSize: 14, fontWeight: '700', color: '#13321f' },
+  lowInput: {
+    width: 64,
+    borderWidth: 1,
+    borderColor: '#d7ebdd',
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    fontSize: 14,
+    color: '#13321f',
+    backgroundColor: '#fff',
+    textAlign: 'center',
+  },
+  linkButtonText: { fontSize: 12.5, fontWeight: '800', color: GREEN },
   actions: { flexDirection: 'row', gap: 8 },
   action: {
     backgroundColor: '#fff',
@@ -392,3 +488,208 @@ const styles = StyleSheet.create({
   },
   editText: { fontSize: 14, fontWeight: '800', color: GREEN },
 });
+
+/**
+ * "Running low": products down to their last few units, with the stock right there to top up,
+ * so buyers don't order what the seller can't fill. Products with options open their editor.
+ */
+export function LowStock({ mine, onEdit }: { mine: Listing[]; onEdit: (l: Listing) => void }) {
+  const { busy, run, refresh } = useApp();
+  const [counts, setCounts] = useState<Record<string, string>>({});
+  const low = (mine as any[]).filter(
+    (l) => !l.archived_at && l.status === 'ACTIVE' && !l.always_in_stock && l.stock <= 3,
+  );
+  if (!low.length) return null;
+  return (
+    <View style={styles.lowBox}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Icon name="alert" size={18} color="#a5481e" />
+        <Text style={styles.lowTitle} accessibilityRole="header">
+          Running low
+        </Text>
+      </View>
+      {low.slice(0, 6).map((l) => {
+        const options = (l.variants?.length || 0) > 1;
+        const value = counts[l.id] ?? '';
+        return (
+          <View key={l.id} style={styles.lowRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.lowName} numberOfLines={1}>
+                {l.title}
+              </Text>
+              <Text style={styles.lineText}>
+                {l.stock ? `${l.stock} ${l.unit} left` : 'Sold out'}
+              </Text>
+            </View>
+            {options ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => onEdit(l)}
+                style={styles.linkButton}
+              >
+                <Text style={styles.linkButtonText}>Update</Text>
+              </Pressable>
+            ) : (
+              <>
+                <TextInput
+                  accessibilityLabel={`New stock for ${l.title}`}
+                  value={value}
+                  onChangeText={(t) => setCounts((c) => ({ ...c, [l.id]: t.replace(/\D/g, '') }))}
+                  placeholder={String(l.stock)}
+                  placeholderTextColor="#8aa698"
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  style={styles.lowInput}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Save stock for ${l.title}`}
+                  disabled={busy || !value}
+                  onPress={() =>
+                    void run(async () => {
+                      await request('patch', '/listings/{id}', {
+                        params: { id: l.id },
+                        body: { stock: Number(value) } as any,
+                      });
+                      setCounts((c) => ({ ...c, [l.id]: '' }));
+                      await refresh();
+                    }, `${l.title}: stock is now ${value} ${l.unit}.`)
+                  }
+                  style={[styles.linkButton, styles.linkButtonMain, !value && { opacity: 0.5 }]}
+                >
+                  <Text style={[styles.linkButtonText, { color: '#fff' }]}>Save</Text>
+                </Pressable>
+              </>
+            )}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+const WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** Opening hours (shown to buyers as "Open now" / "Closed now") and the seller's reply time. */
+function ShopHours({ profile, onSaved }: { profile: any; onSaved: (p: any) => void }) {
+  const { busy, run } = useApp();
+  const hours = profile?.opening_hours;
+  const [editing, setEditing] = useState(false),
+    [days, setDays] = useState<number[]>([1, 2, 3, 4, 5, 6]),
+    [open, setOpen] = useState('07:00'),
+    [close, setClose] = useState('18:00');
+  if (!profile) return null;
+  const start = () => {
+    if (hours) {
+      setDays(hours.days);
+      setOpen(hours.open);
+      setClose(hours.close);
+    }
+    setEditing(true);
+  };
+  const save = (value: any) =>
+    void run(
+      async () => {
+        const r: any = await request('put', '/sellers/me/hours', { body: { hours: value } });
+        onSaved({ opening_hours: r.opening_hours, open_now: r.open_now });
+        setEditing(false);
+      },
+      value ? 'Opening hours saved.' : 'Opening hours removed.',
+    );
+  return (
+    <View style={styles.hoursBox}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Icon name="clock" size={17} color={GREEN} strokeWidth={2.2} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.linkLabel}>Opening hours</Text>
+          <Text style={styles.linkText}>
+            {hours
+              ? `${profile.open_now ? 'Open now' : 'Closed now'} · ${hoursLabel(hours)}`
+              : 'Not set: buyers don’t know when you’re open'}
+          </Text>
+          {!!profile.reply_minutes && (
+            <Text style={styles.linkText}>
+              You usually reply in {replyLabel(profile.reply_minutes)}
+            </Text>
+          )}
+        </View>
+        {!editing && (
+          <Pressable accessibilityRole="button" onPress={start} style={styles.linkButton}>
+            <Text style={styles.linkButtonText}>{hours ? 'Edit' : 'Set'}</Text>
+          </Pressable>
+        )}
+      </View>
+      {editing && (
+        <View style={{ gap: 10 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {WEEK.map((d, i) => {
+              const on = days.includes(i);
+              return (
+                <Pressable
+                  key={d}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: on }}
+                  onPress={() => setDays(on ? days.filter((x) => x !== i) : [...days, i])}
+                  style={[styles.dayChip, on && styles.dayChipOn]}
+                >
+                  <Text style={[styles.dayText, on && { color: '#fff' }]}>{d}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={styles.linkText}>Opens</Text>
+            <TextInput
+              accessibilityLabel="Opening time"
+              value={open}
+              onChangeText={setOpen}
+              placeholder="07:00"
+              maxLength={5}
+              style={styles.lowInput}
+            />
+            <Text style={styles.linkText}>Closes</Text>
+            <TextInput
+              accessibilityLabel="Closing time"
+              value={close}
+              onChangeText={setClose}
+              placeholder="18:00"
+              maxLength={5}
+              style={styles.lowInput}
+            />
+          </View>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy || !days.length || !TIME.test(open) || !TIME.test(close)}
+              onPress={() => save({ days: [...days].sort(), open, close })}
+              style={[
+                styles.linkButton,
+                styles.linkButtonMain,
+                (!days.length || !TIME.test(open) || !TIME.test(close)) && { opacity: 0.5 },
+              ]}
+            >
+              <Text style={[styles.linkButtonText, { color: '#fff' }]}>Save hours</Text>
+            </Pressable>
+            {!!hours && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => save(null)}
+                style={styles.linkButton}
+              >
+                <Text style={styles.linkButtonText}>Remove</Text>
+              </Pressable>
+            )}
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setEditing(false)}
+              style={styles.linkButton}
+            >
+              <Text style={styles.linkButtonText}>Cancel</Text>
+            </Pressable>
+          </View>
+          <Text style={styles.linkText}>Use 24-hour time, e.g. 07:30 and 19:00.</Text>
+        </View>
+      )}
+    </View>
+  );
+}
